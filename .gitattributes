@@ -1,0 +1,19 @@
+* text=auto
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+*.sh text eol=lf
+*.uid text eol=lf
+*.import text eol=lf
+*.md text eol=lf
+*.scn binary
+*.res binary
+*.ttf binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.glb binary

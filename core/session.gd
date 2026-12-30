@@ -1,0 +1,537 @@
+extends RefCounted
+const Rarities=preload("res://core/rarities.gd")
+const Power=preload("res://core/power.gd")
+const Waybill=preload("res://core/waybill.gd")
+const Wish=preload("res://core/wishlist.gd")
+const C = preload("res://core/catalog.gd")
+const Collection=preload("res://core/collection.gd")
+const Tech=preload("res://core/rail_tech.gd")
+const P=preload("res://core/projects.gd")
+const Quarry=preload("res://ice/quarry.gd")
+const VERSION := 2
+const SAVE_PATH := "user://railway.sav"
+
+signal notice(message:String, tone:String)
+signal sound(cue:String)
+signal changed
+
+var d:Dictionary
+var save_path:String = SAVE_PATH
+var from_backup:=false
+
+static func empty() -> Array:
+	return [0.,0.,0.,0.,0.,0.]
+
+static func weight(stock:Array) -> float:
+	var result := 0.
+	for value in stock: result += value
+	return result
+
+static func move_stock(src:Array, dest:Array, limit:float=INF,mask:int=63) -> float:
+	var taken := 0.
+	for k in range(6):
+		if not mask & (1<<k):continue
+		var part := minf(limit-taken,src[k])
+		if part <= 0.: continue
+		dest[k] += part
+		src[k] -= part
+		taken += part
+		if taken >= limit: break
+	return taken
+
+static func device(kind:int, pos:Vector3, id:int) -> Dictionary:
+	return {"id":id, "kind":kind,"pos":pos,"stock":empty(),"water":0.0,"bill":0.0,"active":true,
+		"zone":C.index_at(pos.z),"reach":1,"target":C.index_at(pos.z),"phase":"work","wait":0.,
+		"from":-1,"to":-1,"anchor":pos,"moves":0,"trips":0,"spent":0.,"busy":false,"travel":0.,"rot":0.}
+
+func _init() -> void:
+	reset()
+
+func reset() -> void:
+	from_backup=false
+	var levels := {}
+	for key in C.UPGRADES: levels[key]=0
+	d = {
+		"version":VERSION,"money":0.0, "earned":0., "sold":0., "melted":0., "mined":0., "auto_kg":0.,
+		"manual":0., "hits":0,"trips":0,"elapsed":0., "bag":empty(), "tool":0, "tools":[0],
+		"levels":levels,"vehicles":[], "stations":[device(0,Vector3(6.7,0.,10.4),0)], "next_id":1,
+		"player":Vector3(4.18,.05,7.15),"yaw":1.05,"pitch":.094,"riding":-1,
+		"clock":9.2, "weather":0,"sky_timer":145.0, "next_event":240.0, "events":[],
+		"cars":{}, "ice":{}, "progress":{}, "cleared":0, "train":0., "visited":{0:true},
+		"best":0,"relics":{}, "pages":{}, "finds":0, "discoveries":{}, "badges":{},
+		"contract":0, "base_sold":0., "contracts":0,"beacons":{}, "crystals":0,"mods":{},
+		"delivered":{}, "first_ramp":false, "boards":{}, "lit":0, "started":{}, "wish":{}, "research":{}, "inactive":{}, "restored":{}, "salt_kg":0., "network_litres":0., "network_contracts":0,
+		"quarry":{"active":false,"kind":0,"shape":0,"seed":0,"state":{},"progress":0.,"count":0,"medals":{},"kg":0.},
+		"production":empty(), "processed":empty(),"swift":Tech.swift_state(), "won":false, "ride_played":false, "objective":true,
+		"records":0, "certificate":0,"marker":-1, "zone_clear":[0,0,0,0,0,0,0,0], "saved_at":0
+	}
+
+func has_save() -> bool:
+	return FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path+".bak")
+
+func write_save() -> bool:
+	d.saved_at = int(Time.get_unix_time_from_system())
+	var tmp := save_path+".tmp"
+	var file := FileAccess.open(tmp,FileAccess.WRITE)
+	if not file: return false
+	file.store_buffer("FRZN".to_ascii_buffer())
+	file.store_var(d)
+	file.flush()
+	var ok := file.get_error()==OK and file.get_length()>100
+	file.close()
+	if not ok: return false
+	if FileAccess.file_exists(save_path):
+		# При восстановлении сохраняем исправную резервную копию.
+		var old:=save_path+(".bad" if from_backup else ".bak")
+		if DirAccess.rename_absolute(save_path,old)!=OK: return false
+	if DirAccess.rename_absolute(tmp,save_path)!=OK: return false
+	from_backup=false
+	return true
+
+func load_save() -> bool:
+	for ext in ["",".bak"]:
+		var file := FileAccess.open(save_path+ext,FileAccess.READ)
+		if not file: continue
+		if file.get_buffer(4).get_string_from_ascii()!="FRZN": continue
+		var loaded = file.get_var(false)
+		if _valid(loaded):
+			reset()
+			d.merge(loaded,true)
+			Power.migrate(d)
+			for key in C.UPGRADES:
+				if not d.levels.has(key): d.levels[key]=0
+			if not ext.is_empty():
+				from_backup=true
+				notice.emit("Восстановлена резервная копия","info")
+			return true
+	return false
+
+static func _valid_stock(stock:Variant) -> bool:
+	if not stock is Array or stock.size()!=C.ICE.size():return false
+	for mass in stock:
+		if typeof(mass) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(mass) or mass<0.:return false
+	return true
+
+static func _valid_swift(lead:Variant) -> bool:
+	if not lead is Dictionary or not lead.has_all(["chosen","active"]):return false
+	var wing=lead.get("wing",[])
+	if not wing is Array or wing.size()>2:return false
+	for a in [lead]+wing:
+		if not a is Dictionary or not a.has_all(["pos","stock","phase","delivery","dir","timer","trips","total","init"]):return false
+		if not a.pos is Vector3 or not a.pos.is_finite() or not _valid_stock(a.stock):return false
+		if not a.phase in ["ready","return","blocked","to_station"]:return false
+		for k in ["dir","timer","total"]:
+			if typeof(a[k]) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(a[k]):return false
+	return true
+
+func _valid(value:Variant) -> bool:
+	if not value is Dictionary or value.get("version")!=VERSION: return false
+	if not value.has_all(["ice","player","stations","levels","bag","tools","tool","vehicles","money"]): return false
+	if not value.ice is Dictionary or not value.levels is Dictionary or not value.player is Vector3 or not value.player.is_finite(): return false
+	if value.has("swift") and not _valid_swift(value.swift): return false
+	if not _valid_stock(value.bag) or not value.stations is Array or value.stations.is_empty(): return false
+	if not value.vehicles is Array or not value.tools is Array or not value.tool is int or value.tool not in value.tools or 0 not in value.tools: return false
+	for id in value.tools:
+		if not id is int or id<0 or id>=C.TOOLS.size():return false
+	if typeof(value.money) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(value.money) or value.money<0.:return false
+	for key in C.UPGRADES:
+		var level=value.levels.get(key,0)
+		if not level is int or level<0 or level>=C.UPGRADES[key][2].size(): return false
+	if value.has("research"):
+		if not value.research is Dictionary: return false
+		for key in value.research:
+			if key not in P.DB: continue
+			var lv=value.research[key]
+			if not lv is int or lv<0 or lv>P.limit(key): return false
+	for b in value.stations+value.vehicles:
+		if not b is Dictionary or not b.has_all(["id","kind","pos","stock","active"]): return false
+		if not b.pos is Vector3 or not b.pos.is_finite() or not _valid_stock(b.stock): return false
+	return true
+
+func car_data(i:int) -> Dictionary:
+	if not d.cars.has(i): d.cars[i]={}
+	return d.cars[i]
+
+func rank() -> int:
+	for i in range(C.SALES.size()-1,0,-1):
+		if d.sold>=C.SALES[i]: return i
+	return 0
+
+func frame_capacity(frame_index:int,level:int) -> float:
+	var base:=floorf(C.FRAME[frame_index]*C.UPGRADES.bag[2][level])
+	var pocket:=8. if d.delivered.has(0) else 0.
+	return floorf((base+amount("field_bag")+pocket)*(1.06 if d.discoveries.has(52) else 1.))
+
+func value(key:String,advance:int=0) -> float:
+	var num:float=C.UPGRADES[key][2][d.levels[key]+advance]
+	match key:
+		"bag": return frame_capacity(rank(),d.levels.bag+advance)
+		"melt": return ceilf(C.FRAME[rank()]*.32*num)
+		"tank": return C.FRAME[rank()]*5.*num
+	return num
+
+func can_relocate() -> bool:
+	return d.cleared>0 or d.sold>=C.SALES[3]
+
+func upgrade_cost(key:String) -> int:
+	var prices:Array = C.UPGRADES[key][3]
+	var level:int = d.levels[key]
+	return prices[level] if level < prices.size() else -1
+
+func notify(s:String, style:String="info") -> void:
+	notice.emit(s,style)
+
+func earn(amount:float) -> void:
+	d.money+=amount
+	d.earned+=amount
+
+func buy(cost:int, title:String) -> bool:
+	if not 1 in d.tools and title!=C.TOOLS[1][0]:
+		notify("Сначала купите скребок за %s" % C.money(C.TOOLS[1][1]) ,"warn")
+		return false
+	if cost<0 or d.money+0.0001<cost:
+		notify("Не хватает %s" % C.money(ceilf(cost-d.money)),"warn")
+		return false
+	d.money=maxf(0.,d.money-cost)
+	notify("%s   −%s" % [title,C.money(cost)],"good")
+	sound.emit("buy")
+	return true
+
+func improve(key:String) -> bool:
+	var price := upgrade_cost(key)
+	if price<0: return false
+	if not buy(price,C.UPGRADES[key][0]): return false
+	d.levels[key] += 1
+	changed.emit()
+	return true
+
+func equip(id:int) -> bool:
+	if id < 0 or id >= C.TOOLS.size(): return false
+	if not id in d.tools:
+		if not buy(C.TOOLS[id][1], C.TOOLS[id][0]): return false
+		d.tools.append(id)
+		d.tools.sort()
+	d.tool=id
+	changed.emit()
+	return true
+
+func tier(key:String) -> int:
+	if key in C.UPGRADES: return d.levels.get(key,0)
+	if key in P.DB: return d.research.get(key,0)
+	return int(d.mods.get(key,false))
+
+func enabled(key:String) -> bool:
+	return tier(key)>0 and not d.inactive.get(key,false)
+
+func amount(key:String,delta:int=0) -> float:
+	var num:=P.value(key,tier(key)+delta)
+	if key=="heat_reserve" and d.discoveries.has(266):num*=1.25
+	if key=="hook_reach" and d.discoveries.has(343):num+=8.
+	if key=="swift_speed" and d.discoveries.has(461):num*=1.20
+	if key=="line_buffer" and d.discoveries.has(148):num*=1.35
+	return num
+
+func range_of(id:int) -> float:
+	return C.TOOLS[id][3]+(amount("field_gloves") if id<=5 else 0.)+(.35 if id<=3 and d.discoveries.has(6) else 0.)
+
+func quote(key:String) -> int:
+	if key in P.DB:
+		var list:Array=P.DB[key][2]
+		return list[tier(key)] if tier(key)<list.size() else -1
+	if key in Tech.RARE: return -1 if d.mods.has(key) else Tech.RARE[key][1]
+	if key in Tech.EXTRAS: return -1 if d.mods.has(key) else Tech.EXTRAS[key][1]
+	if key in C.UPGRADES: return upgrade_cost(key)
+	return -1
+
+func invest(key:String) -> bool:
+	if key not in P.DB: return false
+	var price:=quote(key)
+	if price<0: return false
+	if not requirements_met(key):
+		notify("Ещё не все условия выполнены","warn")
+		return false
+	if not buy(price,P.DB[key][1]): return false
+	d.research[key]=tier(key)+1
+	d.inactive.erase(key)
+	if key=="swift_early": d.swift.threshold=.7
+	if key=="swift_grab": d.swift.vehicle=true
+	if key=="swift_dock": d.swift.mobile=true
+	changed.emit()
+	return true
+
+func toggle_part(key:String) -> void:
+	if key not in P.TOGGLES or tier(key)<1: return
+	if enabled(key): d.inactive[key]=true
+	else: d.inactive.erase(key)
+	changed.emit()
+
+func requirements_met(key:String) -> bool:
+	if not 1 in d.tools: return false
+	if key in P.DB:
+		var deps:Dictionary=P.DB[key][3]
+		for tag in deps:
+			if tier(tag)<deps[tag]: return false
+		return true
+	if key in Tech.RARE:
+		var prereqs:Dictionary=Tech.RARE[key][2]
+		for tag in prereqs:
+			if d.levels.get(tag,0)<prereqs[tag]: return false
+	return true
+
+func prototype(key:String) -> bool:
+	if d.mods.has(key): return false
+	if key in Tech.RARE:
+		if not requirements_met(key):
+			notify("Сначала соберите нужные узлы","warn")
+			return false
+		var tech:Array=Tech.RARE[key]
+		if not buy(tech[1],tech[0]): return false
+		if key=="swift": d.swift.active=true
+	elif key in Tech.EXTRAS:
+		var tech:Array=Tech.EXTRAS[key]
+		if d.crystals<tech[1]: return false
+		d.crystals-=tech[1]
+		sound.emit("buy")
+		notify("Установлено · "+tech[0],"good")
+	else: return false
+	d.mods[key]=true
+	changed.emit()
+	return true
+
+func find_in_car(i:int,bonus:bool=false) -> void:
+	var data := car_data(i)
+	var key := "bonus" if bonus else "loot"
+	if data.get(key,false): return
+	data[key]=true
+	d.finds += 1
+	var id:=Collection.item_for(i,bonus)
+	d["last_relic"]=id
+	var fresh:bool = not d.relics.has(id)
+	d.relics[id]=d.relics.get(id,0)+1
+	var amount:int = (38 + (i*31)%120 + C.zone(i)*215)*(4 if bonus else 1)
+	earn(amount)
+	d.crystals+=2 if bonus else 1
+	notify("%s%s   +%s" % ["В коллекцию · " if fresh else "",C.RELICS[id],C.money(amount)],"good")
+	sound.emit("loot")
+	if not d.pages.has(C.zone(i)):
+		d.pages[C.zone(i)] = true
+		notify("Новая страница журнала · "+C.NAMES[C.zone(i)])
+	if bonus:
+		var eligible:Array = []
+		for tag in ["boots","power","jump","tempo","width","yield"]:
+			if upgrade_cost(tag)>0: eligible.append(tag)
+		if eligible.size()>0 and d.tools.has(1):
+			var tag:String=eligible[i%eligible.size()]
+			d.levels[tag]+=1
+			notify("Найдено улучшение · "+C.UPGRADES[tag][0],"good")
+	changed.emit()
+
+func ice_kind(i:int) -> int:
+	return d.quarry.kind if i==-1 else C.sort_id(i)
+
+func clear_fraction(i:int) -> float:
+	if i==-1: return d.quarry.progress if d.quarry.active else 1.
+	return d.progress.get(i,0.)
+
+func quarry_title() -> String:
+	return Quarry.FORMS[d.quarry.shape]
+
+func order_ice(shape:int,kind:int) -> bool:
+	var a:Dictionary=d.quarry
+	if not d.won or a.active or shape<0 or shape>=Quarry.FORMS.size() or kind<0 or kind>=C.ICE.size(): return false
+	a.shape=shape
+	a.kind=kind
+	a.seed=a.count*5+shape
+	a.active=true
+	a.progress=0.
+	a.state={}
+	notify("На полигоне · «"+quarry_title()+"», "+C.ICE[kind].to_lower()+" лёд","good")
+	sound.emit("place")
+	changed.emit()
+	return true
+
+func progress(i:int, part:float) -> void:
+	if i==-1:
+		var a:Dictionary=d.quarry
+		if not a.active: return
+		a.progress=maxf(a.progress,part)
+		if a.progress>=1.:
+			a.active=false
+			a.state={}
+			a.count+=1
+			var key:int=a.shape*C.ICE.size()+a.kind
+			var trophy:=1 if a.medals.has(key) else 3
+			d.crystals+=trophy
+			a.medals[key]=a.medals.get(key,0)+1
+			notify("Полигон свободен   +%d крист.   ·   Новая поставка на карте"%trophy,"good")
+			sound.emit("done")
+			changed.emit()
+		return
+	var prev:float=d.progress.get(i,0.)
+	if part<=prev: return
+	d.progress[i]=part
+	d.train += part-prev
+	if part>=1.:
+		Power.switch_on(self,i,false)
+		d.cleared+=1
+		d.zone_clear[C.zone(i)]+=1
+		d.crystals+=1
+		var prize:int=150+C.zone(i)*155+mini(d.cleared,60)*22
+		earn(prize)
+		notify("Вагон № %03d свободен   +%s" % [i+1,C.money(prize)],"good")
+		sound.emit("done")
+		if d.zone_clear[C.zone(i)]==5:
+			d.beacons[C.zone(i)]=true
+			d.crystals+=5
+			notify("Маяк зажжён · "+C.NAMES[C.zone(i)],"good")
+		if d.cleared==C.COUNT:
+			d.marker=499
+			notify("Состав свободен! Запустите локомотив № 500","good")
+		changed.emit()
+
+func charge(kind:int,kg:float,source:String) -> void:
+	d.mined+=kg
+	d.production[kind]+=kg
+	if source=="bot": d.auto_kg+=kg
+	elif source=="player":
+		d.manual+=kg
+		d.hits+=1
+
+func visit(i:int) -> void:
+	d.best=maxi(d.best,i)
+	if i==d.marker: d.marker=-1
+	var zone := C.zone(i)
+	if i>0 and not d.get("promer_seen",false):
+		d.promer_seen=true
+		notify("На карте отмечена испытательная мастерская № 007")
+	if Rarities.LOTS.has(i) and not d.cars.get(i,{}).get("found",false):
+		car_data(i).found=true
+		notify("Особый вагон   ·   "+Rarities.LOTS[i][0],"good")
+	if not d.visited.has(zone):
+		d.visited[zone]=true
+		notify("Новый участок · "+C.NAMES[zone],"good")
+		sound.emit("loot")
+
+func station(id:int) -> Dictionary:
+	for item in d.stations:
+		if item.id==id: return item
+	return {}
+
+func new_device(kind:int,pos:Vector3) -> Dictionary:
+	var s:=device(kind,pos,d.next_id)
+	d.next_id+=1
+	d.stations.append(s)
+	return s
+
+func vehicle(id:int) -> Dictionary:
+	for v in d.vehicles:
+		if v.kind == id: return v
+	return {}
+
+func room(store:Dictionary) -> float:
+	var cap:float=value("tank")
+	if store.has("vehicle"):
+		cap=C.VEHICLES[store.kind][2]*value("cargo")
+	elif store.kind==1: cap*=2.*amount("line_buffer")
+	elif store.kind>=3:
+		cap=[0,0,0,260,1750,870][store.kind]*value("drill")*amount("relay_pack")
+	return maxf(0.,cap-weight(store.stock))
+
+func sell(s:Dictionary, quiet:bool=false) -> void:
+	var money:float=s.bill
+	if money<=0.: return
+	var before:=rank()
+	d.sold+=s.water
+	if s.get("network",0.)>0.:
+		d.network_litres+=minf(s.network,s.water)
+		s.network=0.
+		var wagons:=floori((d.network_litres+.000001)/20000.)
+		if wagons>0:
+			d.network_contracts+=wagons
+			d.network_litres=maxf(0.,d.network_litres-wagons*20000.)
+			earn(2500.*wagons)
+			if not quiet:notify("Наливная цистерна   +"+C.money(2500.*wagons),"good")
+	if rank()>before:
+		if before<3 and rank()>=3 and d.cleared==0: notify("Плавильню теперь можно переносить  ·  Цех → Управление","good")
+		notify("Депо · рама %d уровня, рюкзак до %d кг" % [rank()+1,value("bag")],"good")
+		sound.emit("done")
+	earn(money)
+	s.water=0.
+	s.bill=0.
+	if not quiet:
+		notify("Вода продана   +%s" % C.money(money),"good")
+		sound.emit("sale")
+		if not d.get("starter_shown",false) and 1 not in d.tools and Waybill.present(self,0):
+			d.starter_shown=true
+			notify("На окне № 001 · сумка на 8 кг и 32 ₽")
+
+func price_per_litre(kind:int) -> float:
+	var lab_bonus:=1.1 if kind in [3,5] and d.discoveries.has(220) else 1.
+	return C.PRICE[kind]*value("yield")*(1.15 if d.mods.has("filter") else 1.)*lab_bonus
+
+func melt(s:Dictionary,delta:float,drive_efficiency:float=1.,network:bool=false) -> void:
+	if not s.active: return
+	var auto:bool=value("auto")>0. or s.has("vehicle")
+	var left:=minf(value("melt")*delta*(.75*drive_efficiency if s.has("vehicle") else 1.), value("tank")-s.water)
+	for kind in range(6):
+		if left<=0.: break
+		var part:=minf(left,s.stock[kind])
+		if part<=0.: continue
+		s.stock[kind]-=part
+		left-=part
+		s.water+=part
+		s.bill+=part*price_per_litre(kind)
+		d.melted+=part
+		d.processed[kind]+=part
+		if network and enabled("line_vault"):
+			s.network=s.get("network",0.)+part
+		if kind==3 and s.has("vehicle") and enabled("heat_salt"):
+			d.salt_kg+=part
+			var bonus:=floori((d.salt_kg+.000001)/12000.)
+			if bonus>0:
+				d.crystals+=bonus
+				d.salt_kg=maxf(0.,d.salt_kg-12000.*bonus)
+				notify("Уловитель солей   +%d крист."%bonus,"good")
+	if auto: sell(s,true)
+
+func seconds_to_water(s:Dictionary) -> int:
+	return ceili(weight(s.stock)/value("melt"))
+
+func goal() -> String:
+	if d.won:
+		if d.quarry.active: return "Полигон · «"+quarry_title()+"»   ·   %d%%"%floori(d.quarry.progress*100.)
+		if d.quarry.count==0: return "Выберите ледяной монолит на карте"
+		if d.relics.size()<C.RELICS.size(): return "Соберите коллекцию  ·  %d / %d" % [d.relics.size(),C.RELICS.size()]
+		return "Свободный маршрут  ·  исследуйте тайники"
+	if d.cleared==C.COUNT: return "Поверните ключ в локомотиве № 500"
+	if not 1 in d.tools:
+		if d.money>=C.TOOLS[1][1]: return "Купите скребок в магазине"
+		var s:Dictionary=d.stations[0]
+		if seconds_to_water(s)>0:
+			if s.water>=value("tank")-.001: return "Бак полон · продайте воду"
+			return "Идёт плавка  ·  ещё %d с" % seconds_to_water(s)
+		if s.bill>.001: return "Заберите выручку у плавильни"
+		if weight(d.bag)>=value("bag")-.01: return "Отнесите лёд к оранжевой плавильне"
+		return "Заполните рюкзак льдом" if d.sold<1. else "На скребок ещё %s" % C.money(ceilf(C.TOOLS[1][1]-d.money))
+	var i:=C.index_at(d.player.z)
+	if Rarities.LOTS.has(i) and not d.discoveries.has(i):
+		if not d.cars.get(i,{}).get("open",false):return "Освободите вход в особый вагон"
+		if not Power.on(d,i):return "Включите щиток в особом вагоне"
+		return "Осмотрите прибор справа от входа"
+	var step:=Power.intro(self,i)
+	if not step.is_empty():return step[1]
+	if d.finds==0:
+		if d.cars.get(i,{}).get("open",false):
+			if absf(d.player.x)<1.55: return "Найдите чемодан в вагоне"
+			return "Расчистите проём от порога до крыши"
+		return "Освободите ручку двери и найдите чемодан"
+	var task:=Power.after_power(self,i)
+	if task!="" and (i<2 or d.lit<=2):return task
+	if d.best<=9 and not d.discoveries.has(6):return "Испытайте резец в мастерской № 007"
+	if d.cleared==0: return "Испытайте скребок на фирне у вагона № 002"
+	if d.vehicles.is_empty(): return "Попробуйте сани для перевозки льда"
+	if d.stations.size()==1: return "Поставьте контейнер у следующего вагона"
+	if d.auto_kg<1.: return "Запустите бурового робота"
+	if task!="":return task
+	return "Освободите состав  ·  %d / 500" % d.cleared
+

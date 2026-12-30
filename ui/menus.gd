@@ -1,0 +1,660 @@
+extends "res://ui/talk.gd"
+const PHASE={"work":"Работает","unload":"Везёт лёд","waiting":"Ждёт груз","travel":"В пути","done":"Зона чиста","blocked":"Нет приёмника","collect":"Забирает груз"}
+var capture:=""
+var was:=""
+var settings_tab:=0
+var drag:Dictionary={}
+var help_index:=0
+var exhibit:=0
+var clue:Dictionary={}
+var clue_key:=-1
+var routes:=[]
+var route_info:={}
+const Collection=preload("res://core/collection.gd")
+
+func show_page(which:String,focus:int=-1) -> void:
+	was=page
+	choice=-1
+	page=which
+	buttons.clear()
+	capture=""
+	offset=0
+	group=0
+	selected=0
+	drag={}
+	if which=="workbench":bench_id=focus
+	if which=="upgrades":
+		picked="bag" if run.d.levels.bag==0 else "swift"
+	if which=="tools":
+		ice_sample=C.sort_id(C.index_at(run.d.player.z))
+		selected=clampi(run.d.tool+1,0,9)
+		for j in range(10):
+			if j not in run.d.tools:
+				selected=j
+				break
+	if not run.d.wish.is_empty() and run.d.wish.page==which and not S.Wish.finished(run,run.d.wish):
+		if which=="upgrades":_pin_tech(run.d.wish.key)
+		else:selected=run.d.wish.key
+	if which=="network":
+		selected=0
+		for k in range(run.d.stations.size()):
+			if run.d.stations[k].id==focus: selected=k
+		offset=clampi(selected-3,0,maxi(0,run.d.stations.size()-8))
+	if which in ["map","archive"]:
+		marker=C.index_at(run.d.player.z)
+		selected_zone=C.zone(marker)
+	if which=="map" and run.d.quarry.active:
+		q_shape=run.d.quarry.shape
+		q_kind=run.d.quarry.kind
+	if which=="routes":
+		routes=game.slots.latest()
+		route_info={}
+		_load_slot_cards()
+	if which=="archive":
+		exhibit=run.d.get("last_relic",0)
+		clue_key=-1
+	if which=="pack": selected=run.d.tool
+	if which=="settings": settings_tab=0
+	if which=="help": help_index=0
+	if which=="title":
+		file_found=run.has_save()
+		resume={}
+		if file_found:
+			var slot=S.new()
+			slot.save_path=run.save_path
+			if slot.load_save(): resume={"player":slot.d.player,"money":slot.d.money}
+	if which!="" and was=="": notes.clear()
+	if which=="title": notes.clear()
+	queue_redraw()
+
+func _process(dt:float) -> void:
+	super(dt)
+	if not game: return
+	preview.focus(page,selected)
+	preview.update(dt)
+
+func click(e:InputEvent) -> void:
+	if capture!="":
+		var key:=0
+		if e is InputEventKey and e.pressed and not e.echo:
+			if e.physical_keycode==KEY_ESCAPE:
+				capture=""
+				return
+			key=e.physical_keycode
+			if key>=KEY_0 and key<=KEY_9:
+				run.notify("Цифры 1–0 заняты переключением инструментов","warn")
+				return
+		elif e is InputEventMouseButton and e.pressed and e.button_index not in [4,5]: key=-e.button_index
+		if key!=0:
+			prefs.assign(capture,key)
+			capture=""
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		if page=="dialogue" and _talk_key(e.physical_keycode if e.physical_keycode else e.keycode):return
+		if page=="upgrades" and _nav_key(e.physical_keycode):return
+		if e.physical_keycode in [KEY_ENTER,KEY_KP_ENTER]:
+			for b in buttons:
+				if b[1] in ["equip","call","place","level","buy_kit","invest"] and page in ["tools","vehicles","factory","upgrades"]:
+					_action(b[1],b[2])
+					return
+		if page in ["tools","vehicles","factory"]:
+			if e.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
+				_action("step",1 if e.physical_keycode==KEY_RIGHT else -1)
+			elif e.physical_keycode>=KEY_0 and e.physical_keycode<=KEY_9:
+				var number:int=9 if e.physical_keycode==KEY_0 else e.physical_keycode-KEY_1
+				if number<_catalog().size(): _action("select",number)
+		elif page=="archive" and group==0 and e.physical_keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+			var step:int={KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-8,KEY_DOWN:8}[e.physical_keycode]
+			_action("exhibit",posmod(exhibit+step,C.RELICS.size()))
+		elif page=="map" and group==1 and not run.d.quarry.active and e.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
+			q_shape=posmod(q_shape+(1 if e.physical_keycode==KEY_RIGHT else -1),5)
+		elif page=="map" and group==0 and e.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
+			_action("map_aim",clampi(marker+(1 if e.physical_keycode==KEY_RIGHT else -1),0,499))
+	if e is InputEventMouseMotion:
+		if preview.held: preview.rotate_view(e.relative)
+		elif not drag.is_empty(): _slider_value(drag,e.position.x)
+	if e is InputEventMouseButton:
+		if not e.pressed:
+			preview.held=false
+			drag={}
+			return
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			var step:=1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
+			if page=="network": offset=clampi(offset+step,0,maxi(0,run.d.stations.size()-8))
+			elif page=="routes": _action("routes_scroll",offset+step)
+			elif page in ["tools","vehicles","factory"]: _action("step",step)
+			elif page=="archive" and group==0: _action("exhibit",posmod(exhibit+step,C.RELICS.size()))
+			elif page=="map" and group==1 and not run.d.quarry.active: q_shape=posmod(q_shape+step,5)
+			elif page=="map" and group==0:
+				marker=clampi(marker+step,0,499)
+				selected_zone=C.zone(marker)
+			return
+		if e.button_index!=MOUSE_BUTTON_LEFT: return
+		var m:Vector2=e.position
+		mouse=m
+		for i in range(buttons.size()-1,-1,-1):
+			var b=buttons[i]
+			if b[0].has_point(m):
+				_action(b[1],b[2])
+				return
+		if page in ["tools","vehicles","factory"] and hero.has_point(m): preview.held=true
+
+func _action(act:String,data:Variant) -> void:
+	match act:
+		"tab": game.open_menu(data)
+		"answer":_answer(data)
+		"station_tab":
+			group=2 if data==1 else (1 if data==2 else 0)
+			buttons.clear()
+		"station_mark":
+			var local=game.route.local
+			local.track(-1 if local.state.selected==data else data)
+			if local.state.selected!=-1:game.close_menu()
+			buttons.clear()
+		"wish": S.Wish.toggle(run,data[0],data[1])
+		"select": selected=data; buttons.clear()
+		"sample": ice_sample=(ice_sample+1)%C.ICE.size()
+		"restore_view": preview.manual=false; preview.turn=0.; preview.roll=0.
+		"step": selected=posmod(selected+data,_catalog().size()); buttons.clear()
+		"inspect": game.open_menu("tools"); selected=data
+		"panel_turn":
+			if page=="workbench" and game._in_saloon(bench_id):
+				if Cabinet.play(run,bench_id,data[0],data[1]):game.route.refresh_car(bench_id)
+				buttons.clear()
+		"exhibit": exhibit=data; buttons.clear()
+		"relic_map":
+			game.open_menu("map")
+			_action("map_aim",data)
+		"missing":
+			for j in range(1,33):
+				var i:int=(exhibit+j)%32
+				if not run.d.relics.has(i):
+					exhibit=i
+					break
+		"open_station": game.open_menu("network",data)
+		"tech_jump": game.open_menu("upgrades"); _pin_tech(data)
+		"group":
+			if page=="upgrades": _branch_to(data)
+			else: group=data
+			buttons.clear()
+		"zone":
+			selected_zone=data
+			marker=C.START[data]
+		"q_shape": q_shape=data
+		"q_ice": q_kind=data
+		"q_order": game.visit_quarry(q_shape,q_kind)
+		"map_aim":
+			marker=data
+			selected_zone=C.zone(marker)
+		"mark":
+			run.d.marker=marker
+			game.close_menu()
+		"move": game.travel(data)
+		"equip":
+			if run.equip(data):
+				game.player.switch()
+				game.close_menu()
+		"level": run.improve(data); S.Wish.check(run)
+		"buy_kit": run.prototype(data); S.Wish.check(run)
+		"tech_node": _pin_tech(data)
+		"branch": _branch_to(data)
+		"group_back": group=_category(data); _pin_tech(data)
+		"overview_node": group=data[0]; _pin_tech(data[1])
+		"invest": run.invest(data); S.Wish.check(run)
+		"switch_part": run.toggle_part(data)
+		"drone_menu","dispatch":
+			if page!="upgrades": game.open_menu("upgrades")
+			_branch_to(SWIFT_PAGE if act=="drone_menu" else CONTROL_PAGE)
+		"swift_setting": run.d.swift[data]=not run.d.swift.get(data,true)
+		"threshold": run.d.swift.threshold=data
+		"batch":
+			for s in run.d.stations:
+				if s.kind==data[0] and run.enabled("dispatch"):s.active=data[1]
+		"line_page":network_page=data
+		"remote_link":
+			if not run.enabled("line_remote"):return
+			if data<0 and link_from<0:_branch_to(10)
+			elif data<0 or link_from<0:link_from=data
+			elif game.logistics.link(link_from,data):link_from=-1
+			network_page=0
+		"swift_toggle": run.d.swift.active=not run.d.swift.active
+		"swift_destination": run.d.swift.chosen=-1 if run.d.swift.chosen==data else data
+		"relay": data.extend=not data.get("extend",false)
+		"call": game.fleet.call_vehicle(data)
+		"mount":
+			game.fleet.mount(data)
+			if run.d.riding>=0: game.close_menu()
+		"place": game.begin_place(data)
+		"toggle": data.active=not data.active
+		"relocate": game.logistics.relocate(data,game.player.position)
+		"sale": run.sell(data)
+		"transfer": game.logistics.unload(data)
+		"take": game.logistics.take(data)
+		"range": game.logistics.set_zone(data[0],data[1],data[2])
+		"remove":
+			game.logistics.dismantle(data)
+			selected=clampi(selected,0,run.d.stations.size()-1)
+			offset=mini(offset,maxi(0,run.d.stations.size()-8))
+		"scroll": offset=data
+		"routes_scroll":
+			offset=clampi(data,0,maxi(0,routes.size()-4))
+			buttons.clear()
+			_load_slot_cards()
+		"cfg_tab":
+			settings_tab=data
+			offset=0
+		"bind": capture=data
+		"reset": prefs.defaults(); prefs.save_options()
+		"slide": drag=data; _slider_value(data,mouse.x)
+		"bool": prefs.opts[data]=not prefs.opts[data]; game.configure()
+		"quality":
+			prefs.opts.quality=data
+			prefs.opts.scale=[.72,.92,1.][data]
+			game.configure()
+		"help_page": help_index=data
+		_: game.menu_command(act,data)
+
+func _slider_value(item:Dictionary,mx:float) -> void:
+	var v:float=clampf((mx-item.x)/item.w,0.,1.)
+	prefs.opts[item.key]=snappedf(lerpf(item.lo,item.hi,v),item.step)
+	game.configure()
+
+func _draw() -> void:
+	if not game: return
+	begin()
+	if page=="": draw_hud()
+	elif page=="title": draw_title()
+	elif page=="routes": _saved_routes()
+	elif page=="dialogue": _talk_panel()
+	elif page=="cinema": draw_cinema()
+	elif page in ["pause","confirm","victory"]: _popup()
+	else: _frame()
+	if page!="dialogue":draw_notes()
+
+func _popup() -> void:
+	panel(0.,0.,size.x,size.y,Color("#10100ea9"),0)
+	var tx:=center.x-265.
+	var ty:=center.y-266.
+	if page!="pause":
+		panel(tx,ty,530.,532.,Color("#191918f8"),22,LINE)
+		emblem(Vector2(center.x,ty+61.),30.,AMBER)
+	if page=="pause":
+		var x:=center.x-437.
+		var y:=center.y-288.
+		panel(x,y,874.,576.,DARK,20,LINE)
+		_paper(x+18.,y+18.,365.,540.)
+		txt(x+44.,y+65.,"ПУТЕВОЙ ЛИСТ",16,PATINA,heavy)
+		hatch(x+282.,y+50.,8,PATINA)
+		var i:=C.index_at(run.d.player.z)
+		txt(x+43.,y+128.,C.NAMES[C.zone(i)],24,INK,title,312.)
+		txt(x+45.,y+164.,"Вагон № %03d   ·   %s км" % [i+1,decimal(i*.02)],17,PATINA,heavy)
+		tile("tools",run.d.tool,Rect2(x+73.,y+188.,262.,174.))
+		txt(x+43.,y+412.,"Расчищено   %d / 500" % run.d.cleared,18,INK,heavy)
+		bar(x+43.,y+430.,307.,run.d.train*.002,PATINA,6.,Color("#bfae90"))
+		lines(x+43.,y+480.,run.goal(),302.,17,INK,23.,heavy)
+		txt(x+430.,y+77.,"Пауза",35,PAPER,title)
+		var entries=[["Продолжить","back"],["Сохранить","save"],["Настройки","settings"],["Как играть","help"],["Вернуться к пути","rescue"],["В главное меню","home"]]
+		for i_btn in range(entries.size()):
+			btn(x+429.,y+113.+i_btn*65.,401.,52.,entries[i_btn][0],entries[i_btn][1],null,"amber" if i_btn==0 else "")
+		txt(x+431.,y+537.,"При выходе в меню игра сохранится",16,SUB)
+	elif page=="confirm":
+		middle(tx,ty+134.,530.,"Новая игра",32,PAPER,title)
+		lines(tx+61.,ty+186.,"Начать с лопаткой на станции «Иней»? Новый маршрут получит отдельное сохранение. Вы сможете вернуться к прежнему в главном меню.",412.,21,SUB,31.)
+		btn(tx+58.,ty+333.,414.,52.,"Создать маршрут","restart",null,"amber")
+		btn(tx+58.,ty+399.,414.,52.,"Отмена","back")
+	else:
+		middle(tx,ty+140.,530.,"Первый рейс",32,PAPER,title)
+		lines(tx+58.,ty+197.,"Все 500 вагонов свободны. На станции «Иней» открыт ледовый полигон. Заказывайте новые глыбы или продолжайте поиски в вагонах.",412.,20,SUB,28.)
+		middle(tx,ty+333.,530.,C.mass(run.d.mined)+"   ·   "+str(run.d.finds)+" находок",19,AMBER,heavy)
+		btn(tx+58.,ty+365.,414.,54.,"Открыть полигон","quarry",null,"focus")
+		btn(tx+58.,ty+434.,414.,54.,"Вернуться на линию","back")
+
+func _frame() -> void:
+	_navigation()
+	match page:
+		"workbench":_bench()
+		"pack": _pack()
+		"tools","vehicles","factory": _showroom()
+		"upgrades": _improve()
+		"map": _map()
+		"archive": _archive()
+		"stats": _stats()
+		"settings": _preferences()
+		"network": _network()
+		"help": _help()
+	_hover()
+
+func _archive() -> void:
+	_tabs(["Находки   ·   %d / 32" % run.d.relics.size(),"Журнал поезда   ·   %d / 8" % run.d.pages.size(),"Достижения"],group)
+	var y:=by+3.
+	if group==0:
+		_gallery(y)
+	elif group==1:
+		for i in range(8):
+			btn(bx,y+i*77.,355.,65.,C.NAMES[i],"zone",i,"selected" if i==selected_zone else "")
+			icon("ok" if run.d.pages.has(i) else "lock",Vector2(bx+31.,y+i*77.+32.),LIGHT if run.d.pages.has(i) else DIM)
+		var x:=bx+378.
+		_paper(x,y,909.,604.,false)
+		hatch(x+38.,y+37.,12,PATINA,5.,18.)
+		emblem(Vector2(x+822.,y+83.),39.,PATINA)
+		draw_circle(Vector2(x+822.,y+83.),55.,Color(PATINA,.42),false,2.,true)
+		txt(x+38.,y+126.,"Письмо %02d   /   %s"%[selected_zone+1,C.NAMES[selected_zone]],27,INK,title,687.)
+		for i in range(8): rule(x+45.,y+222.+i*41.,806.,Color(PATINA,.25))
+		var content:String=C.LETTERS[selected_zone] if run.d.pages.has(selected_zone) else "Откройте чемодан в любом вагоне этого участка, чтобы прочитать письмо."
+		lines(x+46.,y+212.,content,786.,24,INK,41.)
+		txt(x+45.,y+562.,"ИЗ АРХИВА «ПОЛЯРНОЙ СТРЕЛЫ»",15,PATINA,heavy)
+		right(x+475.,y+562.,377.,"СЕВЕРНАЯ МАГИСТРАЛЬ   /   07",15,PATINA,heavy)
+	else:
+		var list:Array=[["Большой замах","Купите скребок",1 in run.d.tools],["Ледяное окно","Найдите первый чемодан",run.d.finds>0],["Путеец","Освободите 10 вагонов",run.d.cleared>=10],["Без рук","Доверьте роботам 100 т",run.d.auto_kg>=100000.],["Восемь огней","Зажгите все маяки",run.d.beacons.size()==8],["Почтальон","Соберите все письма",run.d.pages.size()==8],["Хранитель","Найдите все 32 предмета",run.d.relics.size()==32],["Первый рейс","Запустите локомотив",run.d.won]]
+		for j in range(list.size()):
+			var xx:=bx+(j%2)*652.
+			var yy:=y+floorf(j/2.)*156.
+			panel(xx,yy,635.,141.,PANEL,12)
+			var pos:=Vector2(xx+77.,yy+70.)
+			draw_circle(pos,47.,DARK,true,-1.,true)
+			var key:String=["steel","survey","boots","robot","relay","post","filter","speed"][j]
+			_pict(key,Rect2(pos-Vector2(35.,34.),Vector2(70.,68.)),list[j][2])
+			txt(xx+148.,yy+58.,list[j][0],21,PAPER,title)
+			txt(xx+148.,yy+99.,list[j][1],18,SILVER)
+			icon("ok" if list[j][2] else "lock",Vector2(xx+592.,yy+45.),LIGHT if list[j][2] else DIM)
+
+
+func _network() -> void:
+	var all:Array=run.d.stations
+	if all.is_empty(): return
+	selected=clampi(selected,0,all.size()-1)
+	for j in range(offset,mini(all.size(),offset+8)):
+		var it:Dictionary=all[j]
+		var y:=by+4.+(j-offset)*63.
+		var r:=Rect2(bx,y,342.,56.)
+		var h:=clickable(r,"select",j)
+		slab(r,Color("#544738") if selected==j else (OVER if h else PANEL),10,BRASS if selected==j else Color.TRANSPARENT)
+		draw_circle(Vector2(bx+19.,y+28.),6.,LIGHT if it.active else DIM)
+		txt(bx+38.,y+24.,"%s · %02d" % [C.BUILD[it.kind][0],it.id],16,PAPER,heavy,279.)
+		txt(bx+38.,y+44.,"№ %03d   ·   %.0f м   ·   %s" % [C.index_at(it.pos.z)+1,it.pos.distance_to(game.player.position),C.mass(S.weight(it.stock))],14,SUB)
+	btn(bx,by+516.,163.,39.,"Выше","scroll",offset-1,"" if offset>0 else "muted",15)
+	btn(bx+177.,by+516.,165.,39.,"Ниже","scroll",offset+1,"" if offset+8<all.size() else "muted",15)
+	if run.enabled("dispatch"):
+		btn(bx,by+573.,167.,48.,"Добавить","tab","factory","",16)
+		btn(bx+177.,by+573.,165.,48.,"Диспетчер","dispatch",null,"focus",16)
+	else:btn(bx,by+573.,342.,48.,"Новое оборудование","tab","factory","focus")
+	var s:Dictionary=all[selected]
+	var sx:=bx+362.
+	var sy:=by+4.
+	_paper(sx,sy,324.,274.)
+	tile("factory",s.kind,Rect2(sx+22.,sy+23.,277.,219.))
+	panel(sx,sy+288.,324.,328.,PANEL,12)
+	txt(sx+23.,sy+333.,"На линии",20,PAPER,title)
+	var names:=["Плавильни","Контейнеры","Ленты","Буровые роботы","Курьеры","Роботы «Паук»"]
+	var totals:=[0,0,0,0,0,0]
+	for machine in all: totals[machine.kind]+=1
+	for k in range(totals.size()):
+		var h:=sy+372.+k*42.
+		if k==s.kind: panel(sx+12.,h-24.,300.,35.,OVER,6)
+		txt(sx+23.,h,names[k],16,SILVER,heavy,218.)
+		right(sx+219.,h,76.,str(totals[k]),17,BRASS,heavy)
+	var x:=bx+706.
+	var y:=by+4.
+	var kg:=S.weight(s.stock)
+	var cap:float=kg+run.room(s)
+	var near:bool=game.player.position.distance_to(s.pos)<5.
+	panel(x,y,580.,616.)
+	txt(x+23.,y+47.,"%s   /   %02d" % [C.BUILD[s.kind][0],s.id],23,PAPER,title,526.)
+	var phase:String="В работе" if s.active else "Выключено"
+	if s.kind>=3:
+		if s.active or s.phase=="done": phase=PHASE.get(s.phase,"В пути")
+	if s.kind==0 and s.active: phase="Плавка" if s.busy else "Готова к работе"
+	pill(x+24.,y+66.,phase,BRASS if s.active else AMBER)
+	right(x+289.,y+85.,261.,"Вагон № %03d"% (C.index_at(s.pos.z)+1),17,SUB,heavy)
+	if s.kind==2:
+		txt(x+25.,y+154.,"Лента %d → %d  ·  %.1f м" % [s.from,s.to,s.length],20,PAPER,heavy)
+		txt(x+25.,y+199.,"На ленте "+C.mass(kg),17,SUB)
+		bar(x+25.,y+221.,518.,s.travel)
+		txt(x+25.,y+259.,"Пропускная способность %s/с" % C.mass(run.value("line")),17,BRASS,heavy)
+	else:
+		txt(x+24.,y+141.,"Запас  %s  /  %s" % [C.mass(kg),C.mass(cap)],18,PAPER,heavy)
+		bar(x+24.,y+160.,524.,kg/maxf(cap,.1))
+		if s.kind==0:
+			txt(x+24.,y+204.,"Вода %s л    ·    Скорость %s/с" % [decimal(s.water,1),C.mass(run.value("melt"))],18,SUB,heavy,519.)
+			txt(x+24.,y+247.,"К продаже   "+C.money(s.bill),20,AMBER,heavy)
+			btn(x+24.,y+277.,527.,46.,"Продать воду","sale",s,"focus" if (near or run.value("auto")>0.) and s.bill>0. else "muted")
+		if s.kind==1:
+			lines(x+24.,y+221.,"Контейнер может отправлять лёд по ленте. В строительстве выберите конвейер и укажите приёмник.",514.,18,SUB,28.)
+		if s.kind in [0,1]:
+			var car:Dictionary=game.logistics.cargo(s.pos,8.5) if run.d.riding<0 else run.vehicle(run.d.riding)
+			var has_source:bool=S.weight(run.d.bag)>.001 or (not car.is_empty() and S.weight(car.stock)>.001)
+			btn(x+24.,y+337.,253.,48.,"Разгрузить","transfer",s,"" if near and has_source and run.room(s)>.001 else "muted")
+			btn(x+293.,y+337.,258.,48.,"Взять лёд","take",s,"" if near and kg>.001 and run.value("bag")-S.weight(run.d.bag)>.001 else "muted")
+			if run.d.mods.has("swift"):
+				var linked:bool=run.d.swift.chosen==s.id
+				btn(x+24.,y+400.,527.,43.,"«Стриж» доставляет сюда   ·   Отменить" if linked else "Принимать груз «Стрижа»","swift_destination",s.id,"selected" if linked else "",16)
+			elif not near: txt(x+24.,y+426.,"Для переноса груза подойдите ближе.",16,SUB)
+		elif s.kind>=3:
+			var region:String="Полигон у станции «Иней»" if s.zone==-1 else "Зона   № %03d   —   %03d" % [s.zone+1,s.zone+s.reach]
+			txt(x+24.,y+206.,region+"    ·    Рейсы %d"%s.trips,18,PAPER,heavy)
+			btn(x+24.,y+226.,117.,42.,"− 1","range",[s,s.zone-1,s.reach])
+			btn(x+147.,y+226.,117.,42.,"+ 1","range",[s,s.zone+1,s.reach])
+			btn(x+277.,y+226.,279.,42.,"От текущего вагона","range",[s,C.index_at(game.player.position.z),s.reach])
+			txt(x+24.,y+302.,"Длина зоны в вагонах",16,SUB)
+			for j in range(6):
+				var count:int=game.logistics.ZONES[j]
+				btn(x+24.+j*89.,y+318.,84.,39.,str(count),"range",[s,s.zone,count],"selected" if s.reach==count else "")
+			if s.kind!=4 and run.d.quarry.active:
+				btn(x+24.,y+392.,527.,48.,"Полигон   ·   В работе" if s.zone==-1 and s.active else "Назначить на полигон","range",[s,-1,0],"selected" if s.zone==-1 and s.active else "")
+			elif run.d.mods.has("relay") and s.kind!=4:
+				var active:bool=s.get("extend",false)
+				btn(x+24.,y+392.,527.,48.,"«Эстафета»   ·   Включена" if active else "Включить «Эстафету»","relay",s,"selected" if active else "")
+			else: lines(x+24.,y+395.,"Курьер забирает грузы из зоны. Бур и «Паук» отвозят каждую партию сами.",506.,16,SUB,24.)
+	btn(x+24.,y+469.,248.,49.,"Остановить" if s.active else "Запустить","toggle",s)
+	if s.kind!=2:
+		var can_relocate:bool=(s.id!=0 or run.can_relocate()) and kg<.001 and s.bill<.001 and not game.logistics.has_links(s.id)
+		var message:="Переместить ко мне"
+		if not can_relocate:
+			if game.logistics.has_links(s.id): message="Снимите ленты"
+			elif s.bill>.001 or kg>.001: message="Нужна разгрузка"
+			else: message="Платформа закрыта"
+		btn(x+287.,y+469.,264.,49.,message,"relocate",s.id,"" if can_relocate else "muted",16)
+	if s.id!=0:
+		var can_remove:bool=kg<.0001 and s.bill<.0001 and not game.logistics.has_links(s.id)
+		btn(x+24.,y+543.,528.,46.,"Демонтаж   ·   вернуть 80%" if can_remove else "Сначала освободите оборудование","remove",s.id,"danger" if can_remove else "muted",16)
+	else:
+		lines(x+24.,y+559.,("Вдали от станции нажмите "+prefs.label("transfer")+" с полным рюкзаком. Плавильня должна быть пустой." if run.can_relocate() else "Продайте 2 600 л воды или освободите вагон. После этого пустую плавильню можно передвигать."),525.,16,SUB,23.)
+
+func _slider(x:float,y:float,key:String,label:String,lo:float,hi:float,step:float) -> void:
+	var value:float=prefs.opts[key]
+	txt(x,y+21.,label,16,PAPER,heavy)
+	var n:String="%d%%" % roundi(value*100.)
+	if key=="sensitivity": n=decimal(value)
+	if key=="fov": n="%d°"%roundi(value)
+	right(x+253.,y+21.,116.,n,17,BRASS,heavy)
+	var t:=inverse_lerp(lo,hi,value)
+	bar(x,y+41.,369.,t,BRASS,6.)
+	draw_circle(Vector2(x+369.*t,y+44.),8.,PAPER,true,-1.,true)
+	clickable(Rect2(x-8.,y+28.,385.,31.),"slide",{"x":x,"w":369.,"key":key,"lo":lo,"hi":hi,"step":step})
+
+func _preferences() -> void:
+	_tabs(["Изображение и звук","Управление"],settings_tab,"cfg_tab")
+	var x:=bx
+	var y:=by+62.
+	if settings_tab==1:
+		var list:Array=prefs.INPUT.keys()
+		var rows:=ceili(list.size()*.5)
+		for j in list.size():
+			var key:String=list[j]
+			var xx:=x+651.*floori(j/float(rows))
+			var yy:=by+float(j%rows)*55.
+			panel(xx,yy,636.,49.,PANEL,8)
+			txt(xx+22.,yy+32.,prefs.INPUT[key][0],18,PAPER,heavy,319.)
+			btn(xx+354.,yy+6.,268.,37.,"Нажмите клавишу…" if capture==key else prefs.label(key),"bind",key,"selected" if capture==key else "",17)
+		txt(x+5.,by+603.,"Выберите действие и нажмите клавишу или кнопку мыши. Esc отменяет назначение.",17,SUB,heavy,936.)
+		btn(x+982.,by+571.,305.,48.,"По умолчанию","reset")
+		return
+	y=by
+	for k in range(3):
+		var dx:=x+k*433.
+		panel(dx,y,421.,622.,PANEL,13)
+		txt(dx+25.,y+48.,["Изображение","Управление","Звук"][k],21,PAPER,title)
+		rule(dx+25.,y+71.,371.)
+	x+=26.
+	y+=94.
+	txt(x,y+17.,"Качество графики",18,PAPER,heavy)
+	for k in range(3):
+		btn(x+126.*k,y+37.,119.,42.,["Низкое","Среднее","Высокое"][k],"quality",k,"selected" if prefs.opts.quality==k else "",15)
+	_slider(x,y+111.,"scale","Масштаб 3D",.5,1.,.02)
+	_slider(x,y+199.,"fov","Угол обзора",60.,100.,1.)
+	_slider(x+433.,y+3.,"sensitivity","Чувствительность мыши",.03,.54,.01)
+	_slider(x+866.,y+3.,"sound","Эффекты",0.,1.,.01)
+	_slider(x+866.,y+99.,"music","Музыка",0.,1.,.01)
+	_slider(x+866.,y+195.,"ambient","Окружение",0.,1.,.01)
+	var pairs:=[["fullscreen","На весь экран"],["vsync","Вертикальная синхронизация"],["snow","Снегопад"],["fps","Частота кадров"],["motion","Покачивание камеры"],["inverse","Инверсия по вертикали"],["autosave","Автосохранение"],["hints","Подсказки"]]
+	for k in pairs.size():
+		var pair:Array=pairs[k]
+		var xx:=x if k<4 else x+433.
+		var yy:=y+(278.+56.*k if k<4 else 87.+(k-4)*62.)
+		txt(xx,yy+26.,pair[1],16,PAPER,heavy,282.)
+		var enabled:bool=prefs.opts[pair[0]]
+		var toggle:=Rect2(xx+305.,yy+6.,60.,30.)
+		var hover:=clickable(toggle.grow(6.),"bool",pair[0])
+		slab(toggle,BRASS if enabled else (LINE if hover else DARK),15)
+		draw_circle(toggle.position+Vector2(45. if enabled else 15.,15.),10.,DARK if enabled else DIM,true,-1.,true)
+	btn(x+432.,y+366.,369.,50.,"Назначить клавиши","cfg_tab",1)
+	lines(x+434.,y+454.,"Во время работы с этим меню игра приостановлена.",354.,16,SUB,23.)
+	rule(x+866.,y+293.,369.)
+	emblem(Vector2(x+1051.,y+374.),34.,AMBER)
+	middle(x+867.,y+450.,369.,"Полярная стрела",20,SILVER,title)
+	middle(x+867.,y+483.,369.,"ОРИГИНАЛЬНАЯ МУЗЫКА   /   03",14,SUB,heavy)
+
+func _help() -> void:
+	_tabs(["Первые шаги","Инструменты","Логистика","Исследование"],help_index,"help_page")
+	var groups:Array=[
+		[["Снимите корку","Подойдите к бирюзовому льду. Цельтесь в разные точки. Оранжевый прицел означает, что инструмент достаёт до льда."],
+		["Сдайте лёд","Идите к оранжевой плавильне. Повернитесь к ней и нажмите %s. После плавки нажмите ещё раз или продайте воду при следующей разгрузке."%prefs.label("interact")],
+		["Купите скребок","Накопите %s, откройте магазин клавишей %s. Лезвием удобно снимать широкие полосы перед дверью."%[C.money(C.TOOLS[1][1]),prefs.label("store")]],
+		["Двигайтесь дальше","Улучшайте рюкзак и снаряжение. Депо выдаёт более прочные рамы за объём проданной воды. Выйдите в меню паузы, чтобы сохраниться."]],
+		[["Работа","%s — основной удар, %s — особый приём. Взмах запоминает один следующий удар. В улучшениях открывается работа при удержании."%[prefs.label("primary"),prefs.label("secondary")]],
+		["Смена","Колесо мыши и цифры от 1 до 0 меняют купленные инструменты. В рюкзаке можно посмотреть подсказки для каждого вида льда."],
+		["Доступ к крыше","Вырубите ступени дополнительным режимом лопаты. Пружинные кошки увеличат высоту прыжка. Для последних участков купите сканер."],
+		["Планирование","Выкапывайте тоннели и проходы. Небольшой остаток инея исчезнет сам, когда будет снято более 98% объёма."]], 
+		[["Машины","Вызовите машину на %s. Нажмите %s для посадки и выхода. Вперёд и назад — вдоль рельсов, влево и вправо — выбор полосы. Тяжёлые машины работают по кнопке удара."%[prefs.label("tech"),prefs.label("interact")]],
+		["Перегрузка","У машины %s грузит лёд. После продажи 2 600 л или расчистки вагона этой же кнопкой можно подтянуть пустую плавильню с расстояния 18 м."%prefs.label("transfer")],
+		["Линия","Установите контейнер, затем плавильню. Выберите ленту, укажите по очереди источник и приёмник на одной стороне пути в пределах 48 м."],
+		["Роботы","Назначьте начало и длину зоны в разделе «Управление». Робот ищет приёмник в пределах 900 м. Курьер везёт лёд из контейнеров в плавильни."]],
+		[["Двери","Отколите лёд с жёлтой ручки. Нажмите %s. Уберите лёд под дверью по отметкам. Когда выедут ступеньки, очистите проём до плеч и выше."%prefs.label("interact")],
+		["Тайники","Включите фонарь клавишей %s. Загляните за мебель и поищите маленький рычаг на перегородке. Находки приносят кристаллы и детали."%prefs.label("light")],
+		["Карта","Клавиша %s открывает карту. Можно поставить метку или вернуться к пройденному вагону. На каждом участке есть письмо и маяк."%prefs.label("map")],
+		["Запуск","Освободите все 500 вагонов. В кабине головного локомотива найдите пусковой механизм. После рейса маршрут останется доступен."]]
+	]
+	var illustrations:Array=[
+		[["tools",0],["factory",0],["tools",1],["tech","bag"]],
+		[["tools",4],["tools",5],["tech","winch"],["tools",6]],
+		[["vehicles",4],["vehicles",2],["factory",2],["factory",5]],
+		[["tools",1],["tech","survey"],["tech","post"],["tech","relay"]]
+	]
+	for j in range(4):
+		var x:=bx+j%2*652.
+		var y:=by+floorf(j/2.)*318.
+		var info:Array=groups[help_index][j]
+		var pic:Array=illustrations[help_index][j]
+		panel(x,y,635.,303.,PANEL,13)
+		txt(x+24.,y+49.,"%02d"%(j+1),18,BRASS,title)
+		txt(x+78.,y+50.,info[0],22,PAPER,title,522.)
+		rule(x+25.,y+80.,583.)
+		var area:=Rect2(x+30.,y+104.,157.,157.)
+		if pic[0]=="tech": _pict(pic[1],area)
+		else: tile(pic[0],pic[1],area)
+		lines(x+213.,y+123.,info[1],393.,18,SILVER,26.)
+
+
+
+func _relic_image(id:int,rect:Rect2,known:bool) -> void:
+	var key:="relic"+str(id)
+	if not tiles.has(key):
+		var path:="res://ui/relics/%d.png"%id
+		if not ResourceLoader.exists(path):
+			icon("lock",rect.get_center(),DIM)
+			return
+		tiles[key]=load(path)
+	texture_fit(tiles[key],rect,Color.WHITE if known else Color("#00000092"),known)
+
+func _gallery(y:float) -> void:
+	if clue_key!=exhibit:
+		clue=Collection.clue(run.d,exhibit,C.index_at(run.d.player.z))
+		clue_key=exhibit
+	for i in range(C.RELICS.size()):
+		var x:=bx+(i%8)*100.
+		var top:=y+floorf(i/8.)*125.
+		var found:bool=run.d.relics.has(i)
+		var cell:=Rect2(x,top,91.,115.)
+		var h:=clickable(cell,"exhibit",i)
+		var shade:=PANEL if found else Color("#282826")
+		if h or i==exhibit: shade=OVER
+		slab(cell,shade,9,AMBER if i==exhibit else (BRASS if h else (Color("#785e35") if found else Color("#494134"))),2 if i==exhibit else 1)
+		_relic_image(i,Rect2(x+9.,top+12.,73.,70.),found)
+		txt(x+11.,top+101.,"%02d"%(i+1),15,AMBER if i==exhibit else (BRASS if found else DIM),heavy)
+		if found: right(x+44.,top+101.,36.,"×%d"%run.d.relics[i],14,LIGHT,heavy)
+		else: icon("lock",Vector2(x+68.,top+95.),DIM)
+	var count:int=run.d.relics.size()
+	bar(bx,y+520.,791.,float(count)/32.,LIGHT)
+	txt(bx,y+564.,"Предметов в коллекции    %d / 32"%count,20,PAPER,heavy)
+	txt(bx,y+598.,"Копии приносят деньги и кристаллы.",17,SUB)
+	if count<32: btn(bx+519.,y+548.,272.,52.,"К следующей находке","missing",null,"",17)
+	var x:=bx+812.
+	var found:bool=run.d.relics.has(exhibit)
+	_paper(x,y,477.,309.,false)
+	hatch(x+24.,y+24.,7,PATINA)
+	right(x+145.,y+38.,308.,"АРХИВ   /   ПРЕДМЕТ  %02d"%(exhibit+1),15,PATINA,heavy)
+	_relic_image(exhibit,Rect2(x+38.,y+60.,402.,223.),found)
+	if not found:
+		draw_circle(Vector2(x+238.,y+170.),26.,DARK,true,-1.,true)
+		icon("lock",Vector2(x+238.,y+170.),PAPER)
+	var name_text:String=C.RELICS[exhibit] if found else "Неизвестный предмет"
+	txt(x+1.,y+364.,name_text,25,PAPER,title,471.)
+	if found:
+		lines(x+1.,y+405.,Collection.HISTORY[exhibit],465.,18,SILVER,26.)
+	else:
+		var where:="потайном отсеке" if clue.get("bonus",false) else "дорожном чемодане"
+		lines(x+1.,y+405.,"Ищите в "+where+". На карте можно отметить ближайший вагон с такой находкой.",465.,18,SILVER,26.)
+	if not clue.is_empty():
+		var i:int=clue.index
+		txt(x+1.,y+522.,C.NAMES[C.zone(i)]+"   ·   "+C.CARS[C.car(i)].to_lower()+"   /   "+("тайник" if clue.bonus else "чемодан"),17,BRASS,heavy,473.)
+		btn(x,y+544.,477.,58.,"Показать вагон № %03d на карте" % (i+1),"relic_map",i,"" if found else "amber")
+	else: txt(x+1.,y+560.,"Найдены все экземпляры",18,LIGHT,heavy)
+
+
+func _load_slot_cards() -> void:
+	for i in range(offset,mini(offset+4,routes.size())):
+		if not route_info.has(i): route_info[i]=game.slots.detail(routes[i])
+
+func _saved_routes() -> void:
+	panel(0.,0.,size.x,size.y,Color("#110f0da0"),0)
+	var x:=center.x-506.
+	var y:=center.y-367.
+	panel(x,y,1012.,734.,DARK,20,LINE)
+	txt(x+39.,y+66.,"Маршруты",33,PAPER,title)
+	right(x+405.,y+61.,478.,"При выходе маршрут сохраняется автоматически",16,SUB,heavy)
+	small_icon(Rect2(x+929.,y+27.,48.,48.),"close","back",null,true,PANEL)
+	rule(x+37.,y+94.,937.)
+	for i in range(offset,mini(offset+4,routes.size())):
+		var s:Dictionary=route_info[i]
+		var active:bool=s.path==run.save_path
+		var line:float=y+117.+(i-offset)*130.
+		panel(x+36.,line,940.,116.,PANEL,12,BRASS if active else LINE)
+		if not s.ok:
+			txt(x+63.,line+45.,"Маршрут № %02d"%s.slot,20,PAPER,heavy)
+			txt(x+63.,line+83.,"Не удалось открыть сохранение и резервную копию",17,WARN)
+			continue
+		var car_id:=C.index_at(s.player.z)
+		tile("tools",s.tool,Rect2(x+51.,line+12.,105.,93.))
+		txt(x+180.,line+36.,"№ %02d    ·    %s"%[s.slot,C.NAMES[C.zone(car_id)]],21,PAPER,title,333.)
+		txt(x+180.,line+67.,"Вагон %03d   ·   %d ч %02d мин   ·   %s"%[car_id+1,s.elapsed/3600,s.elapsed/60%60,C.money(s.money)],16,SILVER,heavy,357.)
+		txt(x+180.,line+93.,game.slots.local_time(s.time)+("   ·   Резерв" if s.backup else ""),15,AMBER if s.backup else SUB,heavy,323.)
+		txt(x+563.,line+51.,"Поезд отправлен" if s.won else "Свободно %d / 500"%s.cleared,17,LIGHT if s.won else BRASS,heavy)
+		bar(x+563.,line+69.,177.,s.progress/500.,LIGHT)
+		btn(x+770.,line+32.,182.,52.,"Продолжить","load_route",s.slot,"focus" if active else "",17)
+	if routes.is_empty(): middle(x+38.,y+345.,936.,"Здесь появятся сохранённые маршруты",21,SUB,heavy)
+	btn(x+36.,y+649.,290.,53.,"Новая игра","restart",null,"amber")
+	if routes.size()>4:
+		btn(x+572.,y+649.,155.,53.,"Выше","routes_scroll",offset-1,"" if offset>0 else "muted",16)
+		btn(x+738.,y+649.,155.,53.,"Ниже","routes_scroll",offset+1,"" if offset+4<routes.size() else "muted",16)
+		right(x+901.,y+682.,73.,"%d / %d"%[offset+4,routes.size()],15,SUB,heavy)
+

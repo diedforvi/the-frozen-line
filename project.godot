@@ -1,0 +1,37 @@
+; Godot 4.8
+config_version=5
+
+[application]
+config/name="Замёрзший поезд"
+config/name_localized={"en": "The Frozen Line", "ru": "Замёрзший поезд"}
+config/features=PackedStringArray("4.8", "Mobile")
+run/main_scene="res://main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="FrozenLine"
+config/version="1.2.0"
+config/icon="res://ui/mark.svg"
+
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/energy_saving/keep_screen_on=true
+
+[rendering]
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+rendering_device/driver.macos="metal"
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=2048
+textures/default_filters/anisotropic_filtering_level=2
+environment/defaults/default_clear_color=Color(0.06,0.12,0.18,1)
+
+[physics]
+3d/physics_engine="Jolt Physics"
+
+[internationalization]
+locale/fallback="ru"
+locale/test="ru"

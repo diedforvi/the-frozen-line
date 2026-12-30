@@ -1,0 +1,131 @@
+extends RefCounted
+const C=preload("res://core/catalog.gd")
+
+signal start(seconds:float, alternate:bool)
+signal contact(alternate:bool)
+var run
+var rest:=0.0
+var windup:=-1.0
+var alt:=false
+var queued:=-1
+var streak:=0
+var last_point:=Vector3(0.,900.,0.)
+var idle:=0.
+var overheat:=0.
+
+func _init(session) -> void:
+	run=session
+
+func cancel() -> void:
+	rest=0.
+	windup=-1.
+	queued=-1
+	streak=0
+
+func press(alternate:bool=false) -> void:
+	if rest<=0.: _begin(alternate)
+	else: queued=int(alternate)
+
+func _begin(alternate:bool) -> void:
+	if run.weight(run.d.bag)>=run.value("bag")-.0001:
+		run.notify("Рюкзак полон · отнесите лёд к плавильне","warn")
+		return
+	alt=alternate
+	var id:int=run.d.tool
+	var length:float=duration(id,alt)
+	if run.Power.nearby(run.d,run.d.player,6): length*=.82
+	rest=length+run.value("tempo")
+	windup=length*.4
+	start.emit(length,alt)
+
+static func duration(id:int,alternate:bool) -> float:
+	var length:float=C.TOOLS[id][2]
+	if alternate: length*=[.82,1.,1.04,1.3,1.21,1.42,.94,1.16,1.4,1.27][id]
+	return length
+
+func tick(dt:float,left:bool,right:bool) -> void:
+	idle+=dt
+	if idle>1.3: streak=0
+	if windup>=0.:
+		windup-=dt
+		if windup<=0.:
+			windup=-1.
+			contact.emit(alt)
+	rest=maxf(0.,rest-dt)
+	if rest<=0.:
+		if queued>=0:
+			var mode:=queued
+			queued=-1
+			_begin(mode==1)
+		elif (left or right) and run.value("hold")>0. and run.weight(run.d.bag)<run.value("bag")-.0001:
+			_begin(right)
+
+## Размеры в локальном базисе инструмента, X вдоль направления удара.
+func head(id:int,kind:int,alternate:bool) -> Vector3:
+	var h:float=C.HARD[kind]
+	var r:Vector3=C.TOOLS[id][4]
+	if alternate:
+		r=[
+			Vector3(.24,.18,.18),Vector3(.32,.68,.35),Vector3(1.,.34,1.13),Vector3(.84,.9,.42),
+			Vector3(.73,.84,1.48),Vector3(.82,1.17,1.1),Vector3(1.59,1.36,1.45),Vector3(1.43,.68,2.4),
+			Vector3(4.85,2.3,2.3),Vector3(4.,2.,4.5)
+		][id]
+	if kind==1 and id==2: r*=1.34
+	if kind==4 and id in [1,4]: r*=1.27
+	if kind==2 and id in [3,6]: h=.86
+	if kind==3 and id==7: r*=1.43
+	if kind==5 and id==8: h=.82
+	if id==4: h=minf(h,1.)
+	if id==5 and not alternate: r.x*=1.+.29*streak
+	var k:float=run.value("width")
+	r*=Vector3(run.value("power")/h,k/pow(h,.21),k/pow(h,.21))
+	if run.d.mods.has("steel") and id<=4: r*=1.18
+	if alternate and id in [0,1,3]: r.x*=run.amount("field_sharp")
+	if id in [1,2] and kind in [0,3]: r.x*=run.amount("field_frost")
+	if run.d.mods.has("sonar") and id in [8,9]: r.z*=1.33
+	# Правка кромки в «Инее» меняет пропорции выемки без надбавки
+	# к объёму. Прицел и реальный удар получают одну форму.
+	if id<=5 and run.d.get("restored",{}).get(0,false):
+		match int(run.d.get("outposts",{}).get(0,{}).get("jig",0)):
+			1:r*=Vector3(.8,1.,1.25)
+			2:r*=Vector3(1.25,1.,.8)
+	return r
+
+func strike(route,hit:Dictionary,direction:Vector3,alternate:bool) -> float:
+	if hit.is_empty(): return 0.
+	var i:int=hit.get("ramp_id",-1)
+	if i<0:
+		if not hit.collider.has_meta("ice_id"): return 0.
+		i=hit.collider.get_meta("ice_id")
+	var id:int=run.d.tool
+	var point:Vector3=hit.position
+	if point.distance_to(last_point)>1.65: streak=0
+	var r:=head(id,run.ice_kind(i),alternate)
+	var space:float=run.value("bag")-run.weight(run.d.bag)
+	var axis:=direction.normalized()
+	var center:=point
+	# У направляющей можно положить ковш на ребро и провести поперёк.
+	# Проверяется и вырезается одна обычная эллипсоидная выемка.
+	if id==0 and alternate and hit.get("stair",false):
+		r=head(0,run.ice_kind(i),false)*Vector3(1.,.84,1.66)
+		axis=-hit.normal
+	match id:
+		1,2:
+			axis=-hit.normal
+			if id==2: center.y-=.14
+		3,5,6:
+			center+=axis*r.x*.33
+		4: center+=axis*.12
+		7: center+=axis*.24
+		8: center+=axis*r.x*.41
+		9:
+			if alternate: center.y=maxf(point.y,4.14)
+			center+=axis*.66
+	var kg:float=route.mine(i,center,r,space,"player",hit.normal,axis)
+	if kg>.00001:
+		streak=mini(4,streak+1)
+		idle=0.
+		last_point=point
+		run.d.bag[run.ice_kind(i)]+=kg
+	return kg
+

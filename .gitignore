@@ -1,0 +1,32 @@
+.godot/
+.DS_Store
+builds/*
+!builds/.gdignore
+.export/
+*.tmp
+*.log
+.cache/
+*.dat
+*.dmp
+
+# Личные партии и настройки
+*.sav
+*.sav.bak
+preferences*.cfg
+override.cfg
+
+# Локальные ключи и параметры подписи
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key
+*.pem
+*.keystore
+export_credentials.cfg
+
+# Служебные файлы инструментов
+__pycache__/
+*.pyc
+.idea/

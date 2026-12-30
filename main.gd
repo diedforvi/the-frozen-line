@@ -1,0 +1,788 @@
+extends Node
+
+const C=preload("res://core/catalog.gd")
+const S=preload("res://core/session.gd")
+const Settings=preload("res://core/settings.gd")
+const Route=preload("res://world/route.gd")
+const Player=preload("res://core/player.gd")
+const Logistics=preload("res://core/logistics.gd")
+const Industry=preload("res://world/industry.gd")
+const Mixer=preload("res://audio/mixer.gd")
+const Menus=preload("res://ui/menus.gd")
+const G=preload("res://world/geometry.gd")
+const Slots=preload("res://core/slots.gd")
+var slots
+var run:=S.new()
+var prefs:=Settings.new()
+var route
+var player
+var fleet
+var logistics
+var audio:=Mixer.new()
+var ui:=Menus.new()
+var view:=Camera3D.new()
+var layer:=CanvasLayer.new()
+var playing:=false
+var test_mode:=false
+var placement:=-1
+var source:=-1
+var mark:=Vector3.ZERO
+var mark_ok:=false
+var autosaved:=0.
+var paused_from:=""
+var film_time:=0.
+var title_time:=0.
+const Journey=preload("res://world/journey.gd")
+var journey
+var pause_lock:=false
+var events:Dictionary={}
+var ticking:=false
+var next_music:=0.
+var stats:Dictionary={}
+var save_timer:=0.
+var last_location:=0
+var frame_idx:=0
+var rebuilt:=false
+
+func _ready() -> void:
+	get_tree().auto_accept_quit=false
+	if test_mode: prefs.save_path="user://preferences_test.cfg"
+	prefs.load_options()
+	if test_mode:
+		set_process_input(false)
+		prefs.save_path="user://preferences_test.cfg"
+		run.save_path="user://railway_integration.sav"
+		prefs.opts.fullscreen=false
+		prefs.opts.autosave=false
+	slots=Slots.new(run.save_path)
+	if not test_mode:
+		var existing:Array=slots.latest()
+		if not existing.is_empty(): run.save_path=existing.front().path
+	prefs.apply(get_viewport())
+	add_child(audio)
+	audio.setup(prefs.opts,test_mode)
+	run.sound.connect(audio.cue)
+	add_child(view)
+	view.far=496.
+	view.current=true
+	layer.layer=6
+	add_child(layer)
+	layer.add_child(ui)
+	ui.setup(self)
+	_show_title()
+
+func _world() -> void:
+	route=Route.new()
+	add_child(route)
+	route.setup(run)
+	route.settings(prefs.opts.quality,prefs.opts.snow)
+
+func _clear_world() -> void:
+	for e in events.values(): e.queue_free()
+	events.clear()
+	logistics=null
+	for node in [player,fleet,route,journey]:
+		if is_instance_valid(node):
+			remove_child(node)
+			node.queue_free()
+	player=null
+	journey=null
+	fleet=null
+	route=null
+
+func _show_title() -> void:
+	playing=false
+	_clear_world()
+	run.reset()
+	journey=Journey.new()
+	add_child(journey)
+	journey.install(view,prefs.opts)
+	title_time=0.
+	_titles(0.)
+	ui.show_page("title")
+	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func _titles(dt:float) -> void:
+	title_time+=dt
+	journey.tick(dt)
+	audio.set_train_motion(1. if journey.motion else 0.)
+	audio.tick(dt,.23,false,-1.,0.,0.,false)
+
+func begin(restore:bool=false) -> bool:
+	if restore:
+		if not run.load_save():
+			run.notify("Не удалось открыть сохранение","warn")
+			return false
+	else:
+		if not test_mode: run.save_path=slots.file_for(slots.next_free())
+		run.reset()
+	var before_iney:bool=restore and not run.d.get("outposts",{}).has(0)
+	if not test_mode: slots.watch(run.save_path)
+	audio.set_train_motion(0.)
+	_clear_world()
+	_world()
+	player=Player.new()
+	add_child(player)
+	player.setup(self)
+	route.sync(player.position,.16,true)
+	logistics=Logistics.new(run,route)
+	fleet=Industry.new()
+	add_child(fleet)
+	fleet.setup(self)
+	if before_iney and run.d.riding<0 and route.land.station and player.position.x>10.9:
+		route.land.station.restore_clearance(player)
+	if run.d.riding>=0:
+		var old_yaw:float=run.d.yaw
+		var old_pitch:float=run.d.pitch
+		fleet.mount(run.d.riding)
+		player.yaw=old_yaw
+		player.pitch=old_pitch
+	playing=true
+	placement=-1
+	source=-1
+	save_timer=0.
+	paused_from=""
+	close_menu()
+	return true
+
+func configure() -> void:
+	if not test_mode: prefs.save_options()
+	prefs.apply(get_viewport())
+	if route: route.settings(prefs.opts.quality,prefs.opts.snow)
+	if journey:journey.configure(prefs.opts)
+	if player: player.camera.fov=prefs.opts.fov
+
+func save_game() -> bool:
+	if not playing or not player or ui.page=="cinema": return false
+	route.store()
+	run.d.player=player.position
+	run.d.yaw=player.yaw
+	run.d.pitch=player.pitch
+	var ok:bool=run.write_save() if test_mode else slots.save(run)
+	if ok:
+		if not test_mode and slots.forked:
+			run.notify("Другой сеанс изменил файл. Сохранено как маршрут № %02d"%slots.chosen,"warn")
+		ui.file_found=true
+		ui.save_flash=1.6
+		save_timer=0.
+	else: run.notify("Ошибка сохранения · проверьте свободное место","warn")
+	return ok
+
+func return_to_track() -> void:
+	if run.d.riding>=0: fleet.dismount()
+	var i:=C.index_at(player.position.z)
+	var p:=safe_spot(i)
+	player.warp(p,PI*.49,.0)
+	run.d.player=p
+	close_menu()
+
+func safe_spot(i:int) -> Vector3:
+	var z:float=-20.*i+6.
+	var x:float=maxf(4.5,2.74+C.thickness(i)*1.6)
+	for s in [1,-1]:
+		for off in [0.,-3.,-6.,-9.,-12.,-15.]:
+			var p:=Vector3(x*s,.24,z+off)
+			if logistics.nearest(p,[0,1,2],2.65).is_empty() and logistics.cargo(p,3.3).is_empty():
+				return p
+	return Vector3(8.,2.8,z)
+
+func can_travel(i:int) -> bool:
+	return i>=0 and i<500 and (i<=run.d.best or i==0 or run.d.mods.has("post") or run.d.cleared==500)
+
+func travel(i:int) -> void:
+	if not can_travel(i):
+		run.d.marker=i
+		close_menu()
+		run.notify("Вагон отмечен на пути")
+		return
+	if run.d.riding>=0: fleet.dismount()
+	var p:=safe_spot(i)
+	player.warp(p,signf(p.x)*1.49,.0)
+	route.sync(p,.15,true)
+	run.d.player=p
+	run.visit(i)
+	close_menu()
+	fleet.refresh()
+
+func visit_quarry(shape:int=-1,kind:int=-1) -> bool:
+	if not playing or not run.d.won: return false
+	var q:Dictionary=run.d.quarry
+	if not q.active:
+		# Старые сохранения могут содержать постройки на новой площадке.
+		for s in run.d.stations+run.d.vehicles:
+			var p:Vector3=s.pos if s.has("vehicle") else s.anchor
+			if absf(p.x)<6.31 and p.z>9.6:
+				run.notify("Освободите полигон за первым вагоном","warn")
+				return false
+		if not run.order_ice(shape,kind): return false
+	if run.d.riding>=0: fleet.dismount()
+	var place:=Vector3(0.,.05,10.36)
+	var angle:float=PI
+	for side in [1.,-1.]:
+		for z in [19.9,17.,15.,12.,23.,26.]:
+			var test:=Vector3(side*5.87,.05,z)
+			if not logistics.nearest(test,[0,1],1.9).is_empty() or not logistics.cargo(test,3.8).is_empty(): continue
+			place=test
+			angle=1.57*side
+			break
+		if place.x!=0.: break
+	player.warp(place,angle,.17)
+	route.sync(place,.10,true)
+	run.d.player=place
+	close_menu()
+	fleet.refresh()
+	return true
+
+func open_menu(which:String,focus:int=-1) -> void:
+	if which in ["settings","help"] and ui.page in ["pause","title"]: paused_from=ui.page
+	if playing and ui.page=="": paused_from=""
+	if ui.page=="dialogue" and which!="dialogue":_leave_talk()
+	if player:
+		player.release_hook()
+		player.hands.show_hands(false)
+		player.miner.cancel()
+		player.step_buffer=0.
+	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	if fleet: fleet.ghost.visible=false
+	ui.show_page(which,focus)
+	if which=="dialogue":_conversation_view()
+
+func close_menu() -> void:
+	if not playing:
+		ui.show_page("title")
+		return
+	if ui.page=="dialogue":_leave_talk()
+	ui.show_page("")
+	player.camera.current=true
+	player.hands.show_hands(run.d.riding<0 and placement<0)
+	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	paused_from=""
+
+# В разговоре используем положение глаз игрока. Второй объектив держит
+# собеседника слева от карточки. Углы и поле зрения партии не меняются.
+func _conversation_view() -> void:
+	var local=route.local
+	if local.actor.is_empty():return
+	var person=route.land.station.residents[local.actor].person
+	var eye:Vector3=player.camera.global_position
+	var focus:Vector3=person.head.global_position+Vector3.UP*.027
+	var dist:=eye.distance_to(focus)
+	if dist<.33 or Vector2(eye.x-focus.x,eye.z-focus.z).length()<.226:return
+	var aspect:=get_viewport().get_visible_rect().size.aspect()
+	var extent:=clampf(1.116/dist,.286,1.09)
+	view.fov=rad_to_deg(2.*atan(extent*.5))
+	view.near=.04
+	view.look_at_from_position(eye,focus-Vector3.UP*minf(.109,dist*.142),Vector3.UP)
+	# В широком или узком окне оставляем лицо на трети экрана.
+	view.rotate_object_local(Vector3.UP,-atan(extent*aspect*.177))
+	view.current=true
+
+func _leave_talk() -> void:
+	if route:
+		route.local.card.clear()
+		route.local.actor=""
+		route.local.object=""
+	if player:player.camera.current=true
+
+func menu_command(act:String,_data:Variant=null) -> void:
+	match act:
+		"new":
+			if run.has_save(): open_menu("confirm")
+			else: begin(false)
+		"restart": begin(false)
+		"routes": open_menu("routes")
+		"load_route":
+			if playing: return
+			var prev:String=run.save_path
+			run.save_path=slots.file_for(_data)
+			if not begin(true): run.save_path=prev
+		"load": begin(true)
+		"save":
+			if save_game(): run.notify("Маршрут сохранён","good")
+		"back":
+			if ui.page=="cinema": finish_ride()
+			elif ui.page=="title": return
+			elif paused_from=="pause" and ui.page!="pause":
+				paused_from=""
+				open_menu("pause")
+			else: close_menu()
+		"quit":
+			if not playing or save_game(): _exit_clean()
+		"settings","help": open_menu(act)
+		"home":
+			if save_game(): _show_title()
+		"rescue": return_to_track()
+		"quarry":
+			open_menu("map")
+			ui.group=1
+		"next_ice":
+			for i in range(C.COUNT):
+				if run.d.progress.get(i,0.)<1.:
+					travel(i)
+					return
+			travel(499)
+		"weather":
+			if run.d.discoveries.has(489) and _data in [0,1,2,3]:
+				run.d.clock=[10.4,22.6,15.2,8.][int(_data)]
+				run.d.weather=[1,1,2,3][int(_data)]
+				run.d.sky_timer=220.
+				route.air.update_sky(run.d.clock,run.d.weather)
+				close_menu()
+		"rest":
+			run.d.clock=8.1
+			run.d.weather=1
+			run.d.sky_timer=165.
+			route.air.update_sky(run.d.clock,1)
+			close_menu()
+
+func _input(e:InputEvent) -> void:
+	if not ui.game: return
+	if ui.capture!="":
+		ui.click(e)
+		return
+	if e.is_action_pressed("menu") or (e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE and not KEY_ESCAPE in prefs.keys.values()):
+		if ui.page=="":
+			if placement>=0: cancel_place()
+			else: open_menu("pause")
+		else: menu_command("back")
+		return
+	if playing and ui.page not in ["cinema","victory","pause","settings","dialogue"]:
+		for pair in [["pack","pack"],["store","tools"],["map","map"],["tech","vehicles"],["factory","factory"]]:
+			if e.is_action_pressed(pair[0]):
+				if ui.page==pair[1]: close_menu()
+				else: open_menu(pair[1])
+				return
+	if ui.page!="":
+		ui.click(e)
+		return
+	if not playing: return
+	if e.is_action_pressed("save"):
+		save_game()
+	elif e.is_action_pressed("hint"):
+		run.d.objective=not run.d.objective
+		if run.d.objective: run.notify(run.goal())
+	elif e.is_action_pressed("interact"):
+		if placement>=0: confirm_place()
+		else: interact()
+	elif e.is_action_pressed("transfer"): transfer()
+	else: player.event(e)
+
+func _notification(what:int) -> void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		if playing and ui.page=="cinema": finish_ride()
+		if not playing or save_game(): _exit_clean()
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not test_mode and ui.page=="":
+		open_menu("pause")
+
+func begin_place(kind:int) -> void:
+	if run.d.riding>=0:
+		run.notify("Для постройки выйдите из машины","warn")
+		return
+	if not 1 in run.d.tools or run.d.money<C.BUILD[kind][1]:
+		run.notify("Нужны скребок и средства на установку","warn")
+		return
+	placement=kind
+	source=-1
+	close_menu()
+	_preview()
+
+func _preview() -> void:
+	var hit:Dictionary=player.probe
+	mark_ok=false
+	if placement==2:
+		fleet.ghost.visible=false
+		return
+	if not hit.is_empty() and hit.collider.get_meta("action","")=="floor" and player.position.distance_to(hit.position)<=13.:
+		mark=hit.position
+		mark.y=0.
+		mark_ok=logistics.valid_position(mark,placement) and player.position.distance_to(mark)>2.01
+		fleet.preview(mark,mark_ok)
+	else:
+		fleet.ghost.visible=false
+
+func confirm_place() -> void:
+	if placement==2:
+		var hit:Dictionary=player.probe
+		if hit.is_empty() or hit.collider.get_meta("action","")!="works":
+			run.notify("Наведитесь на оборудование","warn")
+			return
+		var id:int=hit.collider.get_meta("device_id")
+		var s=run.station(id)
+		if source<0:
+			if s.kind!=1:
+				run.notify("Начало ленты · контейнер","warn")
+				return
+			source=id
+			run.notify("Теперь укажите приёмник")
+			return
+		if logistics.link(source,id): cancel_place()
+	elif mark_ok and logistics.build(placement,mark): cancel_place()
+	else: run.notify("Наведитесь на свободный участок снега","warn")
+
+func cancel_place() -> void:
+	placement=-1
+	source=-1
+	fleet.ghost.visible=false
+	player.hands.show_hands(run.d.riding<0)
+
+func can_call_furnace(hotkey:bool=true) -> bool:
+	if not playing or not run.can_relocate() or run.d.riding>=0 or placement>=0: return false
+	var s:Dictionary=run.d.stations[0]
+	if not s.active or s.bill>.001 or S.weight(s.stock)>.001: return false
+	if s.pos.distance_to(player.position)<18. or absf(player.position.x)<1.76: return false
+	if not logistics.nearest(player.position,[0],17.9).is_empty() or logistics.has_links(0): return false
+	if logistics.swarm.reserved(0): return false
+	if not hotkey: return true
+	if S.weight(run.d.bag)<.0001: return false
+	if not logistics.nearest(player.position,[0,1],5.).is_empty() or not logistics.cargo(player.position,5.5).is_empty(): return false
+	if run.d.mods.get("swift",false) and run.d.swift.active:
+		if logistics.swarm.in_transit() or run.d.swift.chosen>0 or not logistics.swift_receiver(player.position).is_empty(): return false
+	return true
+
+func transfer() -> void:
+	if logistics.port_at(player.position)>=0 and logistics.post(player.position): return
+	var dst=logistics.nearest(player.position,[0,1],5. if run.d.riding<0 else 8.5)
+	var v=logistics.cargo(player.position,5.5)
+	if run.d.riding>=0:
+		if not dst.is_empty(): logistics.unload(dst)
+		else: logistics.unload(run.vehicle(run.d.riding),false,false)
+	elif not player.cross.is_empty() and player.cross.collider.get_meta("action","")=="vehicle":
+		logistics.unload(run.vehicle(player.cross.collider.get_meta("device_id")),false,false)
+	elif not dst.is_empty(): logistics.unload(dst)
+	elif not v.is_empty(): logistics.unload(v,false,false)
+	elif can_call_furnace(): logistics.relocate(0,player.position)
+	elif run.d.mods.get("swift",false) and run.d.swift.active: logistics.send_capsule(player.position)
+	else: run.notify("Подойдите к машине, контейнеру или плавильне")
+
+func interact() -> void:
+	if run.d.riding>=0:
+		fleet.dismount()
+		return
+	var h:Dictionary=player.cross
+	var tag:String=h.collider.get_meta("action","") if not h.is_empty() else ""
+	if tag in ["door","loot","secret","bonus","ignition","breaker"]:
+		var i:int=h.collider.get_meta("car_id")
+		var data:Dictionary=run.car_data(i)
+		var car=route.cars[i]
+		match tag:
+			"breaker":
+				if not _in_saloon(i):
+					run.notify("Войдите в вагон, чтобы включить щиток")
+					return
+				if not S.Power.switch_on(run,i):
+					run.notify(S.Power.SERVICES[C.car(i)])
+			"door":
+				if not data.get("open",false):
+					if route.fields[i].has_ice(car.handle_pos()):
+						run.notify("Снимите лёд с ручки","warn")
+						return
+					data.open=true
+					audio.cue("door")
+					car.refresh()
+					route.check_ramp(i)
+					if car.ramp_blocked():
+						run.notify("Расчистите лёд под дверью","warn")
+					elif S.Waybill.first_ramp(run,i): pass
+					elif route.fields[i].is_clear(): run.notify("Дверь открыта")
+					elif run.d.tool==1: run.notify(prefs.label("secondary")+" скребка · снимите лёд по краям и над головой")
+					else: run.notify("Дверь открыта · освободите весь проём")
+					return
+				else:
+					var z:float=player.position.z+20.*i
+					if absf(z-5.8)<1.02 and absf(player.position.x-1.6)<.54:
+						run.notify("Отойдите от двери")
+						return
+					data.open=false
+					audio.cue("close")
+			"loot","bonus": run.find_in_car(i,tag=="bonus")
+			"secret":
+				data.secret=true
+				audio.cue("secret")
+				run.notify("Открыт потайной отсек","good")
+			"ignition":
+				if i!=499: run.notify("Пусковой ключ в головной кабине № 500")
+				elif run.d.cleared==C.COUNT: launch()
+				else: run.notify("Осталось освободить %d вагонов" % (500-run.d.cleared))
+		route.refresh_car(i)
+	elif tag=="station" and route.land.station:
+		if route.land.station.interact(h.collider.get_meta("point")):open_menu("dialogue")
+	elif tag=="package":
+		var i:int=h.collider.get_meta("device_id")
+		if route.services.has(i) and route.services[i].package and player.position.x>1.55:
+			route.services[i].package.take(route.fields[i])
+	elif tag=="workbench":
+		var i:int=h.collider.get_meta("car_id")
+		if not _in_saloon(i):run.notify("Войдите в вагон")
+		elif not S.Power.on(run.d,i):run.notify("Подайте питание с щитка у двери")
+		else:open_menu("workbench",i)
+	elif tag=="mailport":
+		if logistics.port_at(player.position)<0:
+			run.notify("Для приёма откройте дверь и освободите трап")
+		elif not _port_bill() and S.weight(run.d.bag)<=.0001: run.notify("Принесите в лоток лёд")
+		else: logistics.post(player.position)
+	elif tag=="vehicle": fleet.mount(h.collider.get_meta("device_id"))
+	elif tag=="event": _take_event(h.collider.get_meta("device_id"))
+	elif tag=="works":
+		var s:Dictionary=run.station(h.collider.get_meta("device_id"))
+		if s.is_empty(): return
+		if s.kind<=1 and s.active:
+			if S.weight(run.d.bag)>0. or s.bill>0. or S.weight(s.stock)>0.:
+				logistics.unload(s)
+			else: open_menu("network",s.id)
+		else: open_menu("network",s.id)
+	else:
+		var s=logistics.nearest(player.position,[0,1],3.2)
+		if not s.is_empty(): logistics.unload(s)
+		elif not h.is_empty() and h.collider.has_meta("ice_id"):
+			run.notify("Сначала освободите ручку")
+
+func _port_bill() -> bool:
+	var receiver:Dictionary=logistics.port_station(logistics.port_at(player.position))
+	return not receiver.is_empty() and receiver.bill>=.001
+
+func _in_saloon(i:int) -> bool:
+	var p:Vector3=player.position
+	return absf(p.x)<1.52 and absf(p.z+i*20.)<9.46 and p.y>.75 and p.y<2.
+
+func prompt() -> String:
+	var e:String=prefs.label("interact")+"   "
+	if placement>=0:
+		var action:String="Установка · на снег"
+		if placement==2: action="Выберите контейнер" if source<0 else "Выберите приёмник"
+		return prefs.label("primary")+"   "+action+"     /     "+prefs.label("secondary")+"   Отмена"
+	if run.d.riding>=0:
+		var msg:String=e+"Выйти     "+prefs.label("transfer")+"   Груз"
+		if run.d.riding>=3: msg+="     "+prefs.label("primary")+"   Расчистка     "+prefs.label("secondary")+"   Крыша"
+		msg+=logistics.heat.hint(run.d.riding,prefs.label("primary"),prefs.label("sprint"))
+		return msg
+	var supply:int=logistics.port_at(player.position)
+	if supply>=0 and (S.weight(run.d.bag)>0. or _port_bill()) and not player.target_ramp and (player.cross.is_empty() or player.cross.collider.get_meta("action","")==""):
+		var dest:Dictionary=logistics.port_station(supply)
+		if not dest.is_empty() and S.weight(run.d.bag)<=.0001:return prefs.label("transfer")+"   Забрать выручку у входа  ·  "+C.money(dest.bill)
+		if not dest.is_empty():return prefs.label("transfer")+"   Сдать лёд с порога   ·   "+("Плавильня депо" if dest.id==0 else C.BUILD[dest.kind][0]+" № %02d"%dest.id)
+	if prefs.opts.hints and run.d.objective and S.weight(run.d.bag)>=run.value("bag")*.86 and can_call_furnace():
+		return prefs.label("transfer")+"   Подтянуть пустую плавильню"
+	if prefs.opts.hints and run.d.objective and player.foot_of_ramp!=Vector3.ZERO and not player.target_ramp:
+		var rel:Vector3=player.foot_of_ramp-player.camera.global_position
+		var forward:Vector3=-player.camera.global_basis.z
+		if rel.dot(forward)>0. and forward.cross(rel).length()<.17:
+			return "Подойдите на шаг к метке" if rel.length()>minf(4.6,run.range_of(run.d.tool)) else "Сместитесь к метке · кромка за выступом"
+	if player.target_ramp:
+		if S.weight(run.d.bag)>=run.value("bag")-.002: return "Сначала разгрузите рюкзак"
+		if run.d.tool==0:return prefs.label("secondary")+"   Сгрести вдоль ступени"
+		return prefs.label("primary")+"   Очистить край трапа"
+	if prefs.opts.hints and run.d.objective and player.package_focus and player.package and player.package.visible and S.weight(run.d.bag)<run.value("bag")-.002:
+		if player.package_target:return prefs.label("primary")+"   Освободить крепление"
+		if player.package.count<6:
+			if player.package.mark.distance_to(player.camera.global_position)>run.range_of(run.d.tool):return "Подойдите к окну"
+			return "Снимите лёд с отмеченного крепления"
+		if player.cross.is_empty() or player.cross.collider.get_meta("action","")!="package":return "Наведитесь на ручку у окна"
+	var edge=player.doorway
+	if prefs.opts.hints and run.d.objective and edge.point!=Vector3.ZERO and (edge.near or edge.locked or (player.position.x<4.2 and not player.camera.is_position_behind(edge.point))):
+		if S.weight(run.d.bag)>=run.value("bag")-.002: return "Сначала разгрузите рюкзак"
+		if edge.locked:
+			if run.d.tool==1 and edge.description.contains("края"):return prefs.label("secondary")+"   Снять выступ по вертикали"
+			return prefs.label("primary")+"   Сколоть выступ"
+		if edge.near or player.cross.is_empty() or player.cross.collider.get_meta("ice_id",-1)==edge.index:
+			return edge.description+"   ·   "+("Отступите на шаг" if edge.near and not player.camera.is_position_in_frustum(edge.point) else "Наведитесь на метку")
+	var hit:Dictionary=player.cross
+	if not hit.is_empty():
+		var body=hit.collider
+		var id:int=body.get_meta("device_id",-1)
+		match body.get_meta("action",""):
+			"station":return e+route.local.label(body.get_meta("point"),route.land.station!=null and route.land.station.indoor)
+			"package":return e+("Взять сумку   ·   +8 кг и 32 ₽" if id==0 else "Забрать груз   ·   +"+C.money(S.Waybill.LOTS[id][1]))
+			"workbench":
+				if not _in_saloon(id):return "Рабочий стол внутри вагона"
+				if not S.Power.on(run.d,id):return "Включите щиток у двери"
+				return e+("Посмотреть открытие" if run.d.discoveries.has(id) else "Осмотреть прибор") 
+			"mailport":
+				if supply<0:return "Откройте дверь и освободите трап"
+				if S.weight(run.d.bag)>0.:return e+"Передать лёд на станцию"
+				if _port_bill():return e+"Забрать выручку"
+				return "Лоток готов к приёму льда"
+			"breaker":
+				var car_id:int=body.get_meta("car_id")
+				if not _in_saloon(car_id):return "Щиток находится внутри"
+				var state:Dictionary=run.car_data(car_id)
+				if state.get("switched",false):return e+S.Power.SYSTEMS[C.car(car_id)]+"   ·   Как работает"
+				if state.get("powered",false):return e+"Подключить пульт"
+				return e+"Включить свет"
+			"door": return e+("Закрыть дверь" if run.car_data(body.get_meta("car_id")).get("open",false) else "Открыть дверь")
+			"secret": return e+"Повернуть рычаг"
+			"loot": return e+"Забрать находку"
+			"bonus": return e+"Открыть тайник"
+			"event": return e+"Подобрать посылку"
+			"ignition": return e+"Повернуть ключ"
+			"vehicle": return e+"Сесть     "+prefs.label("transfer")+"   В кузов"
+			"works":
+				var s=run.station(id)
+				if s.is_empty(): return ""
+				if s.kind<=1 and s.active: return _station_hint(s,e)
+				return e+"Управление   ·   "+C.BUILD[s.kind][0]
+		if body.has_meta("ice_id"):
+			if S.weight(run.d.bag)>=run.value("bag")-.002:
+				if run.d.mods.get("swift",false) and run.d.swift.active:
+					if logistics.swarm.units().size()>1 and logistics.swarm.available()==0: return "Все дроны в пути"
+					if run.d.swift.phase=="return": return "«Стриж» возвращается"
+					if run.d.swift.phase=="to_station": return "«Стриж» везёт лёд"
+					return "Нужен приёмник в пределах %d м"%roundi(logistics.swarm.range_m())
+				return "Отнесите лёд к плавильне"
+			if player.camera.global_position.distance_to(hit.position)>run.range_of(run.d.tool): return "Подойдите ближе"
+			var car_id:int=body.get_meta("ice_id")
+			if prefs.opts.hints and run.d.cars.get(car_id,{}).get("open",false) and absf(hit.position.z+20.*car_id-5.8)<1.55:
+				if route.ramp_blocked(car_id): return "Расчистите лёд под дверью"
+				if run.d.tool==1 and edge.point!=Vector3.ZERO: return prefs.label("secondary")+"   Вертикальный шов   ·   освободите края проёма"
+			if prefs.opts.hints and run.d.objective and run.d.hits<3: return prefs.label("primary")+"   Сколоть лёд"
+			if prefs.opts.hints and run.d.objective and run.d.tool==1 and run.d.finds==0 and absf(hit.position.z+20.*car_id-5.8)<1.12:
+				return prefs.label("secondary")+"   Вертикальный шов"
+	var station=logistics.nearest(player.position,[0,1],3.2)
+	if not station.is_empty():
+		if S.weight(run.d.bag)>0. or station.bill>.001 or S.weight(station.stock)>0.: return _station_hint(station,e)
+	return ""
+
+func _station_hint(s:Dictionary,button:String) -> String:
+	if S.weight(run.d.bag)>.001:
+		if s.bill>.001: return button+"Сдать лёд и забрать "+C.money(s.bill)
+		return button+"Разгрузить   ·   "+C.BUILD[s.kind][0]
+	if s.kind==0:
+		var seconds:int=run.seconds_to_water(s)
+		if s.bill>.001 and s.water>=run.value("tank")-.001: return button+"Бак полон   ·   Продать за "+C.money(s.bill)
+		if seconds>0:
+			var early:bool=s.bill>=1. and run.value("auto")<=0.
+			return "Плавка   ·   %d с" % seconds+("     /     "+button+"Забрать "+C.money(s.bill) if early else "")
+		if s.bill>.001: return button+"Продать воду   ·   "+C.money(s.bill)
+	return button+"Управление   ·   "+C.BUILD[s.kind][0]
+
+func _take_event(id:int) -> void:
+	for job in run.d.events:
+		if job.id!=id: continue
+		var reward:int=job.cash
+		run.earn(reward)
+		run.d.crystals+=2
+		run.d.records+=1
+		run.d.events.erase(job)
+		if events.has(id):
+			events[id].queue_free()
+			events.erase(id)
+		run.notify("Посылка с прииска   ·   "+C.money(reward)+"   +2 крист.","good")
+		audio.cue("loot")
+		return
+
+func _event_tick(dt:float) -> void:
+	run.d.next_event-=dt
+	if run.d.next_event<=0.:
+		run.d.next_event=randf_range(250.,430.)
+		while run.d.events.size()>=4:
+			var removed=run.d.events.pop_front()
+			if events.has(removed.id):
+				events[removed.id].queue_free()
+				events.erase(removed.id)
+		var p:=safe_spot(clampi(C.index_at(player.position.z)+randi_range(0,1),0,499))
+		p.y=0.
+		var job={"id":run.d.next_id,"pos":p+Vector3.BACK*2.35,"cash":90+run.rank()*run.rank()*85}
+		run.d.next_id+=1
+		run.d.events.append(job)
+		run.notify("Ветер открыл посылку у вагона № %03d" % (C.index_at(p.z)+1))
+	for job in run.d.events:
+		if events.has(job.id) or job.pos.distance_to(player.position)>120.: continue
+		var node:=Node3D.new()
+		node.position=job.pos
+		add_child(node)
+		events[job.id]=node
+		var g=G.new()
+		g.box(Vector3.UP*.256,Vector3(.74,.52,.65),Color("#bb623a"))
+		g.box(Vector3.UP*.55,Vector3(.81,.106,.69),Color("#ffc45a"))
+		g.box(Vector3.UP*.33,Vector3(.11,.60,.732),Color("#a3261e"))
+		g.box(Vector3.UP*.33,Vector3(.84,.6,.11),Color("#a3261e"))
+		g.node(node)
+		var package=G.collider(node,Vector3.UP*.34,Vector3(.82,.66,.72),"event",job.id)
+		package.collision_layer=8
+		G.caption(node,"ПОЧТА",Vector3(0,.84,0.),.155,0.,Color("#f59236"))
+
+func launch() -> void:
+	if not playing or run.d.cleared!=C.COUNT: return
+	run.d.won=true
+	run.notify("«Полярная стрела» отправляется","good")
+	save_game()
+	open_menu("cinema")
+	route.sync(Vector3(0.,0.,-9980.),0.,true)
+	player.collision_layer=0
+	player.collision_mask=0
+	film_time=0.
+	view.current=true
+	view.fov=55.
+	audio.cue("horn")
+	_film(0.)
+
+func _film(dt:float) -> void:
+	film_time+=dt
+	var seconds:=maxf(0.,film_time-1.6)
+	var shift:=seconds*seconds*.194
+	route.train.position.z=-shift
+	for car in route.cars.values():car.set_travel(shift,clampf(seconds*.22,.0,1.))
+	var focus:=Vector3(0.,2.05,-9986.4-shift)
+	var a:=film_time*.118
+	var eye:=focus+Vector3(12.5+sin(a)*6.,2.65+a*2.1,-13.+a*10.)
+	view.look_at_from_position(eye,focus+Vector3(0.,0.,3.))
+	route.air.follow(eye,dt,run.d.clock,0,false)
+	audio.tick(dt,.23,false,clampf(seconds*.1,0.,1.),0.,0.,false)
+	if film_time>=12.5: finish_ride()
+
+func finish_ride() -> void:
+	route.train.position=Vector3.ZERO
+	for car in route.cars.values():car.set_travel(0.,0.)
+	player.collision_layer=4
+	player.collision_mask=3
+	player.camera.current=true
+	run.d.ride_played=true
+	open_menu("victory")
+	save_game()
+
+func _physics_process(dt:float) -> void:
+	if not playing or ui.page!="": return
+	player.tick(dt)
+	var i:=C.index_at(player.position.z)
+	run.visit(i)
+	logistics.tick(dt,player.position)
+	S.Wish.check(run)
+	if placement>=0: _preview()
+	run.d.elapsed+=dt
+	run.d.clock=fposmod(run.d.clock+dt*.0185,24.)
+	if route.local.tick_clock() and player.position.distance_to(route.local.NODES.radio)<14.:
+		run.sound.emit("radio")
+	run.d.sky_timer-=dt
+	if run.d.sky_timer<=0.:
+		run.d.weather=[0,0,1,1,1,2,3].pick_random()
+		run.d.sky_timer=randf_range(96.,221.)
+	_event_tick(dt)
+	save_timer+=dt
+	if prefs.opts.autosave and save_timer>=75.: save_game()
+
+func _process(dt:float) -> void:
+	if not playing:
+		if journey:_titles(dt)
+		return
+	if not route:return
+	if ui.page=="cinema":
+		_film(dt)
+		return
+	if ui.page!="": return
+	route.sync(player.position,dt)
+	fleet.sync(dt)
+	var inside:bool=absf(player.position.x)<1.56 or C.zone(route.current)==6 or (route.land.station!=null and route.land.station.indoor)
+	audio.tick(dt,route.air.wind,inside,fleet.relative,logistics.boiler_gain,logistics.belt_gain,route.air.daylight<.38)
+
+
+func _exit_clean() -> void:
+	if pause_lock: return
+	pause_lock=true
+	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	audio.disabled=true
+	for p in audio.get_children():
+		if p is AudioStreamPlayer:
+			p.stop()
+			p.stream=null
+	await get_tree().create_timer(.12).timeout
+	get_tree().quit()
+

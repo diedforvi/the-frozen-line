@@ -1,0 +1,219 @@
+extends Node3D
+const C=preload("res://core/catalog.gd")
+const Ice=preload("res://ice/ice.gd")
+const Exhibits=preload("res://world/exhibits.gd")
+const Service=preload("res://world/service.gd")
+const Car=preload("res://train/car.gd")
+const Landscape=preload("res://world/landscape.gd")
+const SkyLight=preload("res://world/atmosphere.gd")
+
+const Course=preload("res://station/course.gd")
+var local
+var train:=Node3D.new()
+var land=Landscape.new()
+var air=SkyLight.new()
+var run
+var cars:Dictionary={}
+var services:Dictionary={}
+var fields:Dictionary={}
+var detailed:Dictionary={}
+var remote:Dictionary={}
+var monolith
+const QUARRY_POSITION=Vector3(0.,0.,20.)
+var current:=-999
+var radius:=9
+var waiting:Array=[]
+var promotion:Array=[]
+var last_load_usec:=0
+
+func setup(session) -> void:
+	run=session
+	local=Course.new(session)
+	land.local=local
+	add_child(air)
+	add_child(land)
+	add_child(train)
+
+func settings(level:int,snow:bool) -> void:
+	air.settings(level,snow)
+	radius=[6,9,12][level]
+	land.radius=[2,3,4][level]
+	current=-999
+	land.origin=-999
+
+func sync(pos:Vector3,delta:float,force:bool=false) -> void:
+	if run.d.quarry.active and (pos.z> -138. or monolith): _load_monolith()
+	elif monolith: _release_monolith()
+	var index:=C.index_at(pos.z)
+	var z:=pos.z+C.STEP*index
+	var inside:=absf(pos.x)<1.55 and pos.y>.76 and absf(z)<9.3 and (C.car(index)!=5 or z>4.13)
+	if land.station and land.station.is_inside(pos):inside=true
+	air.follow(pos,delta,run.d.clock,run.d.weather,C.zone(index)==6 or inside)
+	land.decoration.weather(air.daylight,air.wind,air.draw_snow and not inside)
+	land.tick(pos,air.daylight<.52,force)
+	if land.station:land.station.tick(delta,pos,air.daylight)
+	for node in services.values():
+		if node.package and node.index==index:node.package.update(fields[index])
+		node.tick()
+	if index!=current or force:
+		current=index
+		var clock=Time.get_ticks_usec()
+		for i in cars.keys():
+			var dist:int=absi(i-current)
+			if dist>radius:
+				_store(i)
+				cars[i].queue_free()
+				fields[i].queue_free()
+				cars.erase(i)
+				services.erase(i)
+				fields.erase(i)
+				detailed.erase(i)
+			elif dist>3 and detailed.has(i):
+				_store(i)
+				fields[i].demote()
+				_car(i,false)
+				detailed.erase(i)
+			elif dist>3: fields[i].discard_warm()
+		waiting.clear()
+		promotion.clear()
+		for dist in range(radius+1):
+			for i in ([index] if dist==0 else [index+dist,index-dist]):
+				if i<0 or i>=C.COUNT: continue
+				if not fields.has(i):
+					if dist<=1 or force: _create(i,dist==0)
+					else: waiting.append(i)
+				if dist<=3 and not detailed.has(i):
+					if fields.has(i): fields[i].prewarm()
+					if dist<=1: promotion.append(i)
+		last_load_usec=Time.get_ticks_usec()-clock
+	if not waiting.is_empty():
+		var i:int=waiting.pop_front()
+		_create(i,false)
+		if absi(i-index)<=3: fields[i].prewarm()
+	for i in promotion:
+		if fields.has(i) and (fields[i].is_warm() or absf(-20.*i-pos.z)<12.):
+			_promote(i)
+			promotion.erase(i)
+			break
+
+func _create(i:int,detail:bool) -> void:
+	if remote.has(i):
+		_store(i)
+		remote[i].free()
+		remote.erase(i)
+	_car(i,detail)
+	var ice=Ice.new()
+	ice.position.z=-C.STEP*i
+	add_child(ice)
+	fields[i]=ice
+	ice.setup(i,C.sort_id(i),C.thickness(i),run.d.ice.get(i,{}),detail)
+	if detail:
+		detailed[i]=true
+		check_ramp(i)
+
+func _car(i:int,detail:bool) -> void:
+	if cars.has(i):
+		cars[i].visible=false
+		cars[i].queue_free()
+	var car=Car.new()
+	train.add_child(car)
+	car.position.z=-C.STEP*i
+	car.setup(i,C.car(i),run.car_data(i),detail)
+	cars[i]=car
+	Exhibits.decorate(car,i)
+	services.erase(i)
+	if detail:
+		var service=Service.new()
+		car.add_child(service)
+		service.install(run,i)
+		services[i]=service
+
+func refresh_car(i:int) -> void:
+	if cars.has(i):cars[i].refresh()
+	if services.has(i):services[i].refresh()
+
+func _promote(i:int) -> void:
+	if detailed.has(i): return
+	fields[i].promote()
+	detailed[i]=true
+	_car(i,true)
+	check_ramp(i)
+
+func check_ramp(i:int) -> void:
+	if not detailed.has(i) or not cars.has(i): return
+	cars[i].update_ramp(fields[i])
+
+func ramp_blocked(i:int) -> bool:
+	return detailed.has(i) and cars[i].ramp_blocked()
+
+func _load_monolith() -> void:
+	var q:Dictionary=run.d.quarry
+	if monolith and monolith.get_meta("batch")==q.seed: return
+	if monolith: _release_monolith()
+	monolith=Ice.new()
+	monolith.position=QUARRY_POSITION
+	monolith.set_meta("batch",q.seed)
+	add_child(monolith)
+	monolith.setup_quarry(-1,q.kind,q.seed,q.state,true)
+
+func _release_monolith() -> void:
+	if not monolith: return
+	monolith.hide()
+	monolith.queue_free()
+	monolith=null
+
+func _store(i:int) -> void:
+	if run.d.progress.get(i,0.)<=0.: return
+	var ice=remote.get(i,fields.get(i))
+	if ice: run.d.ice[i]=ice.get_state()
+
+func store() -> void:
+	if run.d.quarry.active and monolith: run.d.quarry.state=monolith.get_state()
+	for id in fields.keys()+remote.keys(): _store(id)
+
+func field_for_worker(i:int):
+	if i==-1:
+		if run.d.quarry.active: _load_monolith()
+		return monolith
+	if fields.has(i):
+		if not detailed.has(i):
+			if absi(i-current)>3: fields[i].start_distant_worker()
+			else: _promote(i)
+		return fields[i]
+	if not remote.has(i):
+		var worker=Ice.new()
+		worker.position.z=-C.STEP*i
+		worker.setup_robot(i,C.sort_id(i),C.thickness(i),run.d.ice.get(i,{}))
+		remote[i]=worker
+	return remote[i]
+
+func retire_worker(i:int) -> void:
+	if remote.has(i):
+		_store(i)
+		remote[i].free()
+		remote.erase(i)
+
+func mine(i:int,pos:Vector3,radius3:Vector3,cap:float,source:String,normal:Vector3=Vector3.UP,direction:Vector3=Vector3.RIGHT) -> float:
+	if cap<=0.0001 or run.clear_fraction(i)>=1.: return 0.
+	var ice=field_for_worker(i)
+	var amount:float=ice.dig(pos,radius3,cap,direction)
+	if amount>0.:
+		run.charge(run.ice_kind(i),amount,source)
+		if i==-1: run.d.quarry.kg+=amount
+		run.progress(i,ice.progress())
+		if run.d.cars.get(i,{}).get("open",false):
+			var was_blocked:=ramp_blocked(i)
+			check_ramp(i)
+			if was_blocked and not ramp_blocked(i) and absi(i-current)<=1:
+				if not run.Waybill.first_ramp(run,i):run.notify("Трап свободен","good")
+				run.sound.emit("switch")
+		if source!="bot": ice.shards(pos,normal,amount)
+		if ice.is_clear():
+			refresh_car(i)
+			retire_worker(i)
+	return amount
+
+func _exit_tree() -> void:
+	for ice in remote.values(): ice.free()
+	remote.clear()
+
