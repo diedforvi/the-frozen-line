@@ -236,6 +236,12 @@ func tick(dt:float):
 	if not _listening:
 		host.logic.layout_changed.connect(invalidate)
 		_listening = true
+	if a.step==S.Chapter.ENGINE and a.target==a.step and run.d.chapter.crew_hold:
+		a.speed=.0
+		v.drive=.0
+		phase="У ограждения"
+		hint=S.Chapter.objective(run.d)
+		return
 	if run.intake_space(v)<.001 and run.clear_fraction(a.step)<1.:
 		stop("Вторая смена · кузов полон у № %03d"%(C.index_at(v.pos.z)+1))
 		return

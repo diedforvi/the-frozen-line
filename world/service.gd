@@ -25,12 +25,17 @@ var button:MeshInstance3D
 var package
 var desk
 var side_post
+var clue
 const Desk=preload("res://world/desk.gd")
 
 func install(session,k:int) -> void:
 	run=session
 	state=run.car_data(k)
 	index=k
+	if k in [0,31,499]:
+		clue=preload("res://story/clues.gd").new()
+		add_child(clue)
+		clue.install(run,k)
 	if S.Waybill.present(run,k):
 		package=preload("res://world/dispatch_bag.gd").new()
 		add_child(package)
@@ -113,6 +118,7 @@ func _post_sign()->void:
 	mail_flap.visibility_range_end=22.
 
 func refresh() -> void:
+	if clue:clue.refresh()
 	if desk:desk.refresh()
 	if button:
 		button.visible=state.get("powered",false) and not run.d.discoveries.has(index)
@@ -127,6 +133,7 @@ func refresh() -> void:
 	tick()
 
 func tick() -> void:
+	if clue:clue.tick()
 	if side_post:side_post.tick()
 	if package and package.visible:package.tick()
 	if not point:return

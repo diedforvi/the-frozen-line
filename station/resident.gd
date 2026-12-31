@@ -3,6 +3,7 @@ extends Node3D
 ## сотрудников. Наклон головы независим от ног, движение рук от ходьбы.
 const T=preload("res://station/tailor.gd")
 const Kit=preload("res://station/kit.gd")
+const Grip=preload("res://station/grasp.gd")
 const Portrait=preload("res://station/portrait.gd")
 const G=preload("res://world/geometry.gd")
 const INK=Color("#26282a")
@@ -34,6 +35,9 @@ var leg:=[]
 var arm:=[]
 var props:={}
 var held:={}
+var stage_pose:=false
+var fists:Array[MeshInstance3D]=[]
+var resting:Array[MeshInstance3D]=[]
 var pos_base:=Vector3.ZERO
 var contact:StaticBody3D
 var right_y:=0.
@@ -62,6 +66,7 @@ func setup(id:String) -> void:
 		length=1.069
 	if Kit.ready(id):
 		Kit.restore(id,self,self,portrait)
+		_fit_hands()
 		return
 	var rig:=Node3D.new()
 	add_child(rig)
@@ -85,6 +90,7 @@ func setup(id:String) -> void:
 	contact.collision_layer=8
 	contact.collision_mask=0
 	Kit.record(id,rig,self,["pelvis","bust","head","leg","arm","props","held","pos_base","contact","right_y","lamp"],portrait,["timur","face","gaze","eyes","pupils","motion","smile"])
+	_fit_hands()
 
 func _uniform() -> void:
 	var d:=T.new()
@@ -307,6 +313,7 @@ func _accessories() -> void:
 	_attach(d,"microphone",0,Vector3(0.,-.11,-.052))
 
 func pose(dt:float,t:float,action:String,step:float,walking:float,focus:Vector3,nearby:bool,force_pose:bool=false) -> void:
+	for item in props:props[item].position=held[item]
 	var quick:=1. if force_pose else 1.-exp(-dt*7.61)
 	var slow:=1. if force_pose else 1.-exp(-dt*5.45)
 	walk=lerpf(walk,walking,quick)
@@ -388,4 +395,72 @@ func pose(dt:float,t:float,action:String,step:float,walking:float,focus:Vector3,
 		if props.workbook.visible:props.workbook.global_basis=Basis(Vector3.UP,rotation.y)*Basis(Vector3.RIGHT,-.206)
 		if props.microphone.visible:props.microphone.global_basis=Basis(Vector3.UP,rotation.y)*Basis(Vector3.RIGHT,.175)
 	old_action=action
+	if not stage_pose:_work_gloves()
+
+
+# Сохраняем исходную свободную позу. Варианты хвата не входят в старые
+# сцены станции, поэтому их можно ставить и на уже заготовленный костяк.
+func _fit_hands()->void:
+	for item in props:held[item]=props[item].position
+	for limb in arm:
+		var hand:Node3D=limb[2]
+		for child in hand.get_children():
+			if child is MeshInstance3D and not child in props.values():
+				resting.append(child)
+				break
+		var fist:=MeshInstance3D.new()
+		fist.visible=false
+		fist.visibility_range_end=38.
+		hand.add_child(fist)
+		fists.append(fist)
+
+func relax(i:int)->void:
+	resting[i].visible=true
+	fists[i].visible=false
+
+func clutch(i:int,pose_in_world:Transform3D,mm:int,open:=.0)->void:
+	var glove_mesh:=Grip.shape(glove,mm)
+	var fist:=fists[i]
+	if fist.mesh!=glove_mesh:fist.mesh=glove_mesh
+	fist.global_transform=pose_in_world
+	fist.set_blend_shape_value(0,clampf(open,0.,1.))
+	fist.visible=true
+	resting[i].visible=false
+
+func _work_gloves()->void:
+	if mechanic:
+		relax(0)
+		if props.spanner.visible:_by_axis(1,props.spanner,Vector3.UP,18)
+		else:relax(1)
+		return
+	if props.microphone.visible:_by_axis(0,props.microphone,Vector3.UP,24)
+	elif props.workbook.visible:
+		var prop:MeshInstance3D=props.workbook
+		prop.global_position=arm[0][2].global_position-prop.global_basis*Grip.BOOK_WRIST
+		fists[0].mesh=Grip.board(glove)
+		fists[0].global_transform=prop.global_transform
+		fists[0].visible=true
+		resting[0].visible=false
+	else:relax(0)
+	if props.lamp.visible:_by_axis(1,props.lamp,Vector3.RIGHT,10)
+	elif props.pencil.visible:_by_axis(1,props.pencil,Vector3(.0,1.,-.268),8)
+	else:relax(1)
+
+func _by_axis(i:int,item:MeshInstance3D,axis:Vector3,mm:int)->void:
+	var handle:=item.global_basis*axis
+	var scale_factor:=handle.length()/axis.length()
+	var y:=handle.normalized()
+	var ray:Vector3=arm[i][2].global_position-item.global_position
+	var x:=ray.slide(y).normalized()
+	if x.length_squared()<.9:x=global_basis.z.slide(y).normalized()
+	if item==props.get("lamp"):
+		x=(item.global_basis*Vector3(.0,.981,.198)).normalized()
+	var z:=x.cross(y)*(1. if i==1 else -1.)
+	var basis_in_world:=Basis(x,y,z)*scale_factor
+	# Смещение центра опоры в пределах ручки. Длина запястья одинакова
+	# при наклоне и подъёме подвесного фонаря.
+	var wrist:Vector3=arm[i][2].global_position
+	var center:=wrist-basis_in_world*Grip.wrist(mm)
+	item.global_position=center
+	clutch(i,Transform3D(basis_in_world,center),mm)
 

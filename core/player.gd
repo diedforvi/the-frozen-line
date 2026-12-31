@@ -383,7 +383,7 @@ func tick(dt:float) -> void:
 		anchor.after_motion(dt)
 		hands.sync_mods(run.tier('field_sharp'),run.tier('field_gloves'),run.tier('field_aim'),run.tier('field_frost'),run.enabled('field_aim'))
 		var subject= cross.get("collider")
-		hands.inspect_item=is_instance_valid(subject) and subject.get_meta("action","") in ["ignition","docket","loot","bonus","secret","breaker","panel","switch","bench","station","package","side_post","event","door","port","npc","mailport","workbench","works","rail_frame"]
+		hands.inspect_item=is_instance_valid(subject) and subject.get_meta("action","") in ["ignition","handset","rescue_sheet","docket","loot","bonus","secret","breaker","panel","switch","bench","station","package","side_post","event","door","port","npc","mailport","workbench","works","rail_frame"]
 		hands.clear_sight=_covered_marker()
 		hands.pose(dt,walk if prefs.opts.motion else 0.,sprint,look if prefs.opts.motion else Vector2.ZERO,is_on_floor())
 		hands.set_light(game.route.air.daylight,game.route.air,absf(position.x)<1.56,lantern.visible,position.y<3.6 and absf(position.x)<1.56 and S.Power.on(run.d,C.index_at(position.z)))

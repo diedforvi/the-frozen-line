@@ -23,7 +23,9 @@ func _work_action(act:String,data:Variant)->bool:
 		"order_track":
 			if Jobs.next(run.d,data)<0:return true
 			run.d.assignment=-1 if run.d.assignment==data else data
-			if run.d.assignment>=0:game.close_menu()
+			if run.d.assignment>=0:
+				run.d.chapter.resume_order=-1
+				game.close_menu()
 		"order_install":
 			if data==3 and game.fleet.pilot.shift_active():return true
 			if Jobs.install(run,data):

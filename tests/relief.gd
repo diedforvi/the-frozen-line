@@ -111,6 +111,21 @@ func workplace(i:int):
 	if i in STEPS:
 		await visit_point(i)
 		expect(J.has_site(session.d,i),"предмет из наряда")
+		# Поручаем дальнюю работу машине и возвращаемся в тот же салон.
+		# Работа по наряду и питание от общей линии не закрывают главу.
+		if failed=="" and i==0 and not session.d.chapter.panel:
+			await _case_inside(0)
+			await _aim(scene.route.cars[0].breaker_pos())
+			await _case_id("switch")
+			await restore_moving()
+			expect(session.d.chapter.panel and not session.d.chapter.answer,"первая часть у щитка")
+		elif failed=="" and i==31 and not session.d.chapter.answer:
+			await _case_inside(31)
+			await _walk_inside(Vector3(.01,.94,-625.94))
+			await _aim(scene.route.services[31].clue.far_point())
+			await _case_id("phone")
+			await restore_moving()
+			expect(session.d.chapter.answer and session.d.shift_kg>.0,"связь во время второй смены")
 	else:
 		await visit_rare(i)
 		access+=2 if ANSWERS[i].size()>1 else 1

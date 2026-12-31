@@ -9,6 +9,7 @@ const LIGHT=Color("#ffe6a1")
 const ORANGE=Color("#fc742e")
 var local
 var station
+var rescue
 var outbound
 const Plan=preload("res://station/plan.gd")
 const District=preload("res://station/district.gd")
@@ -39,6 +40,7 @@ func tick(pos:Vector3,dark:bool,force:bool=false) -> void:
 		for i in chunks.keys():
 			if abs(i-center)>radius:
 				if i==0:station=null
+				if i==-1:rescue=null
 				if i==167:outbound=null
 				powder.drop(i)
 				chunks[i].queue_free()
@@ -167,6 +169,12 @@ func _spawn(key:int) -> void:
 		outbound.name="Выходной пост"
 		section.add_child(outbound)
 		outbound.install(kit.rail)
+	if key==-1 and local:
+		var camp=preload("res://story/camp.gd").new()
+		camp.position.z=-section.position.z
+		section.add_child(camp)
+		camp.install(true)
+		rescue=camp
 	if key==-1 and DisplayServer.get_name()!="headless":
 		var ridge:Mesh=preload("res://landmarks/terminus.res")
 		var barrier:=G.instance(section,ridge,Vector3.ZERO,false)

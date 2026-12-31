@@ -32,6 +32,9 @@ var _steam: MeshInstance3D
 var _steam_mat: ShaderMaterial
 var _meter: Label3D
 var _driver: Node3D
+var _palms: Array[MeshInstance3D] = []
+var _cuffs: Array[MeshInstance3D] = []
+var _effort := 0.0
 var _light: SpotLight3D
 var _clothes: ShaderMaterial
 var _paint: ShaderMaterial
@@ -182,6 +185,8 @@ func tick(dt: float, speed: float, working: bool, load_ratio: float, target := V
 	var wave := sin(_elapsed * 10.77) * 0.005 + sin(_elapsed * 23.1) * 0.002 + sin(_elapsed * 51.08) * 0.0014
 	_root.position.y = wave * _bounce
 	_root.rotation.z = _bounce * (0.0027 * sin(_elapsed * 5.639))
+	if _occupied:
+		_drive_hands(dt, speed, working)
 	if _rotating:
 		_rotating.visible = active or _engaged > 0.01
 		_rotating.rotation.y = _elapsed * 7.61
@@ -247,6 +252,9 @@ func _driver_state(active: bool, daylight: float):
 	if not _driver:
 		return
 	if active!=_occupied:
+		if active:
+			_effort = .0
+			_drive_hands(.0, .0, false)
 		_body.set_instance_shader_parameter(&"machinery",Vector4(float(active),.0,.0,.0))
 		if _rotating:
 			_rotating.set_instance_shader_parameter(&"machinery",Vector4(float(active),.0,.0,.0))
@@ -274,19 +282,9 @@ func _build_driver():
 	_clothes.set_shader_parameter("wear_tex",preload("res://hands/baked/wear.res"))
 	_clothes.set_shader_parameter("indoors",.37 if kind>=F.LYNX else .0)
 	_day = -1
-	for side: float in [-1, 1]:
-		var grip := F.grip(kind, side)
-		var orientation := Basis(Vector3.BACK, PI / 2.0) if kind < F.LYNX else Basis(Vector3.UP, -0.668)
-		if side < 0:
-			orientation = Basis.FLIP_X * orientation
-		var wrist: Vector3 = grip + orientation * Outfit.WRIST
-		var elbow := eye() + Vector3(0.267 * side, -0.508, 0.124)
-		var arm := (elbow - wrist).normalized()
-		var u := arm.cross(Vector3.UP).normalized()
-		var action := Basis(u, arm, u.cross(arm))
-		var length := elbow.distance_to(wrist)
-		_driver_part(Glove, Transform3D(orientation, grip))
-		_driver_part(Sleeve, Transform3D(action * Basis.from_scale(Vector3(1, length / 0.682, 1)), wrist))
+	for i in 2:
+		_palms.append(_driver_part(Glove))
+		_cuffs.append(_driver_part(Sleeve))
 	if kind != F.SLED:
 		_light = SpotLight3D.new()
 		_light.position = eye() + Vector3(0, -0.314, -1.457)
@@ -297,13 +295,42 @@ func _build_driver():
 		_light.spot_angle_attenuation = 1.39
 		_driver.add_child(_light)
 
-func _driver_part(model: ArrayMesh, t: Transform3D):
+## Сами втулки жёстко соединены с корпусом. Кисть поворачивается вокруг
+## оси хвата, а движение локтя гасит толчки от дороги и рабочего органа.
+func _drive_hands(dt:float, speed:float, working:bool):
+	var horizontal := kind < F.LYNX
+	var thrust := clampf(absf(speed) / (5.0 if kind == F.SLED else 14.0), .0, 1.)
+	_effort = move_toward(_effort, 1. if working else thrust * .66, dt * 4.65)
+	for j in 2:
+		var side := 2. * j - 1.
+		var effort := _effort * (.76 if j == 0 and not horizontal else 1.)
+		var grip := F.grip(kind, side)
+		var orientation:Basis
+		if horizontal:
+			var roll := .44 + (.12 if kind == F.SLED else .06) * effort
+			orientation = Basis(Vector3.RIGHT, roll) * Basis(Vector3.BACK, PI * .5)
+		else:
+			grip.y -= .012
+			orientation = Basis(Vector3.UP, -.65 - .086 * effort)
+		if side < 0:
+			orientation = Basis.FLIP_X * orientation
+		_palms[j].transform = Transform3D(orientation, grip)
+		Outfit.fit(_palms[j], .020, .0, .39 + .55 * effort)
+		var wrist:Vector3 = grip + orientation * Outfit.WRIST
+		var elbow := eye() + Vector3((.271 + .021 * effort) * side,
+			-.514 + .037 * effort - .68 * _root.position.y, .114 - .043 * effort)
+		var arm := (elbow - wrist).normalized()
+		var u := arm.cross(Vector3.UP).normalized()
+		var cut := Basis(u, arm * (elbow.distance_to(wrist) / .682), u.cross(arm))
+		_cuffs[j].transform = Transform3D(cut, wrist)
+
+func _driver_part(model: ArrayMesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = model
 	part.material_override = _clothes
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.transform = t
 	_driver.add_child(part)
+	return part
 
 func _plume():
 	if not _smoke:

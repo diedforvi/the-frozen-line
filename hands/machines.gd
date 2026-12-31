@@ -33,28 +33,64 @@ func motion(id: int) -> ArrayMesh:
 func axle(x: float, y0: float, y1: float, r: float, end := -1.0, chamfer := 0.002, n := 28) -> void:
 	rod(Vector3(x,y0,0),Vector3(x,y1,0),r,end,chamfer,n)
 
-func grip(left: Vector3, center: float, color: Color, steel := false) -> void:
-	# Форма боковых опор и положение курка зависят от ширины корпуса.
-	for origin in [Vector3.ZERO,left]:
-		var inner := (1 if origin.x < 0 else -1)
-		var bar := (absf(center-origin.x)-0.025)*inner
-		paint(color,0.44,0.42 if steel else 0.08,4)
-		path([origin+Vector3(bar,-0.064,0),origin+Vector3(0.019*inner,-0.082,0),
-			origin+Vector3(0,-0.066,0),origin+Vector3(0,0.066,0),
-			origin+Vector3(0.019*inner,0.083,0),origin+Vector3(bar,0.081,0)],
-			[0.017,0.016,0.0145,0.0145,0.016,0.020],16,Vector3.BACK,1.04,3,0.71)
-		paint(COAL,0.76,0,2)
-		rod(origin-Vector3.UP*0.066,origin+Vector3.UP*0.066,0.0186,-1,0.003,20)
+# Правая силовая скоба и передняя направляющая имеют разный наклон.
+# Положения используются одновременно построителем железа и позой кистей.
+# Система координат корпуса и точка удара от перестановки опор не меняются.
+const HANDLE_STATIONS:=[
+	[Vector3(.021,-.011,.010),1.25,Vector3(-.017,.014,.006),.92],
+	[Vector3(.024,-.009,.013),1.06,Vector3(-.017,.0,.009),.33],
+	[Vector3(.020,-.020,.012),1.33,Vector3(-.017,.0,.009),.12],
+	[Vector3(.020,-.011,.016),1.19,Vector3(-.020,.0,.009),.39],
+	[Vector3(.024,-.009,.015),.97,Vector3(-.020,.0,.011),.61],
+]
+
+static func handle(id:int,left:Vector3,side:int) -> Transform3D:
+	var seat:Array=HANDLE_STATIONS[id-5]
+	var offset:Vector3=seat[side*2]
+	if side==1:offset+=left
+	return Transform3D(Basis(Vector3.RIGHT,seat[side*2+1]),offset)
+
+func grip(id:int,left:Vector3,center:float,color:Color,steel:=false) -> void:
+	for hand in 2:
+		var frame:=handle(id,left,hand)
+		var inner:=Vector3.RIGHT if hand==1 else Vector3.LEFT
+		var axis:=frame.basis.y
+		var face:=frame.basis.z
+		var root:=frame.origin
+		paint(COAL,.76,.0,2)
+		rod(root-axis*.069,root+axis*.069,.0186,-1.,.003,24)
 		for j in 9:
-			paint(ONYX,0.71,0,2)
-			torus(origin+Vector3.UP*(j-4)*0.014,Vector3.UP,0.0183,0.0014,18,6)
+			paint(ONYX,.71,.0,2)
+			torus(root+axis*(j-4)*.014,axis,.0183,.0014,20,7)
 		for side in [-1,1]:
-			var collar: Vector3 = origin+Vector3.UP*side*0.060
-			paint(ONYX,0.56,0.15)
-			rod(collar-Vector3.UP*0.006,collar+Vector3.UP*0.006,0.022,-1,0.002,16)
-			bolt(origin+Vector3(inner*0.021,side*0.081,0.016),0.0040)
-		paint(RED,0.34)
-		rod(origin+Vector3(0.022*inner,0.076,0.012),origin+Vector3(0.022*inner,0.076,0.023),0.009,-1,0.002,18)
+			var bearing:Vector3=axis*side
+			var collar:=root+bearing*.061
+			var bend:=root+bearing*.089+inner*.025
+			var lug:=root+bearing*.087+inner*.054
+			var socket:=Vector3(center-inner.x*.025,root.y+bearing.y*.058,root.z+bearing.z*.023)
+			# Цельная дуга, в том числе под перчаткой. Рукав выходит
+			# с внешней стороны и не проходит сквозь заднюю перемычку.
+			paint(color,.44,.42 if steel else .10,SURFACE_ENAMEL)
+			path([collar,root+bearing*.079+inner*.004,bend,lug,socket],
+				[.014,.016,.0164,.0154,.019],16,face,1.05,4,.78)
+			paint(ONYX,.55,.13,2)
+			rod(collar-bearing*.0068,collar+bearing*.007,.0219,-1.,.0019,22)
+			paint(BOLT,.51,.65,4)
+			rod(collar+bearing*.004,collar+bearing*.008,.0226,-1.,.0012,22)
+			# У стыков хорошо видны поворотные втулки и шестигранники.
+			var tangent:=(socket-lug).normalized()
+			paint(ONYX,.6,.18,4)
+			rod(lug-tangent*.004,lug+tangent*.006,.0195,-1.,.0016,18)
+			paint(BOLT,.37,.77,4)
+			rod(bend+face*.012,bend+face*.017,.0086,-1.,.0012,16)
+			paint(ONYX,.48,.30)
+			rod(bend+face*.016,bend+face*.0176,.0048,-1.,.0004,6)
+		# Утопленный красный фиксатор и головка винта на каждой скобе.
+		var stop:=root+axis*.081+inner*.007
+		paint(ONYX,.59,.22,4)
+		rod(stop+face*.012,stop+face*.018,.011,-1.,.0013,20)
+		paint(RED,.36,.0,SURFACE_ENAMEL)
+		rod(stop+face*.016,stop+face*.021,.0085,-1.,.0016,18)
 
 func radiator(x: float, y: float, r: float, n: int, width := 0.015) -> void:
 	paint(COAL,0.57,0.42,4)
@@ -98,7 +134,7 @@ func status(pos: Vector3, color: Color, count := 5) -> void:
 
 func hammer(left: Vector3, x: float) -> void:
 	# Корпус вибромолота, центр массы у обеих рукояток.
-	grip(left,x,GOLD)
+	grip(5,left,x,GOLD)
 	paint(COAL,0.62,0.16,4)
 	box(Vector3(x,0.047,-0.006),Vector3(0.119,0.292,0.118),0.020)
 	paint(GOLD,0.40,0.09,4)
@@ -170,7 +206,7 @@ func chisel() -> void:
 
 func auger(left: Vector3, x: float) -> void:
 	# Мотор с закрытым стартером, тягой заслонки и петлёй предохранителя.
-	grip(left,x,MARINE)
+	grip(6,left,x,MARINE)
 	paint(ONYX,0.53,0.30,4)
 	box(Vector3(x,0.059,-0.017),Vector3(0.114,0.286,0.110),0.023)
 	paint(MARINE,0.38,0.16,4)
@@ -256,7 +292,7 @@ func screw() -> void:
 
 func lance(left: Vector3, x: float) -> void:
 	# Латунный теплообменник с медным контуром и стрелочным манометром.
-	grip(left,x,COPPER,true)
+	grip(7,left,x,COPPER,true)
 	paint(ONYX,0.42,0.56,4)
 	axle(x,-0.096,0.360,0.053,0.046,0.008)
 	paint(COPPER,0.31,0.72,4)
@@ -323,7 +359,7 @@ func plume() -> void:
 
 func resonator(left: Vector3, x: float) -> void:
 	# Три камертона и открытая резонансная камера.
-	grip(left,x,NIGHT)
+	grip(8,left,x,NIGHT)
 	paint(NIGHT,0.39,0.36,4)
 	axle(x,-0.100,0.239,0.062,0.068,0.008,20)
 	paint(EDGE,0.39,0.29,4)
@@ -392,7 +428,7 @@ func pulse() -> void:
 
 func mill(left: Vector3, x: float) -> void:
 	# П-образная рама и редуктор с вынесенной парой боковых приводов.
-	grip(left,x,RED)
+	grip(9,left,x,RED)
 	paint(COAL,0.55,0.29,4)
 	box(Vector3(x,0.091,-0.021),Vector3(0.171,0.324,0.142),0.028)
 	paint(RED,0.43,0.21,4)

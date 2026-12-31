@@ -347,3 +347,22 @@ func _stage(next:int) -> void:
 	print("КУПЛЕНО ",result)
 	await _snap("11_%d_purchased" % next)
 	_flush()
+
+# Общее действие у аварийного щитка в измерениях добычи. Пропуск
+# не нажимает за игрока, поэтому удерживаем назначенное действие.
+func _hold_action(action:String,down:bool)->void:
+	var e:=InputEventAction.new()
+	e.action=action
+	e.pressed=down
+	scene._input(e)
+
+func _take_lever()->void:
+	if not scene.get("chapter") or not scene.chapter.cinematic:return
+	_hold_action("jump",true)
+	await _advance(36)
+	_hold_action("jump",false)
+	_hold_action("interact",true)
+	await _advance(108)
+	_hold_action("interact",false)
+	if scene.chapter.cinematic or not session.d.chapter.panel:_fail("Не замкнут аварийный рубильник")
+

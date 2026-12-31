@@ -2,6 +2,8 @@ extends RefCounted
 ## Отдельная смена каждого жителя. Координаты и оставшаяся часть пути
 ## хранятся в партии. При загрузке он продолжает прежнюю работу.
 const Resident=preload("res://station/resident.gd")
+const Pickup=preload("res://story/pickup.gd")
+var pickup:Pickup
 const Course=preload("res://station/course.gd")
 const OUT=Vector3(11.25,0.,.85)
 const IN=Vector3(13.757,.05,.85)
@@ -42,6 +44,34 @@ func install(parent:Node3D,local,id:String,station_hall) -> void:
 	person.setup(key)
 	through=bool(who.path.size()) and absf(who.pos.x-hall.door_x)<1.02 and absf(who.pos.z-hall.door_z)<.51
 	_place(Vector3.ZERO,.0,true)
+	if who.job=="paper" and is_clerk:wait_for_strip(true)
+
+func wait_for_strip(resume:=false)->void:
+	if pickup or not is_clerk:return
+	if not resume:
+		who.job="paper"
+		who.path=[]
+		who.timer=-1.
+		who.pos=Pickup.START
+		who.yaw=Pickup.YAW
+		who.idle_yaw=Pickup.YAW
+	pickup=Pickup.new()
+	person.get_parent().add_child(pickup)
+	pickup.join_clerk(person)
+	pickup.catch_edge(who.timer,who.elapsed,course.run.d.player+Vector3.UP*1.57)
+
+func _by_door(dt:float,p:Vector3)->bool:
+	if not pickup:return false
+	if course.run.d.chapter.ribbon and who.timer<.0:who.timer=.0
+	elif who.timer>=.0:who.timer+=dt
+	var left:bool=who.timer<.0 and (who.elapsed>=28. or p.distance_squared_to(who.pos)>58.)
+	if not left and who.timer<Pickup.LAST:
+		pickup.catch_edge(who.timer,who.elapsed,p+Vector3.UP*1.57)
+		return true
+	pickup.restore_body()
+	pickup=null
+	_order([Vector3(3.21,0.,8.186),Vector3(9.137,.0,7.823),CART],"watch",6.,1.814)
+	return false
 
 func _order(points:Array,job:String,seconds:float,heading:float) -> void:
 	who.next=job
@@ -179,6 +209,9 @@ func see(p:Vector3) -> bool:
 	return true
 
 func face(p:Vector3) -> void:
+	if pickup:
+		pickup.focus(who.elapsed,p+Vector3.UP*1.61,.0)
+		return
 	var d:Vector3=(p if is_clerk else Course.Plan.local(p))-who.pos
 	person.rotation.y=atan2(-d.x,-d.z)
 	person.pose(0.,who.elapsed,"talk",who.stride,0.,p+Vector3.UP*1.62,true,true)
@@ -186,6 +219,7 @@ func face(p:Vector3) -> void:
 func tick(dt:float,p:Vector3) -> void:
 	var speed:=0.
 	who.elapsed+=dt
+	if pickup and _by_door(dt,p):return
 	if who.path.is_empty():who.timer=maxf(0.,who.timer-dt)
 	if is_clerk:_schedule_clerk(p)
 	else:_schedule_mechanic(p)

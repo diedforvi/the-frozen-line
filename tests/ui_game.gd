@@ -110,6 +110,8 @@ func go():
 	await snap("title",28)
 	await action("new")
 	if ui.page=="confirm": await action("restart")
+	check(scene.playing and scene.chapter.cinematic and ui.page=="episode","вступление")
+	if scene.chapter.cinematic:await action("skip")
 	check(scene.playing and ui.page=="","новая игра")
 	await snap("game",27)
 	_mouse(Vector2.ZERO,1)

@@ -83,10 +83,13 @@ func check(ok:bool,what:String)->bool:
 
 func accounting():
 	var d:Dictionary=session.d
-	check(absf(d.mined-d.sold-S.weight(smelter.stock)-smelter.water-S.weight(d.bag))<.0001,"вся добыча")
+	var cargo:Array=[.0,.0,.0,.0,.0,.0]
+	for v in d.vehicles:
+		for i in 6:cargo[i]+=v.stock[i]
+	check(absf(d.mined-d.sold-S.weight(smelter.stock)-smelter.water-S.weight(d.bag)-S.weight(cargo))<.0001,"вся добыча")
 	var cash:=0.
 	for i in 6:
-		check(absf(d.production[i]-d.processed[i]-d.bag[i]-smelter.stock[i])<.0001,"остаток сорта "+str(i))
+		check(absf(d.production[i]-d.processed[i]-d.bag[i]-smelter.stock[i]-cargo[i])<.0001,"остаток сорта "+str(i))
 		cash+=d.processed[i]*C.PRICE[i]
 	var revenue:float=smelter.bill
 	var wallet:=0.
@@ -324,6 +327,7 @@ func finish_door(i:int):
 	await _advance(10)
 	if not check(_tag()=="breaker","найден щиток "+code):return
 	_press("interact")
+	if i==0:await _take_lever()
 	await _advance(23)
 	await state("lit_"+code)
 	if not reference and i==1:
@@ -333,7 +337,7 @@ func finish_door(i:int):
 	if use_side and i==3:check(scene.Line.district_heat(session.d,smelter.pos),"обратная тепловая магистраль")
 	check(S.Power.on(session.d,i),"восстановлено питание "+code)
 	await reload_game()
-	if S.weight(session.d.bag)>.001:await batch("port_"+code,true)
+	if S.weight(session.d.bag)>.001 and near_hub(i):await batch("port_"+code,true)
 	await _advance(35)
 	await state("inside_"+code,false)
 

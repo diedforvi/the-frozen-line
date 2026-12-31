@@ -125,7 +125,7 @@ func draw_title() -> void:
 		var i:=C.index_at(resume.player.z)
 		txt(x+78.,y+271.,"%s    /    ВАГОН  %03d    /    %s" % [C.NAMES[C.zone(i)].to_upper(),i+1,C.money(resume.money)],16,SILVER,heavy)
 	else:
-		txt(x+78.,y+271.,"СТАНЦИЯ  ИНЕЙ    /    КМ  0,0",16,SILVER,heavy)
+		txt(x+78.,y+271.,"ПРОВОЖАЮЩИЕ    /    ГЛАВА 1    /    СВЕТ В ОКНАХ",16,SILVER,heavy)
 	var j:=0
 	var items:Array=[["Новая игра","new"],["Настройки","settings"],["Как играть","help"],["Выход","quit"]]
 	if file_found:
@@ -150,7 +150,7 @@ func draw_title() -> void:
 		j+=1
 	txt(x,size.y-32.,"ПОЛЯРНАЯ СТРЕЛА     •     500 ВАГОНОВ     •     10 КМ",14,SUB,heavy)
 	panel(size.x-194.,size.y-57.,158.,39.,Color("#142423e9"),8)
-	middle(size.x-190.,size.y-32.,150.,"ВЕРСИЯ  "+ProjectSettings.get_setting("application/config/version","1.2.3"),14,SILVER,heavy)
+	middle(size.x-190.,size.y-32.,150.,"ВЕРСИЯ  "+ProjectSettings.get_setting("application/config/version","1.3.0"),14,SILVER,heavy)
 
 func _marker(dest:Vector3,name_text:String,tint:Color) -> void:
 	var cam:Camera3D=game.player.camera
@@ -215,7 +215,7 @@ func _short_hud(pl,rider:bool,load_amount:float,capacity:float) -> void:
 	var lit:bool=run.d.lit>0
 	var text_lit:="Почта работает" if first else "Свет  %d"%run.d.lit
 	var over:bool=run.d.cleared==C.COUNT and not run.d.won
-	if over:text_lit="Пуск № 500"
+	if over:text_lit="Пуск № 500" if S.Chapter.may_start(run.d) else "Дело Ильи"
 	var a:=x+total_w-18.-length(text_lit,16,heavy)
 	draw_circle(Vector2(a-12.,y+20.),7.,Color(Road.AMBER,.19) if lit else Road.PANEL,true,-1.,true)
 	draw_circle(Vector2(a-12.,y+20.),3.8,Road.AMBER if lit else Road.LINE,true,-1.,true)
@@ -403,6 +403,9 @@ func _next_job(pl,i:int,showing_person:bool=false) -> void:
 	if job.is_empty():return
 	var x:=size.x-28.
 	var label:String=job[1]
+	if i==0 and not run.d.chapter.panel:
+		if job[0]==0 and not run.d.chapter.ribbon:label="Сколите лёд у ручки"
+		elif job[0]==3:label="Проверьте аварийный свет"
 	if job[0]==0 and game.route.detailed.has(i):
 		var handle:Vector3=game.route.cars[i].handle_pos()
 		if not game.route.fields[i].has_ice(handle):label=prefs.label("interact")+"   Откройте дверь"

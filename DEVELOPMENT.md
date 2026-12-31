@@ -1,4 +1,4 @@
-# Разработка «Замёрзшего поезда» · 1.2.3
+# Разработка «Замёрзшего поезда» · 1.3.0
 
 [Расчистка и тестовые маршруты](CLEARING.md) · [Игровое устройство](GAME_DESIGN.md) · [Результаты испытаний](TESTING.md) · [Маршрут до кабины](PASSAGE.md) · [План](PROGRESS.md)
 
@@ -24,6 +24,7 @@ export CFFIXED_USER_HOME="$HOME"
 | Задача | Точка входа |
 |---|---|
 | Старт, меню и обработка действий | [main.gd](main.gd) создаёт сеанс, связывает маршрут и интерфейс, переключает режимы. Назначения в [settings.gd](core/settings.gd). |
+| Первая глава и повторы | [Состояние и переходы](core/chapter.gd), [постановка](story/director.gd), [реплики и планы](story/sequence.gd), [радио](story/channel.gd), [журнал](ui/episode.gd). [Руководство по главе](story/README.md). |
 | Параметры, покупки и способности | [catalog.gd](core/catalog.gd), [projects.gd](core/projects.gd), [rail_tech.gd](core/rail_tech.gd). Состояние, счёт и выдача покупок в [session.gd](core/session.gd). |
 | Камера, инструмент и отклик | [player.gd](core/player.gd), [mining.gd](core/mining.gd), [оптика](core/optics.gd), [руки](hands/README.md), [звук](audio/mixer.gd). |
 | Лёд | [ice.gd](ice/ice.gd) и [field.gd](ice/field.gd). Детали геометрии, учёта массы и отложенного обновления в [ICE_PHYSICS.md](ICE_PHYSICS.md). |
@@ -50,6 +51,8 @@ export CFFIXED_USER_HOME="$HOME"
 Корень пользовательских данных имеет имя `FrozenLine`. На Mac это `~/Library/Application Support/FrozenLine/`, в Windows — `%APPDATA%\FrozenLine\`. Назначения и качество изображения лежат в `preferences.cfg`. Основной файл первой партии — `railway.sav`, далее `railway_002.sav` и т. д. Автосохранение выполняется раз в 75 секунд активной игры, если оно включено.
 
 [Диспетчер](core/slots.gd) запоминает состояние открытого слота. При изменении файла из другой копии игры прогресс уходит в отдельный слот. [Сеанс](core/session.gd) пишет временный файл, оставляет предыдущую версию в `.bak`, проверяет сигнатуру FRZN и структуру данных при чтении. Формат версии 2 отделён от номера сборки. Обновление прежних сохранений заполняет новые поля. В частности, уже оплаченная лиса остаётся закрытой сделкой. Начатый ответ на вызов поста остаётся прямым повтором, если в старом файле не было типа реле.
+
+В версии 1.3.0 состояние дела хранится вместе с вагоном и грузами, назначение клавиш и громкость речи остаются в настройках. При открытии сохранения 1.2.3 этапы, которые нельзя вывести из реальной выемки или питания, доступны на месте. Повтор сцены отмечен отдельно, его завершение не меняет ни награды, ни основное задание.
 
 ## Повторение проверок
 
@@ -81,8 +84,11 @@ python3 scripts/qa_package.py local-check windows session_test
 [Внешний раннер](scripts/qa_package.py) оставляет ресурсы игры в экспортированном пакете, сценарии запускает в тестовом движке за его пределами. Режим `native` запускает сам бинарный файл. На Mac для запуска EXE в этом режиме требуется отдельный Wine. У каждого пакета собственный домашний каталог внутри `.cache/qa-<имя>`. Для независимых наборов можно указать `--isolated`. Следующие команды используют один и тот же тестовый профиль по очереди.
 
 ```bash
-python3 scripts/qa_package.py local-check mac expedition -- mixedRelease 9 1.22
-python3 scripts/qa_package.py local-check mac end_to_end -- mixedRelease forks
+python3 scripts/qa_package.py local-check mac chapter_flow --rate 60 --window 1280x800
+python3 scripts/qa_package.py local-check windows chapter_play --rate 60
+python3 scripts/qa_package.py local-check windows chapter_play --rate 60 --label sled -- skip look sled
+python3 scripts/qa_package.py local-check mac expedition -- mixedChapter 9 1.22
+python3 scripts/qa_package.py local-check mac end_to_end -- mixedChapter forks
 python3 scripts/qa_package.py local-check mac postgame
 python3 scripts/qa_package.py local-check mac relief
 ```

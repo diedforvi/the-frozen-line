@@ -113,6 +113,7 @@ func _check_save() -> void:
 	await _advance(42)
 	_inventory()
 	var snapshot:=_now()
+	var chapter:Dictionary=session.d.chapter.duplicate(true)
 	var inventory:Array=[session.d.production.duplicate(),session.d.processed.duplicate(),session.d.stations.duplicate(true),session.d.vehicles.duplicate(true),session.d.bag.duplicate(),session.d.money]
 	var i:int=session.d.riding
 	if not scene.save_game() or not scene.begin(true):
@@ -125,6 +126,7 @@ func _check_save() -> void:
 	if inventory!=[session.d.production,session.d.processed,session.d.stations,session.d.vehicles,session.d.bag,session.d.money]:
 		_fail("Баланс, груз или машины изменились при загрузке")
 	if session.d.riding!=i: _fail("Не восстановилась машина")
+	if session.d.chapter!=chapter: _fail("Не восстановились действия в главе")
 	await _advance(24)
 	checkpoint+=1
 	_stage_done("Загрузка партии №%d" % checkpoint)
@@ -226,18 +228,29 @@ func _all() -> void:
 		var at:=frames
 		var last:float=session.d.mined
 		stall=0
+		var gone:=0
 		while session.d.progress.get(i,0.)<1. and failed.is_empty():
 			await _ticks()
+			if i==499 and session.d.chapter.crew_hold and not session.d.chapter.answer:
+				Input.action_release("primary")
+				var off_duty:=frames
+				await _case_trip()
+				if not failed.is_empty():return
+				gone+=frames-off_duty
+				v=session.vehicle(machine)
+				Input.action_press("primary")
+				stall=0
+				last=session.d.mined
 			if last==session.d.mined: stall+=1
 			else:
 				stall=0
 				last=session.d.mined
-			if frames-at>4900 or stall>1120:
+			if frames-at-gone>4900 or stall>1120:
 				_fail("Гидравлика застыла у вагона %d, %s   %.4f, груз %.2f" % [i+1,v.pos,session.d.progress.get(i,0.),S.weight(v.stock)])
 		Input.action_release("primary")
 		if not failed.is_empty():return
 		_inventory()
-		work_stats.append([i+1,machine,frames-before,frames-at,session.d.mined-kg,session.d.sold-sold_start,session.d.money])
+		work_stats.append([i+1,machine,frames-before,frames-at-gone,session.d.mined-kg,session.d.sold-sold_start,session.d.money])
 		if (i+1)%10==0 or i<4 or i in C.START: _stage_done(C.NAMES[C.zone(i)]+" · вагон %03d" % (i+1))
 		if (i+1)%50==0 or i==0: await _check_save()
 		if i<4 or i%12==6: await _mods()
@@ -309,4 +322,109 @@ func _cabin() -> void:
 	await _check_save()
 	if not session.d.won or not session.d.ride_played: _fail("Финал не сохранён")
 	else: _stage_done("Состав тронулся, свободная игра доступна")
+
+
+## Поздний возврат без подсчёта личного участия за работу комбайна.
+## Вход через дверь, физический рычаг и трубка, переходы по журналу.
+func _case_jump(index:int,back:=false)->void:
+	if failed!="":return
+	_press("worklog")
+	await _advance(12)
+	if scene.ui.page!="casebook":
+		scene.ui._action("casebook",null)
+		await _advance(10)
+	if scene.ui.page!="casebook":_fail("Нет журнала");return
+	if not scene.can_travel(index):_fail("Не пройдена линия до "+str(index+1));return
+	scene.ui._action("case_return" if back else "case_travel",null)
+	await _advance(40)
+	if scene.ui.page!="" or C.index_at(player.position.z)!=index:
+		_fail("Ошибка перехода в журнале "+str(index+1))
+
+func _case_inside(index:int)->void:
+	if failed!="":return
+	var c:=Vector3(0.,0.,-20.*index)
+	await _walk_inside(c+Vector3(3.43,0.,5.8))
+	if not session.d.cars.get(index,{}).get("open",false):
+		await _aim(scene.route.cars[index].handle_pos())
+		await _advance(13)
+		_press("interact")
+		await _advance(73)
+		if not session.d.cars.get(index,{}).get("open",false):
+			_fail("Не открылась дверь "+str(index+1)+" "+scene.prompt());return
+	await _walk_inside(c+Vector3(.06,0.,5.8))
+	if not scene._in_saloon(index):_fail("Нет входа "+str(index+1))
+
+func _case_id(id:String)->void:
+	if failed!="":return
+	await _advance(16)
+	_press("interact")
+	if not scene.chapter.cinematic or scene.chapter.f.id!=id:_fail("Нет действия "+id+" "+scene.prompt());return
+	await _advance(24)
+	scene.menu_command("skip")
+	if id=="switch":
+		await _advance(40)
+		if not scene.chapter.lever():_fail("Нет рычага");return
+		var e:=InputEventAction.new()
+		e.action="interact"
+		e.pressed=true
+		scene._input(e)
+		await _advance(109)
+		e.pressed=false
+		scene._input(e)
+	await _advance(16)
+	if scene.chapter.cinematic or not S.Chapter.watched(session.d.chapter,id):
+		_fail("Не сохранилось действие "+id)
+
+func _case_trip()->void:
+	if failed!="":return
+	var kg:float=session.d.mined
+	var score:int=session.d.cleared
+	var at:=C.index_at(player.position.z)
+	if score!=499 or at!=499 or not S.Chapter.held(session.d):_fail("Неполная проверка ограждения");return
+	_stage_done("Ограждение у локомотива")
+	await _check_save()
+	if not session.d.chapter.crew_hold or session.d.cleared!=score:
+		_fail("Обход допуска при загрузке");return
+	if session.d.riding>=0:
+		_press("interact")
+		await _advance(28)
+	if not session.d.chapter.panel:
+		await _case_jump(0)
+		await _case_inside(0)
+		if failed!="":return
+		await _aim(scene.route.cars[0].breaker_pos())
+		await _case_id("switch")
+		if failed!="":return
+		_stage_done("Рубильник после техники")
+		await _check_save()
+	await _case_jump(31)
+	await _case_inside(31)
+	if failed!="":return
+	await _walk_inside(Vector3(.01,.94,-625.94))
+	await _aim(scene.route.services[31].clue.far_point())
+	await _case_id("phone")
+	if failed!="":return
+	_stage_done("Связь установлена")
+	if session.d.chapter.return_to!=at or not S.Chapter.may_start(session.d):
+		_fail("Не сохранилась обратная точка "+str(session.d.chapter.return_to));return
+	await _check_save()
+	await _case_jump(at,true)
+	if failed!="":return
+	if session.d.cleared!=score or absf(session.d.mined-kg)>.001:
+		_fail("За историю начислена расчистка");return
+	var car:Dictionary=session.vehicle(machine)
+	var p:Vector3=car.pos
+	var size:Vector3=scene.fleet.vehicles[machine].size
+	var side:=signf(player.position.z-p.z)
+	var edge:=Vector3(p.x-size.x*.5-.95,.0,p.z+side*size.z*.146)
+	if absf(player.position.x-p.x)<size.x*.5 and absf(player.position.z-p.z)>size.z*.5:
+		await _walk_inside(Vector3(edge.x,.0,player.position.z))
+	await _walk_inside(edge)
+	await _aim(p+Vector3.UP*1.35)
+	await _advance(13)
+	_press("interact")
+	await _advance(18)
+	if session.d.riding!=machine or session.d.chapter.crew_hold:
+		_fail("Не смог вернуться в кабину "+scene.prompt());return
+	_stage_done("Возврат к комбайну")
 

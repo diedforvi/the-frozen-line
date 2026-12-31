@@ -8,18 +8,21 @@ const INPUT={
 	"store":["Депо",KEY_B],"map":["Карта",KEY_M],"tech":["Техника",KEY_V],"factory":["Строительство",KEY_G],
 	"transfer":["Перенос груза",KEY_R],"winch":["Лебёдка",KEY_Q],"hint":["Подсказки",KEY_H],"light":["Фонарь",KEY_F],
 	"save":["Быстрое сохранение",KEY_F5],"menu":["Пауза",KEY_ESCAPE],
-	"worklog":["Журнал нарядов",KEY_J]
+	"worklog":["Журнал нарядов и дела",KEY_J]
 }
 const LIMITS=[60,90,120]
 var keys:Dictionary={}
 var opts:Dictionary={"quality":1,"snow":true,"fullscreen":false,"sensitivity":.18,
-	"music":.48,"sound":.76,"ambient":.64,"inverse":false,"fov":76.,"fps":false,"vsync":false,"limit":60,
+	"music":.48,"voice":.94,"sound":.76,"ambient":.64,"inverse":false,"fov":76.,"fps":false,"vsync":false,"limit":60,
 	"motion":true,"scale":.92,"autosave":true,"hints":true}
 
 func load_options() -> void:
 	var cfg:=ConfigFile.new()
 	var old:=cfg.load(save_path)==OK
 	for k in opts: opts[k]=cfg.get_value("game",k,opts[k])
+	if old and not cfg.has_section_key("game","voice") and opts.sound==0.:opts.voice=0.
+	if typeof(opts.voice) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(opts.voice):opts.voice=.94
+	opts.voice=clampf(opts.voice,0.,1.)
 	# У прежнего профиля уже действовал предел 120 кадр/с.
 	if old and not cfg.has_section_key("game","limit"):opts.limit=120
 	if not opts.limit is int or opts.limit not in LIMITS:opts.limit=60

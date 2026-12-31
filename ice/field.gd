@@ -440,9 +440,37 @@ func contains(position: Vector3) -> bool:
 			return true
 	return false
 
-func next_target() -> Vector3:
+# Предел в строках сетки. Пока участок ограждён, инструмент буквально
+# заканчивается у границы. Лёд за ней виден, входит в массу и коллизию.
+# В старой выемке нос мог быть открыт. В этом случае оставляем только
+# край первого уцелевшего среза. Повторно лёд на вагоне не создаётся.
+func guard_plane(stop: float) -> int:
+	if cleared or not is_finite(stop): return 0
+	var edge:=clampi(ceili((stop-origin.z)*INVERSE),1,dimensions.z-2)
+	var stride:=2*dimensions.y
+	var cursor:=0
+	while cursor<signs.size() and signs[cursor]==0: cursor+=1
+	if cursor==signs.size():
+		if loose.is_empty():return 0
+		return maxi(edge,loose[loose.keys().min()].z+1)
+	return maxi(edge,cursor/stride+1)
+
+func open_cell(first:int)->int:
+	var cursor:=first*2*dimensions.y
+	while cursor<signs.size() and signs[cursor]==0:cursor+=1
+	return cursor
+
+func next_target(first:int=0) -> Vector3:
 	if cleared:
 		return Vector3.ZERO
+	if first>0:
+		var at:=open_cell(first)
+		if at==signs.size():
+			for item in loose.values():
+				if item.z>=first:return origin+Vector3(item)*STEP
+			return Vector3.ZERO
+		var cell:=Vector3i((at&1)*WORD+roundi(log(signs[at] & -signs[at])*LOG2),(at>>1)%dimensions.y,(at>>1)/dimensions.y)
+		return origin+Vector3(cell)*STEP
 	while _cursor < signs.size() and signs[_cursor] == 0:
 		_cursor += 1
 	if _cursor == signs.size():
@@ -458,11 +486,11 @@ func next_target() -> Vector3:
 ## Subtract a rounded brush from the field. The same candidate repeated at the
 ## same position yields exactly zero. The compact support extends by half a cell.
 func cut(position: Vector3, radii: Vector3, capacity: float,
-		direction: Vector3 = Vector3.RIGHT) -> float:
-	return _subtract(position, radii, capacity, direction, true)
+		direction: Vector3 = Vector3.RIGHT,first:int=0) -> float:
+	return _subtract(position, radii, capacity, direction, true, false, first)
 
 func _subtract(position: Vector3, radii: Vector3, capacity: float,
-		direction: Vector3, accelerated: bool, widened: bool = false) -> float:
+		direction: Vector3, accelerated: bool, widened: bool = false, first:int=0) -> float:
 	if cleared or capacity <= 0.0 or radii[radii.min_axis_index()] <= 0.0:
 		return 0.0
 	var center := (position - origin) * INVERSE
@@ -498,6 +526,7 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	var half_x := 1.0 / sqrt(qxx)
 	var extent := extent_axes * (1.0 + 0.5 / min_radius)
 	var start := Vector3i((center - extent).ceil()).max(Vector3i.ONE)
+	if first>0: start.z=maxi(start.z,first)
 	var end := Vector3i((center + extent).floor()).min(dimensions - Vector3i.ONE * 2)
 	var size := end - start + Vector3i.ONE
 	if size.x <= 0 or size.y <= 0 or size.z <= 0:
@@ -621,7 +650,7 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 		if not backup_values.is_empty():
 			values = backup_values
 			signs = prior.duplicate()
-		return _subtract(position, radii, capacity, direction, not widened, true)
+		return _subtract(position, radii, capacity, direction, not widened, true, first)
 	if removed <= 0.0:
 		return 0.0
 	var scale := outer_radius / min_radius
@@ -632,7 +661,7 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 			if estimated and cutoff < inner_radius and not backup_values.is_empty():
 				values = backup_values
 				signs = prior.duplicate()
-				return _subtract(position, radii, capacity, direction, not widened, true)
+				return _subtract(position, radii, capacity, direction, not widened, true, first)
 			removed = budget
 			scale = cutoff / min_radius
 		for j in ids.size():
@@ -657,12 +686,12 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	dirty_low = start - Vector3i.ONE
 	dirty_high = end + Vector3i.ONE
 	dust_changes.clear()
-	removed += _collect_dust(prior,dirty_low,dirty_high,maxf(.0,budget-removed))
+	removed += _collect_dust(prior,dirty_low if first==0 else dirty_low.max(Vector3i(0,0,first)),dirty_high,maxf(.0,budget-removed))
 	var kg := minf(capacity, minf(left_kg, removed * SAMPLE_MASS))
 	left_kg = maxf(0.0, left_kg - kg)
 	modified = true
 	_snapshot = {}
-	if left_kg <= initial_kg * RESIDUE or _no_surface():
+	if first==0 and (left_kg <= initial_kg * RESIDUE or _no_surface()):
 		cleared = true
 		left_kg = 0.0
 		values.clear()

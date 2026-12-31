@@ -13,34 +13,84 @@ const LIGHT := Color("#ccd4d4")
 const ORANGE := Color("#e05b28")
 const WRIST := Vector3(0.060,-0.052,0.035)
 
+## Ось ручки проходит через начало координат вдоль +Y. Радиус в метрах.
+## opening = 0 — крепко держим, 1 — свободный подход. load_fraction = усилие 0…1.
+## Независимо для каждой руки, в том числе при общем материале finish.gdshader.
+static func fit(glove:MeshInstance3D, radius:float=.016, opening:float=.0, load_fraction:float=.45, radius_z:float=.0) -> void:
+	var a:=clampf(radius,.014,.024)
+	var b:=clampf(radius_z,.014,.024) if radius_z>.0 else a
+	glove.set_instance_shader_parameter(&"palm_fit",Vector4(a,clampf(opening,.0,1.),clampf(load_fraction,.0,1.),b))
+	if glove.extra_cull_margin<.095:glove.extra_cull_margin=.095
+
 func glove() -> ArrayMesh:
 	_group=32
-	# Выпуклость ладони, основание большого пальца и широкая складка запястья.
-	paint(SUEDE,0.84,0.0,SURFACE_LEATHER_GRAIN)
+	# У запястья кожа подвёрнута под резинку. Основание ладони, пясть,
+	# тенар и подушечка у мизинца образуют опору вокруг черенка.
+	paint(SUEDE,.84,.0,SURFACE_LEATHER_GRAIN)
 	loft(Vector3.ZERO,[
-		[-0.068,0.025,0.024,0.055,0.032,0.65],
-		[-0.064,0.030,0.031,0.054,0.031,0.74],
-		[-0.052,0.037,0.036,0.051,0.022],
-		[-0.043,0.036,0.035,0.040,0.017],
-		[-0.033,0.033,0.032,0.035,0.008],
-		[-0.010,0.026,0.032,0.039,0.002],
-		[0.024,0.023,0.029,0.036,-0.002],
-		[0.043,0.017,0.024,0.035,-0.003],
-		[0.049,0.009,0.016,0.034,-0.006],
-		[0.051,0.003,0.007,0.033,-0.009],
-	],24,0.83)
-	# Защитная накладка на тыле кисти.
-	paint(LEATHER,0.79,0.0,SURFACE_LEATHER_GRAIN)
-	bulb(Vector3(0.054,-0.003,-0.004),Vector3(0.014,0.045,0.028),Basis(Vector3.BACK,0.15),18,10,0.80)
+		[-.071,.017,.017,.058,.035,.56],
+		[-.066,.023,.023,.057,.034,.69],
+		[-.057,.027,.027,.053,.028],
+		[-.048,.029,.031,.046,.021],
+		[-.041,.028,.034,.042,.013],
+		[-.030,.025,.035,.038,.006],
+		[-.024,.025,.034,.0375,.0045],
+		[-.016,.025,.033,.037,.003],
+		[-.004,.0245,.033,.037,.001],
+		[.007,.0235,.033,.037,-.001],
+		[.023,.022,.030,.035,-.003],
+		[.041,.020,.025,.033,-.006],
+		[.048,.011,.016,.034,-.010],
+		[.050,.003,.006,.035,-.011],
+	],68,.82)
+	paint(LEATHER,.79,.0,SURFACE_LEATHER_GRAIN)
+	bulb(Vector3(.052,-.004,-.007),Vector3(.013,.044,.027),Basis(Vector3.BACK,.17),18,10,.80)
+	paint(Color("#75412b"),.86,.0,SURFACE_LEATHER_GRAIN)
+	bulb(Vector3(.029,-.023,.021),Vector3(.0192,.030,.0156),Basis(Vector3.BACK,.14),20,14,.86)
+	paint(LEATHER,.76,.0,SURFACE_LEATHER_GRAIN)
+	bulb(Vector3(.039,-.005,.028),Vector3(.024,.043,.018),Basis(Vector3.BACK,.45),22,14,.85)
+	_panel(0,1)
 	for i in 4:
 		finger(i)
-	paint(LEATHER,0.73,0.0,SURFACE_LEATHER_GRAIN)
-	bulb(Vector3(0.044,-0.010,0.026),Vector3(0.024,0.046,0.021),Basis(Vector3.BACK,0.39),20,12)
-	# Боковой клин у большого пальца продолжает накладку на ладони.
-	paint(Color("#75412b"),.83,0.,SURFACE_LEATHER_GRAIN)
-	bulb(Vector3(.041,-.015,.023),Vector3(.0235,.041,.0215),Basis(Vector3.BACK,.36),18,12,.84)
 	_thumb()
 	return mesh()
+
+# При закрытом хвате мягкая кожа сплющена у цилиндра диаметром 32 мм.
+# Обводка и строчка получают те же веса, что и ближайшая фаланга.
+func _seat(p:Vector3) -> Vector3:
+	var distance:=Vector2(p.x,p.z).length()
+	var d:=distance
+	var edge:=.01595
+	d-=.00055*(1.-smoothstep(.017,.024,d))
+	var blend:=maxf(.0,.0016-absf(d-edge))
+	var r:=(maxf(d,edge)+blend*blend/.0064)/maxf(distance,.00001)
+	return Vector3(p.x*r,p.y,p.z*r)
+
+func _pad(p:Vector3,thumb:bool) -> Vector3:
+	# Сопряжённые лекала в зоне замка. Изнанка большого пальца и подушечки
+	# двух верхних слегка уплощены по общей дуге. Сохраняем объём у шва.
+	var lock:=.0386-.0108*smoothstep(.004,.033,-p.x)
+	var w:=(1.-smoothstep(.009,.026,p.x))*smoothstep(-.004,.010,p.y)
+	if thumb:
+		p.z+=w*maxf(.0,lock-.0007-p.z)*smoothstep(.011,.026,p.z)*.90
+	else:
+		p.z-=w*maxf(.0,p.z-lock)*.93
+	return _seat(p)
+
+func _panel(begin:int,part:int,spine:Array=[]) -> void:
+	for i in range(begin,_v.size()):
+		_v[i]=_seat(_v[i])
+		var best:=INF
+		var station:=.0
+		for j in spine.size()-1:
+			var start:Vector3=spine[j]
+			var axis:Vector3=spine[j+1]-start
+			var along:=clampf((_v[i]-start).dot(axis)/axis.length_squared(),.0,1.)
+			var dist:=_v[i].distance_squared_to(start+along*axis)
+			if dist<best:
+				best=dist
+				station=(j+along)/float(spine.size()-1)
+		_d[i]=Vector2(_d[i].x,-part-.85*station)
 
 # Нити сплюснуты при шитье, пересечения спрятаны под кантом.
 func _sew(points:Array,radius:float,color:Color,step:=.0041) -> void:
@@ -81,7 +131,8 @@ func _cord(points:Array,radius:float,color:Color) -> void:
 
 # Утеплённая выкройка огибает рукоятку. У краёв фаланг меняются сечение,
 # давление и угол захвата. Две части кроя сшиты поверх общего профиля.
-func _digit(nodes:Array,sizes:Array,anchor:Vector3,aspect:float,start:int,thumb:bool,shade:float) -> void:
+func _digit(nodes:Array,sizes:Array,anchor:Vector3,aspect:float,start:int,thumb:bool,shade:float,part:int) -> void:
+	var seam_start:=_v.size()
 	const SIDES=20
 	const SUB=3
 	var rings:=[]
@@ -112,7 +163,7 @@ func _digit(nodes:Array,sizes:Array,anchor:Vector3,aspect:float,start:int,thumb:
 			var delta:=up*_exp(cos(grain),.76)+outer*_exp(sin(grain),.77)*aspect
 			delta*=radius*pinch
 			var welt:=.00046*sin(2.*angle+.36*j)
-			row.append(centers[j]+delta+along*welt)
+			row.append(_pad(centers[j]+delta+along*welt,thumb))
 			rim.append(delta.normalized())
 		rings.append(row)
 		offsets.append(rim)
@@ -153,32 +204,41 @@ func _digit(nodes:Array,sizes:Array,anchor:Vector3,aspect:float,start:int,thumb:
 			var layer:=index+(1 if abs(x)==2 else 0)
 			pleat.append(rings[layer][q]+offsets[layer][q]*.00007)
 		_cord(pleat,.00056,Color("#9c6236") if thumb else Color("#161e21"))
+	_panel(seam_start,part,centers)
 
 func finger(i:int) -> void:
-	var y:=.038-.0247*i
-	var dy:float=[.002,.0005,-.0012,-.0027][i]
-	var k:float=[1.012,1.034,.995,.885][i]
-	var x:=.00155*i if i>1 else .0
-	var shift:float=[.002,-.0002,.00045,.0011][i]
+	# Высота костяшек, длина, наклон последних фаланг и толщина меняются
+	# отдельно. При замыкании два крайних пальца сходятся к центру ладони.
+	var y:float=[.0374,.0120,-.0130,-.0346][i]
+	var spread:float=[.0019,.0013,-.00015,-.0024][i]
+	var gather:float=[-.0035,-.0018,.0016,.0048][i]
+	var k:float=[1.,1.043,.976,.854][i]
+	var reach:float=[.0006,.0023,.0013,-.0025][i]
+	var delta:float=[.0,-.00075,.00041,.0020][i]
 	var nodes:=[
-		Vector3(.049,y,-.008),Vector3(.031,y,-.024),Vector3(.008,y+dy,-.030),
-		Vector3(-.007+x,y+dy,-.029),Vector3(-.019+x,y+dy,-.025),
-		Vector3(-.027+x*.4,y+dy,-.015),Vector3(-.030+x*.45,y,-.002),
-		Vector3(-.028+x*.55,y,.010+shift),Vector3(-.023+x*.61,y+dy,.019+shift),
-		Vector3(-.016+x*.67,y+dy,.024+shift),Vector3(-.011+x*.69,y+dy,.026+shift),
-		Vector3(-.008+x*.72,y+dy,.026+shift)]
-	var widths:=[.010,.014,.0139,.0132,.014,.0137,.0129,.0131,.0129,.0117,.0088,.0028]
+		Vector3(.048,y,-.008),Vector3(.033,y,-.023),Vector3(.013,y+spread*.6,-.029+delta),
+		Vector3(-.004,y+spread,-.0298+delta),Vector3(-.016,y+spread,-.0248+delta*.55),
+		Vector3(-.026+delta*.8,y+spread,-.0146),Vector3(-.0292+delta,y+spread*.8,-.003),
+		Vector3(-.0276+delta,y,.0091),Vector3(-.0218+delta*.7,y+gather*.42,.0178),
+		Vector3(-.013+reach*.34,y+gather*.78,.0233-delta*.43),
+		Vector3(-.004+reach*.72,y+gather,.0265-delta*.73),
+		Vector3(.0033+reach,y+gather,.0272-delta*.71),
+		Vector3(.0078+reach,y+gather,.0268-delta*.64),
+		Vector3(.0104+reach,y+gather,.0262-delta*.56)]
+	var widths:=[.010,.014,.0141,.0133,.0136,.0133,.0129,.0132,.0123,.0124,.0123,.0113,.0086,.0031]
 	for j in widths.size(): widths[j]*=k
-	_digit(nodes,widths,Vector3.UP,1.08,11+i%2,false,i*.016)
+	_digit(nodes,widths,Vector3.UP,1.103,15+(i%2),false,i*.016,i+2)
 
 func _thumb() -> void:
+	# Корень противопоставлен остальным четырём пальцам. Последняя фаланга
+	# идёт наискось поверх указательного и упирается в бок среднего.
 	var nodes:=[
-		Vector3(.055,-.035,.030),Vector3(.047,-.019,.032),Vector3(.041,-.006,.034),
-		Vector3(.035,.007,.037),Vector3(.026,.023,.039),Vector3(.014,.036,.038),
-		Vector3(.003,.043,.033),Vector3(-.008,.045,.030),Vector3(-.019,.042,.026),
-		Vector3(-.027,.039,.023),Vector3(-.030,.037,.021)]
-	var widths:=[.014,.018,.019,.0188,.0174,.0173,.0168,.0162,.0149,.0118,.0048]
-	_digit(nodes,widths,Vector3.BACK,1.07,17,true,.0)
+		Vector3(.055,-.036,.028),Vector3(.047,-.021,.034),Vector3(.040,-.007,.038),
+		Vector3(.034,.009,.041),Vector3(.024,.023,.044),Vector3(.013,.032,.049),
+		Vector3(.002,.034,.052),Vector3(-.009,.032,.052),Vector3(-.019,.027,.049),
+		Vector3(-.026,.022,.045),Vector3(-.030,.019,.040),Vector3(-.0316,.017,.037)]
+	var widths:=[.014,.017,.018,.0189,.0171,.0169,.0166,.0160,.0159,.0144,.0108,.0040]
+	_digit(nodes,widths,Vector3.BACK,1.046,17,true,.0,6)
 
 func sleeve() -> ArrayMesh:
 	_group=64

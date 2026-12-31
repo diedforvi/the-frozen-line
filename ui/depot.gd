@@ -4,12 +4,12 @@ extends "res://ui/hud.gd"
 const Preview=preload("res://ui/preview.gd")
 const Stand=preload("res://ui/strike_stand.gd")
 const SCOPE={"pack":"pack","tools":"tools","upgrades":"tools","vehicles":"tools","factory":"factory","network":"factory",
-	"workbench":"workbench","docket":"docket","orders":"archive","station_book":"archive","map":"map","archive":"archive","stats":"archive","settings":"settings","help":"help"}
+	"workbench":"workbench","docket":"docket","orders":"archive","casebook":"archive","station_book":"archive","map":"map","archive":"archive","stats":"archive","settings":"settings","help":"help"}
 const HEADINGS={"docket":"Работа в вагоне","workbench":"Особый вагон","pack":"Рюкзак","tools":"Депо","factory":"Цех","map":"Карта","archive":"Журнал","settings":"Настройки","help":"Как играть"}
 const STRIP={
 	"tools":[["Инструменты","tools"],["Улучшения","upgrades"],["Транспорт","vehicles"]],
 	"factory":[["Строительство","factory"],["Управление","network"]],
-	"archive":[["Коллекция","archive"],["Наряды","orders"],["Иней","station_book"],["Статистика","stats"]]
+	"archive":[["Дело Ильи","casebook"],["Коллекция","archive"],["Наряды","orders"],["Иней","station_book"],["Статистика","stats"]]
 }
 const SHORTS={
 	"tools":["Лучик","Кромка","Лопата","Клюв","Рудник","Ритм","Нарвал","Луч","Эхо","Тайфун"],

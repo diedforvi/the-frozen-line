@@ -45,7 +45,14 @@ func go() -> void:
 	scene.test_mode=true
 	root.add_child(scene)
 	scene.run.save_path="user://expedition_"+tag+".sav"
-	scene.begin(false)
+	if tag.ends_with("Chapter"):
+		scene.menu_command("restart")
+		if not scene.chapter.cinematic:
+			printerr("Пропущен переезд при старте")
+			quit(2)
+			return
+		scene.menu_command("skip")
+	else:scene.begin(false)
 	scene.set_process_input(false)
 	session=scene.run
 	player=scene.player

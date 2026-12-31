@@ -1,5 +1,5 @@
-extends "res://ui/orders.gd"
-const PHASE={"work":"Работает","unload":"Везёт лёд","waiting":"Ждёт груз","travel":"В пути","done":"Зона чиста","blocked":"Нет приёмника","collect":"Забирает груз"}
+extends "res://ui/episode.gd"
+const PHASE={"permit":"Ждёт снятия ограждения","work":"Работает","unload":"Везёт лёд","waiting":"Ждёт груз","travel":"В пути","done":"Зона чиста","blocked":"Нет приёмника","collect":"Забирает груз"}
 var capture:=""
 var was:=""
 var settings_tab:=0
@@ -19,7 +19,7 @@ func show_page(which:String,focus:int=-1) -> void:
 	# Полноэкранный планшет закрывает мир. Не отправляем всю долину
 	# на GPU в паузе. У витрины свой независимый трёхмерный SubViewport.
 	# При беседе и короткой паузе человек и окружение остаются в кадре.
-	get_viewport().disable_3d=SCOPE.has(which)
+	get_viewport().disable_3d=SCOPE.has(which) or which=="episode"
 	buttons.clear()
 	capture=""
 	offset=0
@@ -28,6 +28,7 @@ func show_page(which:String,focus:int=-1) -> void:
 	drag={}
 	if which=="workbench":bench_id=focus
 	if which=="orders":_open_order(focus)
+	if which=="casebook":_open_case(focus)
 	if which=="station_book":
 		group=2
 		_show_notebook(-1)
@@ -97,6 +98,9 @@ func _process(dt:float) -> void:
 		preview.update(dt if prefs.opts.motion else 0.)
 
 func click(e:InputEvent) -> void:
+	if page=="episode":
+		game.chapter.event(e)
+		return
 	if sample_stand and (e is InputEventKey or e is InputEventAction or (e is InputEventMouseButton and sample_box.has_point(e.position))):
 		if e.is_action_pressed("primary") or e.is_action_pressed("secondary"):
 			sample_stand.strike(e.is_action_pressed("secondary"))
@@ -181,6 +185,15 @@ func click(e:InputEvent) -> void:
 func _action(act:String,data:Variant) -> void:
 	if _work_action(act,data) or _bag_button(act,data) or _station_action(act,data):return
 	match act:
+		"case_pick":
+			case_index=data
+			call_page=-1
+			game.chapter.stop_readback()
+		"case_air":
+			call_page=data
+			game.chapter.stop_readback()
+			buttons.clear()
+		"case_listen":game.chapter.play_readback(data)
 		"tab": game.open_menu(data)
 		"answer":_answer(data)
 		"station_tab":
@@ -360,7 +373,12 @@ func _slider_value(item:Dictionary,mx:float) -> void:
 func _draw() -> void:
 	if not game: return
 	begin()
-	if page=="": draw_hud()
+	if page=="episode":
+		_movie()
+		return
+	if page=="":
+		draw_hud()
+		_on_line()
 	elif page=="title": draw_title()
 	elif page=="routes": _saved_routes()
 	elif page=="dialogue": _talk_panel()
@@ -393,13 +411,13 @@ func _popup() -> void:
 			btn(x+43.,y+466.,310.,48.,"Пропустить обучение","skip_intro",null,"",17)
 		else:lines(x+43.,y+480.,run.goal(),302.,17,INK,23.,heavy)
 		txt(x+430.,y+77.,"Пауза",35,PAPER,title)
-		var entries=[["Продолжить","back"],["Сохранить","save"],["Настройки","settings"],["Как играть","help"],["Вернуться к пути","rescue"],["В главное меню","home"]]
+		var entries=[["Продолжить","back"],["Дело Ильи","casebook"],["Сохранить","save"],["Настройки","settings"],["Как играть","help"],["Вернуться к пути","rescue"],["В главное меню","home"]]
 		for i_btn in range(entries.size()):
-			btn(x+429.,y+113.+i_btn*65.,401.,52.,entries[i_btn][0],entries[i_btn][1],null,"amber" if i_btn==0 else "")
+			btn(x+429.,y+102.+i_btn*58.,401.,48.,entries[i_btn][0],entries[i_btn][1],null,"amber" if i_btn==0 else "")
 		txt(x+431.,y+537.,"При выходе в меню игра сохранится",16,SUB)
 	elif page=="confirm":
 		middle(tx,ty+134.,530.,"Новая игра",32,PAPER,title)
-		lines(tx+61.,ty+186.,"Начать с лопаткой на станции «Иней»? Новый маршрут получит отдельное сохранение. Вы сможете вернуться к прежнему в главном меню.",412.,21,SUB,31.)
+		lines(tx+61.,ty+186.,"Начать главу «Свет в окнах»? Новый маршрут получит отдельное сохранение. Вы сможете вернуться к прежнему в главном меню.",412.,21,SUB,31.)
 		btn(tx+58.,ty+333.,414.,52.,"Создать маршрут","restart",null,"amber")
 		btn(tx+58.,ty+399.,414.,52.,"Отмена","back")
 	else:
@@ -414,6 +432,7 @@ func _frame() -> void:
 	match page:
 		"workbench":_bench()
 		"orders":_orders()
+		"casebook":_casebook()
 		"station_book":_station_page(game.route.local)
 		"docket":_docket()
 		"pack": _pack()
@@ -619,10 +638,10 @@ func _preferences() -> void:
 			btn(x+150.+j*75.,y+462.,68.,42.,str(fps),"limit",fps,"selected" if prefs.opts.limit==fps else "",16)
 	btn(x+432.,y+366.,369.,50.,"Назначить клавиши","cfg_tab",1)
 	lines(x+434.,y+454.,"Во время работы с этим меню игра приостановлена.",354.,16,SUB,23.)
-	rule(x+866.,y+293.,369.)
-	emblem(Vector2(x+1051.,y+374.),34.,AMBER)
-	middle(x+867.,y+450.,369.,"Полярная стрела",20,SILVER,title)
-	middle(x+867.,y+483.,369.,"ОРИГИНАЛЬНАЯ МУЗЫКА   /   03",14,SUB,heavy)
+	_slider(x+866.,y+291.,"voice","Речь",0.,1.,.01)
+	rule(x+866.,y+374.,369.)
+	middle(x+867.,y+424.,369.,"Полярная стрела",20,SILVER,title)
+	middle(x+867.,y+461.,369.,"ОРИГИНАЛЬНАЯ МУЗЫКА   /   03",14,SUB,heavy)
 
 func _help() -> void:
 	_tabs(["Первые шаги","Инструменты","Логистика","Исследование","Проекты","Наряды","Иней","На линии"],help_index,"help_page")
@@ -642,7 +661,7 @@ func _help() -> void:
 		[["Двери","Отколите лёд с жёлтой ручки. Нажмите %s. Уберите лёд под дверью по отметкам. Когда выедут ступеньки, очистите проём до плеч и выше."%prefs.label("interact")],
 		["Тайники","Включите фонарь клавишей %s. Загляните за мебель и поищите маленький рычаг на перегородке. Находки приносят кристаллы и детали."%prefs.label("light")],
 		["Карта","Клавиша %s открывает карту. Можно поставить метку или вернуться к пройденному вагону. На каждом участке есть письмо и маяк."%prefs.label("map")],
-		["Запуск","Освободите все 500 вагонов. В кабине № 500 поверните ключ под табличкой «Пуск». После рейса можно вернуться на линию или открыть полигон."]],
+		["Запуск","Завершите главу «Свет в окнах» в журнале и освободите все 500 вагонов. В кабине № 500 поверните ключ под табличкой «Пуск». После рейса можно вернуться на линию."]],
 		[["Дрон «Стриж»","Улучшите рюкзак и ботинки. Укажите дрону приёмник в разделе «Цех». Сначала он забирает полный рюкзак. Потом можно менять порог и запускать целое звено."],
 		["Лебёдка «Якорь»","Наведитесь на лёд и нажмите %s. Чтобы отцепиться, нажмите ещё раз. Развивайте трос, чтобы попасть на крышу, закрепиться у уступа или перелететь на соседний вагон."%prefs.label("winch")],
 		["Контур «Гейзер»","Мотор плавит лёд в дороге. Накопите пар и включите разгон. Удерживайте %s при работе захватом, чтобы увеличить выемку."%prefs.label("sprint")],

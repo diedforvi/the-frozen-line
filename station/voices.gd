@@ -5,8 +5,11 @@ extends "res://station/notebook.gd"
 func _talk(id:String,again:bool,back:bool=false)->void:
 	var rows:=[]
 	var text:=""
+	var case:Dictionary=run.d.get("chapter",{})
+	var together:bool=case.get("dialled",false)
 	if id=="vera":
 		var hello:="" if back else ("С возвращением. " if again else "Я Вера, дежурная. ")
+		if not again and together:hello="Илья, вы как раз вовремя. "
 		if fixed():
 			if state.patrol==3.:text="Постойте здесь секунду. Из зала казалось, что крыло дрожит. А это у меня стекло дребезжит."
 			elif run.d.personal.fox in ["sold","traded"]:text="Теперь стоит зажечь лампу, и на стекле у меня сразу две лисы."
@@ -25,10 +28,19 @@ func _talk(id:String,again:bool,back:bool=false)->void:
 				text="Смотрите, почерк в журнале выровнялся. Раньше я к стеклу подходила, чтобы разобрать собственные цифры."
 				rows.append(["А почему сигнала всё ещё нет?","parts"])
 		elif lit():
-			text="В почтовом свет! Я уж решила, отсюда вижу своё отражение. Слева от стойки есть рубильник. Попробуем?"
+			if case.get("answer",false):
+				text="Теперь я у аппарата дежурю. Тут бы тоже зажечь свет. Видите рубильник слева от стойки?"
+			elif case.get("panel",false):
+				text="Ушли из почтового, а мне всё слышно, как Тимур по плафону бьёт. Тут бы тоже зажечь свет. Видите рубильник слева от стойки?"
+			else:
+				text="В почтовом свет! Я уж решила, отсюда вижу своё отражение. Слева от стойки есть рубильник. Попробуем?"
 			rows.append(["Я возьмусь за рубильник.","power"])
 		else:
-			text="Видите провод от почтового? Летом от него весь зал горел. Только как теперь добраться до щитка?"
+			if together:
+				hello=""
+				text="Ленту положила между страницами. Вот где нам пригодится свет. Летом от почтового весь вокзал горел." if case.ribbon else "Край ленты видите? Я подхвачу. Вот бы ещё зажечь в почтовом свет. Летом от него весь вокзал горел."
+			else:
+				text="Видите провод от почтового? Летом от него весь зал горел. Только как теперь добраться до щитка?"
 			rows.append(["Попробую пробраться в вагон.","power"])
 		if not state.signed and state.grid:
 			rows.append(["В журнале есть моя отправка?" if shipped() else "А этот штамп для чего?","mail"])
@@ -37,7 +49,7 @@ func _talk(id:String,again:bool,back:bool=false)->void:
 		rows.append(["До встречи." if fixed() or again else "Пока осмотрюсь.","leave"])
 		_speak(0,hello+text,rows)
 		return
-	var hello:="" if back else ("Заходи. " if again else "Я Тимур. ")
+	var hello:="" if back else ("Заходи. " if again else ("Лопатка-то цела? " if together else "Я Тимур. "))
 	if fixed():
 		if state.jig==1:text="Вижу, широкая пригодилась. По кромке у ступеней ей хорошо идти."
 		elif state.jig==2:text="Глубокую в бок не веди. Смотри, как она в толщу идёт."

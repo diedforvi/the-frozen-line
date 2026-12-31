@@ -19,7 +19,7 @@ const EDGE_BAND=[
 ]
 
 const LEFT_GRIP := [
-	Vector3.ZERO,Vector3.ZERO,Vector3(0,0.281,0),Vector3.ZERO,Vector3(0,0.320,0),
+	Vector3.ZERO,Vector3.ZERO,Vector3(0,0.299,0),Vector3.ZERO,Vector3(0,0.330,0),
 	Vector3(-0.248,0.072,0),Vector3(-0.242,0.183,0),Vector3(-0.217,0.250,0),
 	Vector3(-0.226,0.189,0),Vector3(-0.289,0.132,0),
 ]
@@ -72,6 +72,13 @@ var _cache := {}
 var _current := -1
 var _pending := 0
 var _switch := 1.0
+var _fast_draw:=false
+var _interrupt:=false
+var _stow_pose:=Transform3D.IDENTITY
+# На узком экране камера берёт больший угол по вертикали. У каждого
+# комплекта свой ход до выхода самой высокой точки за нижнюю кромку.
+const STOW:=[.47,.35,.39,.53,.535,.44,.41,.37,.40,.38]
+const DEPTH:=[.76,.66,1.17,.77,1.07,1.06,1.11,.98,1.,1.02]
 var _phase := 1.0
 var _duration := 0.4
 var _alternate := false
@@ -186,19 +193,89 @@ func equip(id: int, instant := false) -> void:
 	_pending = clampi(id,0,9)
 	if not is_inside_tree() or not is_instance_valid(_vp):
 		return
-	if _current == _pending and not instant:
+	if _current==_pending and not instant:
+		# При быстром возврате в прежнюю ячейку продолжаем с той же высоты.
+		if _switch<.5:
+			_switch=1.-_switch
+			_interrupt=false
 		return
-	_phase = 1.0
-	if _current < 0 or instant:
-		_switch = 1.0
+	_fast_draw=false
+	if _current<0 or instant:
+		_phase=1.
+		_interrupt=false
+		_switch=1.
 		_mount(_pending)
-		pose(0.0,0.0,false,Vector2.ZERO,true)
+		pose(.0,.0,false,Vector2.ZERO,true)
 	else:
-		_switch = 0.0
+		if _switch>=1.:
+			_interrupt=_phase<.99
+			_stow_pose=_held.transform
+		_phase=1.
+		_switch=minf(_switch,1.-_switch)
 
 func _baked(key: String) -> ArrayMesh:
 	var file := "res://hands/baked/"+key+".res"
 	return load(file) as ArrayMesh if ResourceLoader.exists(file) else null
+
+# Радиусы сняты с реальных мест обхвата в метрах. Справа и слева могут
+# стоять разные накладки. У кирки правая ладонь попадает на витки кожи.
+const SECTIONS := [
+	Vector4(.01644,.01644,.0,.0),Vector4(.01932,.01852,.0,.0),
+	Vector4(.0203,.0203,.01887,.01887),Vector4(.01964,.01948,.0,.0),
+	Vector4(.02304,.02143,.01891,.01721),
+	Vector4(.0189,.0189,.0189,.0189),Vector4(.0189,.0189,.0189,.0189),
+	Vector4(.0189,.0189,.0189,.0189),Vector4(.0189,.0189,.0189,.0189),
+	Vector4(.0189,.0189,.0189,.0189),
+]
+const PRESSURE:=[.18,.27,.39,.33,.41,.42,.38,.28,.33,.45]
+
+static func grip_form(id:int,side:int) -> Vector4:
+	if side==0:
+		match id:
+			0:return Vector4(-.0112,-.0112,.0,.0)
+			2:return Vector4(-.0119,-.0119,.0,.0)
+	return Vector4.ZERO
+
+# Оба запястья находятся в системе координат инструмента даже в момент
+# отдачи. Подушечки приминаются волной от замаха к контакту и расправляются
+# после инерционного участка. Механический привод держим нажатым дольше.
+func _squeeze(phase:float) -> void:
+	var profile:Vector4=SECTIONS[_current]
+	var hold:float=WINDUP[_current][3] if _current>=5 else .41
+	var load_up:=smoothstep(.0,.33,phase)*(1.-smoothstep(hold,.94,phase))
+	var buckle:=smoothstep(.24,.4,phase)*(1.-smoothstep(.4,.60,phase))
+	var rest:float=PRESSURE[_current]
+	var pickup:=.18*smoothstep(.57,.72,_switch)*(1.-smoothstep(.72,1.,_switch))
+	var force:=lerpf(rest,1.,clampf(.75*load_up+.25*buckle+pickup,.0,1.))
+	Outfit.fit(_gloves[0],profile.x,.0,force,profile.y)
+	if _gloves[1].visible:
+		var brace:=lerpf(rest*.8,.97,.56*load_up+.44*buckle)
+		Outfit.fit(_gloves[1],profile.z,.0,brace,profile.w)
+
+func _forearm(i:int,relative:Transform3D) -> void:
+	var hand:Transform3D=relative*_gloves[i].transform
+	var wrist:=hand*Outfit.WRIST
+	# Локоть уходит в сторону от оси черенка. В противном случае при
+	# перекате тяжёлой кирки её пятка может оказаться внутри манжеты.
+	var radial:=hand.basis*Vector3(Outfit.WRIST.x,.0,Outfit.WRIST.z).normalized()
+	var elbow:=Vector3(.504 if i==0 else -.486,minf(-.393,wrist.y-.089),-.135)
+	var down:=(elbow-wrist).normalized()
+	var along:=down.slide(radial)
+	# У ледоруба выступает боковое стальное кольцо темляка.
+	var limit:=.23 if _current in [0,1] else (.59 if _current==3 else .49)
+	if down.dot(radial)<limit:
+		if along.length_squared()<.0001:along=-hand.basis.y
+		down=along.normalized()*sqrt(1.-limit*limit)+radial*limit
+	var top:=Vector3(.0,1.,.6).slide(down)
+	if top.length_squared()<.0001:top=hand.basis.x.slide(down)
+	var z:=top.normalized()
+	var cuff:=Basis(down.cross(z),down,z)
+	# Поперечник манжеты меньше обхвата ладони. При вытянутой руке
+	# не растягиваем резинку и пряжку вместе с расстоянием до локтя.
+	cuff.x*=.84
+	cuff.z*=.84
+	cuff.y*=clampf(wrist.distance_to(elbow)/.39,.84,1.08)
+	_sleeves[i].transform=Transform3D(cuff,wrist)
 
 func _mount(id: int) -> void:
 	if not _cache.has(id):
@@ -218,16 +295,29 @@ func _mount(id: int) -> void:
 	_rotor.position = PIVOT[id]
 	_spin = 0.0
 	_pressure=0.
-	_gloves[1].visible = LEFT_GRIP[id] != Vector3.ZERO
-	_material.set_shader_parameter("second_grip",LEFT_GRIP[id] if _gloves[1].visible else Vector3(0.,9.,0.))
-	_sleeves[1].visible = _gloves[1].visible
-	var angles := [
-		[0.0,0.0],[0.10,0.0],[1.53,-0.66],[0.51,0.0],[1.58,-0.65],
-		[0.69,-0.73],[0.72,-0.88],[0.58,-0.89],[0.67,-0.70],[0.70,-0.76],
+	_gloves[1].visible=LEFT_GRIP[id]!=Vector3.ZERO
+	_sleeves[1].visible=_gloves[1].visible
+	# Угол разворота кисти относительно рукоятки. У передней левой
+	# опоры большой палец с другой стороны, но ось ручки та же.
+	var angles:=[
+		[.17,.0],[.30,.0],[.90,-.47],[.85,.0],[.87,-.42],
+		[.26,-.53],[.39,-.88],[.17,-.98],[.27,-.82],[.36,-.68],
 	]
-	_gloves[0].transform = Transform3D(Basis(Vector3.UP,angles[id][0]),Vector3.ZERO)
-	_gloves[1].transform = Transform3D(Basis(Vector3.UP,angles[id][1])*Basis.FLIP_X,LEFT_GRIP[id])
+	for i in 2:
+		var frame:=grip_frame(id,i)
+		var turn:=Basis(Vector3.UP,angles[id][i])
+		if i==1:turn=turn*Basis.FLIP_X
+		var axis:=turn.transposed()*Vector3.RIGHT
+		_gloves[i].transform=frame*Transform3D(turn,Vector3.ZERO)
+		_gloves[i].set_instance_shader_parameter(&"palm_axis",Vector2(axis.x,axis.z))
+		_gloves[i].set_instance_shader_parameter(&"palm_form",grip_form(id,i))
+		_material.set_shader_parameter("primary_axis" if i==0 else "second_axis",frame.basis.y)
+		_material.set_shader_parameter("primary_grip" if i==0 else "second_grip",frame.origin if _gloves[i].visible else Vector3(.0,9.,.0))
 	_sync_fittings()
+
+static func grip_frame(id:int,side:int) -> Transform3D:
+	if id>=5:return Machines.handle(id,LEFT_GRIP[id],side)
+	return Transform3D(Basis.IDENTITY,LEFT_GRIP[id] if side==1 else Vector3.ZERO)
 
 func sync_mods(sharp:int,gloves:int,aim:int,frost:int,aim_on:=true) -> void:
 	var levels:=Vector4i(clampi(sharp,0,3),clampi(gloves,0,3),clampi(aim,0,1),clampi(frost,0,2))
@@ -266,12 +356,24 @@ func _sync_fittings() -> void:
 				if slot==Kit.BRACE: holder=_sleeves[1 if i==5 else 0]
 				_add_part(holder,fitting)
 				_fittings[i]=fitting
+			if slot==Kit.CLAMP:fitting.transform=grip_frame(_current,0)
 			fitting.mesh=_cache[key]
 			fitting.visible=true
 		_fit_keys[i]=key
 
 func show_hands(value: bool) -> void:
+	var returning:=value and not _visible
 	_visible = value
+	if returning and _current>=0 and is_instance_valid(_vp):
+		# При посадке и в меню игрок отменяет удар. Не доигрываем
+		# незавершённый ход в воздухе и не показываем старую кисть
+		# после выбора другой модели в магазине.
+		_phase=1.
+		_switch=1.
+		_fast_draw=false
+		_interrupt=false
+		if _current!=_pending:_mount(_pending)
+		pose(.0,.0,false,Vector2.ZERO,true)
 	if value and _vp and get_viewport():
 		_vp.msaa_3d=Viewport.MSAA_4X if get_viewport().msaa_3d>=Viewport.MSAA_4X else Viewport.MSAA_2X
 	if is_instance_valid(_panel):
@@ -307,8 +409,15 @@ func set_light(daylight: float, air=null, inside:=false, lamp:=false, powered:=f
 
 func strike(seconds: float, alternate := false, along_ramp:=false) -> void:
 	_alternate = alternate
-	if _switch < 1:
-		equip(_pending,true)
+	if _switch<1.:
+		# Быстрый первый удар сохраняет темп и приподнимает новый комплект
+		# из-за кромки кадра. Зубило и руки появляются одновременно.
+		_fast_draw=true
+		_interrupt=false
+		if _pending!=_current:
+			_mount(_pending)
+			_switch=.5
+			pose(.0,.0,false,Vector2.ZERO,true)
 	_sweep=along_ramp and _alternate and _current==0
 	_duration = maxf(0.04,seconds)
 	_phase = 0.0
@@ -593,17 +702,26 @@ func pose(delta: float, walk: float, run: bool, look: Vector2, grounded: bool) -
 	# показываем точку касания, сохраняя исходный темп для остальных кадров.
 	_phase = 0.4 if _phase<0.4 and next_phase>=0.4 else next_phase
 	if _debris.has(_current): _apply_debris()
-	_switch = minf(1.0,_switch+delta/0.32)
-	if _pending != _current and _switch >= 0.5:
+	if _switch<1.:
+		var take:=minf(.32,_duration*.68) if _fast_draw else .32
+		_switch=minf(1.,_switch+delta/take)
+		if _fast_draw and _phase>=.4:_switch=1.
+	if _pending!=_current and _switch>=.5:
 		_mount(_pending)
-	var relative := _grip_pose(_current)
-	var lower := sin(PI*_switch)
+		_interrupt=false
+	var relative:=_grip_pose(_current)
+	if _interrupt and _switch<.5:
+		relative=_stow_pose.interpolate_with(relative,smoothstep(.0,.48,_switch))
+	var lower:=pow(maxf(.0,sin(PI*_switch)),1.78)
 	var control := smoothstep(0.0,0.23,absf(_phase-0.4))
 	var bob := Vector3(0.010*sin(_step),-0.0065*cos(_step*2.0),0.004*cos(_step))*_walk
 	var carry := Vector3(_sway.x+sin(1.19*_clock)*0.0016,_sway.y+sin(1.86*_clock)*0.0021-_air*0.016,0)
 	relative.origin += control*(bob+carry+Vector3(0.022,-0.041,0.021)*_run)
-	relative.origin += Vector3(0.025,-0.55,0.066)*lower
-	relative.basis = Basis(Vector3.RIGHT, -0.19*_run*control-0.56*lower)*relative.basis
+	var tilt:=.4 if _current<4 else .27
+	var margin:=maxf(.0,tan(deg_to_rad(_camera.fov*.5))-.554)
+	var travel:float=STOW[_current]+DEPTH[_current]*margin+.054
+	relative.origin+=Vector3(.034,-travel,.033)*lower
+	relative.basis=Basis(Vector3.RIGHT,-.19*_run*control-tilt*lower)*relative.basis
 	# Освобождаем обзор предмета на расстоянии вытянутой руки.
 	# При ударе убираем поправку, чтобы точка касания совпала с прицелом.
 	_carry_low=lerpf(_carry_low,1. if inspect_item else .0,1.-exp(-delta*10.4))
@@ -623,22 +741,10 @@ func pose(delta: float, walk: float, run: bool, look: Vector2, grounded: bool) -
 		relative.basis=Basis(Vector3.RIGHT,-.093*carry_cut)*relative.basis
 	_held.transform = relative
 	_drive(delta)
+	_squeeze(_phase)
 	_phase = next_phase
 	for i in 2:
-		if i == 1 and not _gloves[i].visible:
-			continue
-		var wrist: Vector3 = relative*_gloves[i].transform*Outfit.WRIST
-		var elbow := Vector3(0.40 if i==0 else -0.50,-0.404,-0.072)
-		var down := (elbow-wrist).normalized()
-		# При сильном развороте кисти локоть отводится от длинного черенка.
-		if i == 0 and _current in [2,3,4]:
-			var radial: Vector3 = (relative.basis*_gloves[i].basis*Vector3(Outfit.WRIST.x,0,Outfit.WRIST.z)).normalized()
-			if down.dot(radial)<0.31:
-				down = (down.slide(radial)+radial*0.33).normalized()
-		var z := (Vector3.BACK*0.6+Vector3.UP).slide(down).normalized()
-		var basis := Basis(down.cross(z),down,z)
-		basis.y *= clampf(wrist.distance_to(elbow)/0.39,0.8,1.6)
-		_sleeves[i].transform = Transform3D(basis,wrist)
+		if _gloves[i].visible:_forearm(i,relative)
 	if _current in [1,3]: _strap_motion(delta)
 
 func _strap_motion(delta:float) -> void:

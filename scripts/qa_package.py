@@ -14,7 +14,10 @@ CHECKS = ('release_check', 'expedition', 'expedition_tech', 'end_to_end', 'postg
           'relay_team','optics','guide','previous_release','slots','session_test','shoulder','first_light','benefits',
           'research_ui','shortcuts','atlas','tutorial','station_talk','receipt','cashbook','foundry_grid','foundry_field','stress','station_legacy','shift','station_return','pipeline','prototype_run','recovery','pause_render','snow_walk','palette','delivery_view','snow_state','link_run','relay_puzzle','loading','lintel','title_exit','choice_trip','cab_reading','frame_trip','dispatch_boost','notes_drive',
           'comb_drive','line_safety','drive_cost','line_book','working_route','sight_drive','tool_stand','field_hook','field_resonance','field_lanes','field_soundings','field_receiver',
-          'trial_base','trial','trial_house','trial_legacy','trial_audio','entry_replay','entry_view','entry_checks')
+          'trial_base','trial','trial_house','trial_legacy','trial_audio','entry_replay','entry_view','entry_checks',
+          'chapter_air','chapter_brigade','chapter_contacts','chapter_flow','chapter_grip','chapter_guard',
+          'chapter_legacy','chapter_production','chapter_mix','chapter_pickup','chapter_pilot','field_pilot_shift','chapter_play','chapter_resume','chapter_take','chapter_view','chapter_world',
+          'crossing_view','reels_view','switchboard_view')
 BAD = ('SCRIPT ERROR','SHADER ERROR','Ошибка сравнения', 'ERROR:', 'Failed to load ', 'resources still in use', 'ObjectDB instances were leaked')
 
 
@@ -103,7 +106,7 @@ def main():
         cmd=[GODOT,'--main-pack',str(pack),'--script',str(script)]
     cmd+=['--audio-driver','Dummy']
     # Аудиосервер живёт по настенным часам. С ним ограничиваем реальный FPS.
-    if args.scenario in ['title_exit','trial_audio']:
+    if args.scenario in ['title_exit','trial_audio','chapter_mix','chapter_take']:
         cmd+=['--max-fps',str(args.rate or 60)]
     elif args.rate:cmd+=['--fixed-fps',str(args.rate)]
     if args.window:cmd+=['--windowed','--resolution',args.window,'--position','3520,2420']

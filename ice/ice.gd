@@ -38,6 +38,7 @@ var _kind: int
 var _thickness: float
 var _saved: Dictionary
 var _field: IceField
+var front_stop:float=-INF
 var _proxy: MeshInstance3D
 var _preview: Proxy
 var _preview_task := -1
@@ -437,8 +438,16 @@ func remaining_kg() -> float:
 func is_clear() -> bool:
 	return _field.cleared if _field != null else _saved.get("cleared", false)
 
+func guard_only()->bool:
+	if _field==null or not is_finite(front_stop) or _field.cleared:return false
+	var first:=_field.guard_plane(front_stop)
+	return first>0 and _field.next_target(first)==Vector3.ZERO
+
 func next_target() -> Vector3:
 	var anchor := global_position if is_inside_tree() else position
+	if _field != null and is_finite(front_stop):
+		var available:=_field.next_target(_field.guard_plane(front_stop))
+		if available!=Vector3.ZERO:return anchor+available
 	return anchor + _field.next_target() if _field != null else anchor
 
 func has_ice(world_pos: Vector3) -> bool:
@@ -491,7 +500,8 @@ func dig(world_pos: Vector3, radii: Vector3, limit_kg: float,
 	if not _detailed and not _robot and not _distant_worker:
 		promote()
 	var anchor := global_position if is_inside_tree() else position
-	var amount := _field.cut(world_pos - anchor, radii, limit_kg, direction)
+	var limit_row:=_field.guard_plane(front_stop) if is_finite(front_stop) else 0
+	var amount := _field.cut(world_pos - anchor, radii, limit_kg, direction,limit_row)
 	if amount > 0.0:
 		_clearances.clear()
 	if amount <= 0.0 or _robot:

@@ -367,11 +367,22 @@ func pick() -> void:
 		[-0.096,0.0188,0.017],[0.075,0.018,0.017],[0.290,0.0185,0.017],[0.405,0.019,0.017],
 		[0.527,0.025,0.020],[0.643,0.026,0.022],[0.700,0.031,0.022],[0.724,0.032,0.023],
 		[0.73,0.028,0.019]],22,0.87)
-	paint(Color("#854524"),0.77,0,2)
-	for i in range(-11,7):
-		var a := Vector3.UP*i*0.012
-		path([a+Vector3(-0.021,0.004,0),a+Vector3(0,0.007,0.018),a+Vector3(0.020,0.010,0),
-			a+Vector3(0,0.013,-0.018),a+Vector3(-0.020,0.016,0)],0.004,9,Vector3.UP,0.94,4)
+	# Спираль ложится на кожаную втулку. Один лишь шнур оставил бы между
+	# витками просветы, а у мизинца обмотка обрывалась бы раньше рукояти.
+	paint(Color("#75422b"),.84,.0,SURFACE_LEATHER_GRAIN)
+	rod(Vector3.UP*-.139,Vector3.UP*.082,.02275,.02265,.0025,32,.929)
+	var wrap:=[]
+	var seam:=[]
+	for i in 294:
+		var h:=i/17.
+		var a:=h*TAU
+		var point:=Vector3(-cos(a)*.0203,-.132+h*.012,sin(a)*.01854)
+		wrap.append(point)
+		seam.append(point+Vector3(-cos(a)*.00265,.0025,sin(a)*.00252))
+	paint(Color("#a96135"),.76,.0,SURFACE_LEATHER_GRAIN)
+	path(wrap,.00382,10,Vector3.UP,.93)
+	paint(Color("#dd9950"),.8,.0,SURFACE_TWILL)
+	path(seam,.00043,5,Vector3.UP)
 	for y in [-0.150,0.073,0.250,0.393,0.504]:
 		paint(MARINE,0.64,0,1)
 		rod(Vector3.UP*y,Vector3.UP*(y+0.019),0.0233,0.0225,0.0023,17,0.93)

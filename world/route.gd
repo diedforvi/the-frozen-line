@@ -1,4 +1,5 @@
 extends Node3D
+const Chapter=preload("res://core/chapter.gd")
 const C=preload("res://core/catalog.gd")
 const Ice=preload("res://ice/ice.gd")
 const Exhibits=preload("res://world/exhibits.gd")
@@ -62,7 +63,9 @@ func sync(pos:Vector3,delta:float,force:bool=false) -> void:
 	land.tick(pos,air.daylight<.52,force)
 	land.powder.tick(pos,delta)
 	winch.update(rails,pos,air.daylight)
-	if land.station:land.station.tick(delta,pos,air.daylight)
+	# Служебный прогрев освещения после загрузки не продвигает смену
+	# жителей. Ладонь и подхваченная лента остаются на сохранённом кадре.
+	if land.station:land.station.tick(.0 if force else delta,pos,air.daylight)
 	for node in services.values():
 		if node.package and node.index==index:node.package.update(fields[index])
 		if node.side_post and absi(node.index-index)<=1:node.side_post.update(fields[node.index])
@@ -119,6 +122,7 @@ func _create(i:int,detail:bool) -> void:
 	add_child(ice)
 	fields[i]=ice
 	ice.setup(i,C.sort_id(i),C.thickness(i),run.d.ice.get(i,{}),detail)
+	if i==Chapter.ENGINE and Chapter.held(run.d):ice.front_stop=Chapter.NOSE
 	if detail:
 		detailed[i]=true
 		check_ramp(i)
@@ -210,8 +214,14 @@ func field_for_worker(i:int):
 		var worker=Ice.new()
 		worker.position.z=-C.STEP*i
 		worker.setup_robot(i,C.sort_id(i),C.thickness(i),run.d.ice.get(i,{}))
+		if i==Chapter.ENGINE and Chapter.held(run.d):worker.front_stop=Chapter.NOSE
 		remote[i]=worker
 	return remote[i]
+
+func release_head()->void:
+	for active in [fields,remote]:
+		if active.has(Chapter.ENGINE):active[Chapter.ENGINE].front_stop=-INF
+	refresh_car(Chapter.ENGINE)
 
 func retire_worker(i:int) -> void:
 	if remote.has(i):
@@ -222,10 +232,14 @@ func retire_worker(i:int) -> void:
 func mine(i:int,pos:Vector3,radius3:Vector3,cap:float,source:String,normal:Vector3=Vector3.UP,direction:Vector3=Vector3.RIGHT) -> float:
 	if cap<=0.0001 or run.clear_fraction(i)>=1.: return 0.
 	var ice=field_for_worker(i)
+	if i==Chapter.ENGINE:ice.front_stop=Chapter.NOSE if Chapter.held(run.d) else -INF
 	var before:float=ice.remaining_kg()
 	var amount:float=ice.dig(pos,radius3,cap,direction)
+	if i==Chapter.ENGINE and ice.guard_only():Chapter.set_hold(run.d)
 	if amount>0.:
 		run.charge(run.ice_kind(i),amount,source)
+		if i==0 and not run.d.chapter.ribbon and not ice.has_ice(Vector3(1.62,1.88,5.8)):
+			Chapter.note_edge(run.d,source not in ["player","wave"])
 		if i==-1: run.d.quarry.kg+=amount
 		land.powder.uncover(i,pos,radius3,ice.is_clear())
 		# Остаточная изморозь вне фактической выемки остаётся на вагоне

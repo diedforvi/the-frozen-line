@@ -254,6 +254,7 @@ func _center():
 				_fail("Щиток недоступен")
 				return
 			_press("interact")
+			await _take_lever()
 			await _advance(48)
 			await event("lights")
 			var prev:float=session.d.money

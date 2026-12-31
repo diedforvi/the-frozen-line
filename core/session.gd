@@ -1,4 +1,5 @@
 extends RefCounted
+const Chapter=preload("res://core/chapter.gd")
 const Rarities=preload("res://core/rarities.gd")
 const Power=preload("res://core/power.gd")
 const Waybill=preload("res://core/waybill.gd")
@@ -60,7 +61,7 @@ func reset() -> void:
 	var levels := {}
 	for key in C.UPGRADES: levels[key]=0
 	d = {
-		"version":VERSION,"trip_notes":[],"haul_m":.0,"snow_pass":{},"snow_cut":{},"ledger":[],"personal":Post.fresh(),"lantern":false,"money":0.0, "earned":0., "sold":0., "melted":0., "mined":0., "auto_kg":0.,"shift_kg":0.,
+		"version":VERSION,"chapter":Chapter.fresh(),"trip_notes":[],"haul_m":.0,"snow_pass":{},"snow_cut":{},"ledger":[],"personal":Post.fresh(),"lantern":false,"money":0.0, "earned":0., "sold":0., "melted":0., "mined":0., "auto_kg":0.,"shift_kg":0.,
 		"manual":0., "hits":0,"trips":0,"elapsed":0., "bag":empty(), "tool":0, "tools":[0],
 		"levels":levels,"vehicles":[], "stations":[device(0,Vector3(6.7,0.,10.4),0)], "next_id":1,
 		"player":Vector3(4.18,.05,7.15),"yaw":1.05,"pitch":.094,"riding":-1,"pilot":{},"pilot_light":false,"shift":{},"trial":{},"rail_frame":{},"rail_kg":0.0,"comb_kg":.0,
@@ -113,6 +114,7 @@ func load_save() -> bool:
 			d.merge(loaded,true)
 			# В 1.2 одноразовый импульс модели иногда попадал в сохранение.
 			for device_state in d.stations:device_state.erase("aim")
+			Chapter.migrate(d,not loaded.has("chapter"))
 			Power.migrate(d)
 			Post.migrate(d)
 			if not Ledger.valid(d.ledger):d.ledger=[]
@@ -148,6 +150,7 @@ func _valid(value:Variant) -> bool:
 	if not value is Dictionary or value.get("version")!=VERSION: return false
 	if not value.has_all(["ice","player","stations","levels","bag","tools","tool","vehicles","money"]): return false
 	if not value.ice is Dictionary or not value.levels is Dictionary or not value.player is Vector3 or not value.player.is_finite(): return false
+	if value.has("chapter") and not Chapter.valid(value.chapter):return false
 	if value.has("swift") and not _valid_swift(value.swift): return false
 	if not value.get("trial",{}) is Dictionary or not value.get("rail_frame",{}) is Dictionary:return false
 	for key in ["rail_kg","comb_kg"]:
@@ -439,6 +442,7 @@ func progress(i:int, part:float,source:String="past") -> void:
 		if source=="wave":source="player"
 		if source in FINISHERS:car_data(i).finished_by=source
 		d.cleared+=1
+		Chapter.at_clear(d,i,source)
 		d.zone_clear[C.zone(i)]+=1
 		d.crystals+=1
 		var prize:int=150+C.zone(i)*155+mini(d.cleared,60)*22
@@ -451,7 +455,8 @@ func progress(i:int, part:float,source:String="past") -> void:
 			notify("Маяк зажжён · "+C.NAMES[C.zone(i)],"good")
 		if d.cleared==C.COUNT:
 			d.marker=499
-			notify("Состав свободен! Запустите локомотив № 500","good")
+			if Chapter.may_start(d):notify("Состав свободен! Запустите локомотив № 500","good")
+			else:notify("Все вагоны свободны   ·   "+Chapter.objective(d),"good")
 		if i==0:Power.graduate(self)
 		changed.emit()
 
@@ -520,6 +525,7 @@ func sell(s:Dictionary, quiet:bool=false) -> void:
 	var money:float=s.bill
 	if money<=0.: return
 	var before:=rank()
+	if d.sold==0. and s.water>0.:Chapter.offer(d,"water")
 	d.sold+=s.water
 	if s.get("network",0.)>0.:
 		d.network_litres+=minf(s.network,s.water)
@@ -582,7 +588,8 @@ func goal() -> String:
 		if d.quarry.count==0: return "Выберите ледяной монолит на карте"
 		if d.relics.size()<C.RELICS.size(): return "Соберите коллекцию  ·  %d / %d" % [d.relics.size(),C.RELICS.size()]
 		return "Свободный маршрут  ·  исследуйте тайники"
-	if d.cleared==C.COUNT: return "Поверните ключ в локомотиве № 500"
+	if d.cleared==C.COUNT or d.chapter.crew_hold:
+		return "Поверните ключ в локомотиве № 500" if Chapter.may_start(d) else Chapter.objective(d)
 	if not 1 in d.tools:
 		if d.money>=C.TOOLS[1][1]: return "Купите скребок в магазине"
 		var s:Dictionary=d.stations[0]

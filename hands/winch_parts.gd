@@ -23,20 +23,33 @@ func construct(key:String) -> ArrayMesh:
 	return mesh()
 
 func _frame() -> void:
-	# Гибкая лямка под корпусом и усиленная стяжка с полукольцом.
+	# Обе кромки, вставка, стежки и пряжка лежат в одной плоскости.
+	# При широком поле зрения лента уходит вниз и за левый край экрана.
+	var strap:=Basis(Vector3.BACK,-.39)*Basis(Vector3.RIGHT,-.31)
+	var anchor:=Vector3(.0,-.076,.016)
+	var base:=anchor-strap.y*.186
 	paint(Color("#24343c"),.84,.0,SURFACE_TWILL)
-	path([Vector3(-.052,-.212,.049),Vector3(-.021,-.131,.031),
-		Vector3(.0,-.058,.012),Vector3(.0,-.008,-.022)],.055,12,Vector3.RIGHT,.29,2,.22)
-	block(Vector3(.0,-.093,.025),Vector3(.107,.036,.023),DARK,.005)
-	for sy in [-1,1]:
-		block(Vector3(.0,-.093+sy*.012,.037),Vector3(.099,.002,.0019),ZINC,.0006)
-	paint(DUCK,.75,.03,SURFACE_TWILL)
-	box(Vector3(.0,-.108,.039),Vector3(.074,.042,.006),.002)
-	for x in [-.033,.033]:
-		paint(CREAM,.66,.05)
-		for j in 6:
-			var p:=Vector3(x,-.089-.0067*j,.042)
-			rod(p,p+Vector3.DOWN*.0031,.00067,-1,.0,5)
+	box(base,Vector3(.108,.408,.028),.009,strap)
+	paint(DUCK,.79,.0,SURFACE_TWILL)
+	box(base+strap.z*.014,Vector3(.076,.398,.006),.0025,strap)
+	for edge in [-1,1]:
+		paint(LEMON,.67,.0,SURFACE_TWILL)
+		box(base+strap.x*.034*edge+strap.z*.017,Vector3(.002,.387,.0013),.0004,strap)
+		paint(CREAM,.83,.0,SURFACE_TWILL)
+		for j in 35:
+			var stitch:=anchor+strap*Vector3(.0295*edge,-.008-.007*j,.0175)
+			rod(stitch,stitch+strap.y*.0035,.00055,-1.,.0,5)
+	var clasp:=anchor+strap*Vector3(.0,-.072,.020)
+	block(clasp,Vector3(.092,.038,.010),DARK,.003,strap)
+	block(clasp+strap.z*.005,Vector3(.087,.033,.007),ZINC,.002,strap,.63)
+	block(clasp+strap.z*.01,Vector3(.071,.024,.004),DARK,.001,strap)
+	block(clasp+strap.z*.013,Vector3(.056,.023,.004),ORANGE,.001,strap)
+	for j in range(-2,3):
+		block(clasp+strap*Vector3(j*.008,.0,.015),Vector3(.002,.016,.001),BURNT,.0004,strap)
+	block(Vector3(.0,-.076,.018),Vector3(.119,.031,.053),DARK,.005)
+	block(Vector3(.0,-.084,.044),Vector3(.107,.003,.003),ZINC,.0012)
+	for x in [-.043,.043]:
+		screw(Vector3(x,-.074,.044),Vector3.BACK,.0048)
 	# Между боковыми щеками остаётся открытое окно барабана.
 	block(Vector3(.0,-.013,-.035),Vector3(.098,.073,.023),GRAPHITE,.009)
 	block(Vector3(.0,-.047,.001),Vector3(.128,.057,.086),DARK,.011)

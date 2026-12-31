@@ -32,7 +32,9 @@ func sled():
 			cyl(Vector3(x, 0.183, z), Vector3.RIGHT, 0.029, 0.095, GOLD, 6)
 		var bar := F.grip(F.SLED, a)
 		pipe([Vector3(x, 0.173, 0.133), Vector3(x, 1.049, 0.291),
-			Vector3(x, bar.y, bar.z), Vector3(0, bar.y, bar.z)], 0.027, STEEL, 10)
+			Vector3(x, bar.y, bar.z), bar + Vector3.RIGHT * a * .084], 0.027, STEEL, 10)
+		# Стальная трубка проходит ВНУТРИ рифлёной накладки, которая принимает ладонь.
+		rod(bar + Vector3.RIGHT * a * .089, Vector3(0, bar.y, bar.z), .017, STEEL, 10)
 		cyl(Vector3(x, 0.682, 0.228), Vector3(0, 0.873, 0.159), 0.038, 0.481, PINE, 10)
 		beam(Vector3(x, 0.24, 0.901), Vector3(x, 0.865, 0.25), 0.052, 0.064, CHESTNUT)
 		box(Vector3(x, 0.188, 0.841), Vector3(0.188, 0.109, 0.676), CHESTNUT, 0.016)
@@ -68,13 +70,16 @@ func controls(id: int):
 		else:
 			var pivot := e + Vector3(0.315 * side, -0.709, -0.402)
 			box(pivot - Vector3.UP * 0.089, Vector3(0.188, 0.231, 0.341), BLACK, 0.031)
-			var axis := (grip - pivot).normalized()
-			rod(pivot, grip, 0.023, SILVER)
+			# Шток кончается в шейке, ниже мизинца. Выше идёт уже вертикальная рукоять.
+			var neck := grip - Vector3.UP * .098
+			var axis := (neck - pivot).normalized()
+			rod(pivot, neck, 0.023, SILVER)
+			cyl(neck, Vector3.UP, .026, .016, GUN)
 			for i in 6:
 				cyl(pivot + axis * (0.025 + i * 0.018), axis, 0.069 - 0.006 * i, 0.021, RUBBER, 10)
-			cyl(grip, Vector3.UP, 0.02, 0.162, TIRE)
-			cyl(grip + Vector3.UP * 0.069, Vector3.UP, 0.035, 0.063, GUN)
-			cyl(grip + Vector3.UP * 0.104, Vector3.UP, 0.023, 0.016, RED if side > 0 else GOLD)
+			cyl(grip - Vector3.UP * .015, Vector3.UP, .02, .167, TIRE, 20)
+			cyl(grip + Vector3.UP * .082, Vector3.UP, 0.035, 0.053, GUN)
+			cyl(grip + Vector3.UP * .114, Vector3.UP, 0.023, 0.016, RED if side > 0 else GOLD)
 			pipe([pivot + Vector3(0, -0.074, -0.065), e + Vector3(side * 0.395, -0.891, -0.614),
 				e + Vector3(side * 0.492, -0.692, -0.762)], 0.021, RUBBER, 7)
 	if id == F.SLED:

@@ -374,6 +374,12 @@ func _drill(s:Dictionary,dt:float,allow_hit:bool) -> bool:
 	net.redirect(s)
 	s.phase="work"
 	var i:int=s.target
+	if i==S.Chapter.ENGINE and run.d.chapter.crew_hold:
+		if S.weight(s.stock)>.0001:s.phase="unload"
+		else:
+			s.wait=.55
+			s.phase="permit"
+		return false
 	var approach:=Vector3(7.7 if s.anchor.x>=0 else -7.7,5.6,-20.*i)
 	if absf(s.pos.z-approach.z)>14.:
 		s.phase="travel"

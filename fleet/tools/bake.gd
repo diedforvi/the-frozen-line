@@ -18,6 +18,11 @@ func store(id: String, mesh: ArrayMesh, shade := true):
 		print(id, "  треугольников ", count, ", габариты ", mesh.get_aabb().size.snapped(Vector3.ONE * 0.01))
 
 func _initialize():
+	if OS.get_cmdline_user_args().has("--controls"):
+		for id in [0, 3, 4, 5]:
+			store("hull%d" % id, Hull.new().build(id))
+		quit()
+		return
 	store("guide",Pilot.new().panel())
 	store("compass",Pilot.new().compass(),false)
 	store("cruise",Pilot.new().speed_face(),false)

@@ -83,11 +83,11 @@ func tick(dt:float,p:Vector3,day:float) -> void:
 	mementos.face_window(hall.shutter)
 	shop.adjust(dt,Plan.local(p),dark,course.fixed(),run.d.clock,false)
 
-func restore_clearance(player:CharacterBody3D) -> void:
+func restore_clearance(player:CharacterBody3D,camp:Node3D=null) -> void:
 	# Старые сохранения могли стоять прямо на месте новой стены.
 	# Проверяем только пересечение со станцией, пол и настил пропускаем.
 	var p:=player.position
-	if p.z< -46. or p.z>19. or p.y>5.:return
+	if p.z< -46. or p.z>30. or p.y>5.:return
 	var test:=PhysicsShapeQueryParameters3D.new()
 	var shape:=CapsuleShape3D.new()
 	shape.radius=.32
@@ -98,7 +98,7 @@ func restore_clearance(player:CharacterBody3D) -> void:
 	var space:=get_world_3d().direct_space_state
 	var blocked:=false
 	for hit in space.intersect_shape(test):
-		if is_ancestor_of(hit.collider):blocked=true
+		if is_ancestor_of(hit.collider) or (camp and camp.is_ancestor_of(hit.collider)):blocked=true
 	if not blocked:return
 	for i in range(1,11):
 		for step in 16:

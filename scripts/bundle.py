@@ -50,7 +50,9 @@ def manual():
                 bullets=False
                 body.append('<p>'+marked(line.removeprefix('- '))+'</p>')
         if bullets:body.append('</ol>')
-        if n==0:body.append('<div class="pair">'+image('clearing/edge.png','Лёд у шпалы')+image('clearing/mail.png','Первый лоток')+'</div>')
+        if n==0:
+            body.insert(1,'<div class="pair">'+image('chapter/hood.png','Кинокамера на переезде')+image('chapter/trowel.png','Первая встреча у вагона')+'</div>')
+            body.append('<div class="pair">'+image('clearing/edge.png','Лёд у шпалы')+image('clearing/mail.png','Первый лоток')+'</div>')
         if n==1:body.append('<div class="pair">'+image('line/lever.png','Скоба у второго вагона')+image('line/kitchen.png','Маховик у третьего вагона')+'</div>')
         if n==2:body.append('<div class="pair">'+image('line/journal_far.png','Блокнот Инея')+image('clearing/sample.png','Пробный удар')+'</div>')
         if n==3:body.append('<div class="pair">'+image('clearing/levers.png','Выбор привода')+image('clearing/bridge.png','Кабина у гребёнки')+'</div>')
@@ -81,9 +83,9 @@ kbd{font:650 16px system-ui;color:#ffd299;text-align:right}footer{color:#abc2b8;
 <nav><a href="#s0">Начало</a><a href="#s4">Клавиши</a><a href="#s1">Первые вагоны</a><a href="#s2">Иней и депо</a>
 <a href="#s3">Техника и пуск</a><a href="#s5">Сохранения</a></nav>
 <p>Распакуйте архив целиком. В Windows запустите FrozenLine.exe, на Mac откройте приложение «Замёрзший поезд». 
-Для отдельной партии выберите «Новая игра». Управление ниже указано для стандартных назначений.</p>
+Выберите «Новая игра», чтобы начать первую главу «Провожающие. Свет в окнах» в отдельном сохранении. Ниже указаны стандартные клавиши.</p>
 """+''.join(sections)+"""<footer>Иней · Путь 01 &nbsp; / &nbsp; Основной маршрут из 500 вагонов, свободная игра и ледовый полигон.
-В этой версии ключ в кабине доступен после полной расчистки. Сюжетное продолжение и другие населённые станции пока в плане.</footer></html>"""
+Чтобы запустить поезд, пройдите первую главу и освободите все вагоны. Остальные станции и продолжение истории появятся позже.</footer></html>"""
 
 
 def game_zips():
@@ -102,15 +104,28 @@ def game_zips():
             notices.mkdir()
             for src in LICENCES:shutil.copyfile(src,notices/src.name)
             archive=Path(temp)/(BASE+'-'+platform+'.zip')
-            if platform=='macOS':
-                subprocess.run(['ditto','--norsrc',str(game),str(top/game.name)],check=True)
-                subprocess.run(['ditto','-c','-k','--norsrc','--keepParent',str(top),str(archive)],check=True)
-            else:
-                with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+            # В обеих версиях ставим стандартный флаг UTF-8 у кириллических
+            # имён. Иначе часть распаковщиков читает имя приложения как CP437.
+            with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+                if game.is_dir():
+                    for file in sorted(game.rglob('*')):
+                        assert not file.is_symlink(), file
+                        if file.is_file() and file.name!='.DS_Store':
+                            z.write(file,BASE+'/'+file.relative_to(game.parent).as_posix())
+                else:
                     z.write(game,BASE+'/'+game.name)
-                    for file in sorted(top.rglob('*')):
-                        if file.is_file():z.write(file,str(file.relative_to(temp)))
+                for file in sorted(top.rglob('*')):
+                    if file.is_file():z.write(file,file.relative_to(temp).as_posix())
             check_zip(archive)
+            with zipfile.ZipFile(archive) as z:
+                assert BASE+'/Памятка.html' in z.namelist()
+                assert BASE+'/Лицензии/NOTICES.txt' in z.namelist()
+            if platform=='macOS':
+                restored=Path(temp)/'verify'
+                subprocess.run(['ditto','-x','-k',str(archive),str(restored)],check=True)
+                unpacked=restored/BASE/game.name
+                assert (unpacked/'Contents/MacOS/FrozenLine').stat().st_mode & 0o111
+                subprocess.run(['codesign','--verify','--deep','--strict',str(unpacked)],check=True)
             archive.replace(OUT/archive.name)
 
 
@@ -130,17 +145,17 @@ def source_zip():
     top=BASE+'-Source/'
     paths=[ROOT/p for p in ['project.godot','main.tscn','main.gd','main.gd.uid','export_presets.cfg','.gitignore']]
     paths.extend(p for p in ROOT.glob('*.md') if p.name!='README.md')
-    for d in 'audio core fleet hands ice landmarks train station tests ui works world scripts docs'.split():
+    for d in 'audio core fleet hands ice landmarks train station story tests ui works world scripts docs'.split():
         for p in (ROOT/d).rglob('*'):
             if not p.is_file() or p.is_symlink():continue
             if set(p.parts)&{'__pycache__','qa.tmp','showcase','.godot','.git','.cache'}:continue
-            if p.name in ('.DS_Store','IDEAS.md') or p.suffix in ('.pyc','.sav','.bak','.tmp'):continue
+            if p.name in ('.DS_Store','IDEAS.md') or p.suffix in ('.pyc','.sav','.bak','.tmp','.dat','.pdf','.docx','.avi','.mp4'):continue
             paths.append(p)
     with tempfile.TemporaryDirectory(dir=STAGE) as temp:
         path=Path(temp)/dest.name
         with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
             z.writestr(top+'builds/.gdignore','')
-            z.writestr(top+'README.md','# Замёрзший поезд · '+VER+'\n\nОткройте project.godot в Godot 4.8 Standard.\n\n[Как играть](HOW_TO_PLAY.md) · [Реализация и сборка](DEVELOPMENT.md) · [Результаты проверок](TESTING.md) · [Ближайшие вагоны](FIRST_LINE.md) · [Расчистка](CLEARING.md)\n')
+            z.writestr(top+'README.md','# Замёрзший поезд · '+VER+'\n\nОткройте project.godot в Godot 4.8 Standard.\n\n[Как играть](HOW_TO_PLAY.md) · [Реализация и сборка](DEVELOPMENT.md) · [Результаты проверок](TESTING.md) · [Первая глава](story/README.md) · [Ближайшие вагоны](FIRST_LINE.md) · [Расчистка](CLEARING.md)\n')
             for p in sorted(set(paths)):
                 mode=zipfile.ZIP_STORED if p.suffix in ('.mp4','.mp3','.png') else zipfile.ZIP_DEFLATED
                 z.write(p,top+p.relative_to(ROOT).as_posix(),compress_type=mode)

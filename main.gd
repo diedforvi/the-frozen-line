@@ -47,6 +47,8 @@ var save_timer:=0.
 var last_location:=0
 var frame_idx:=0
 var rebuilt:=false
+const Director=preload("res://story/director.gd")
+var chapter:=Director.new()
 
 func _ready() -> void:
 	get_tree().auto_accept_quit=false
@@ -66,6 +68,8 @@ func _ready() -> void:
 	add_child(audio)
 	audio.setup(prefs.opts,test_mode or OS.get_cmdline_user_args().has("--silent"))
 	run.sound.connect(audio.cue)
+	add_child(chapter)
+	chapter.install(self)
 	add_child(view)
 	view.far=496.
 	view.current=true
@@ -82,6 +86,7 @@ func _world() -> void:
 	route.settings(prefs.opts.quality,prefs.opts.snow)
 
 func _clear_world() -> void:
+	chapter.reset()
 	for e in events.values(): e.queue_free()
 	events.clear()
 	logistics=null
@@ -112,7 +117,7 @@ func _titles(dt:float) -> void:
 	audio.set_train_motion(1. if journey.motion else 0.)
 	audio.tick(dt,.23,false,-1.,0.,0.,false)
 
-func begin(restore:bool=false) -> bool:
+func begin(restore:bool=false,prologue:bool=false) -> bool:
 	if restore:
 		if not run.load_save():
 			run.notify("Не удалось открыть сохранение","warn")
@@ -133,8 +138,11 @@ func begin(restore:bool=false) -> bool:
 	fleet=Industry.new()
 	add_child(fleet)
 	fleet.setup(self)
-	if before_iney and run.d.riding<0 and route.land.station and player.position.x>10.9:
-		route.land.station.restore_clearance(player)
+	if restore and run.d.riding<0 and route.land.station and player.position.x>10.9:
+		# В 1.2.3 на месте палаток была площадка. Переносится только
+		# капсула между новыми стенами, вне пересечения поза сохраняется.
+		if before_iney or (run.d.chapter.legacy and player.position.z>13.):
+			route.land.station.restore_clearance(player,route.land.rescue)
 	if run.d.riding>=0:
 		var old_yaw:float=run.d.yaw
 		var old_pitch:float=run.d.pitch
@@ -148,6 +156,15 @@ func begin(restore:bool=false) -> bool:
 	paused_from=""
 	ui.clear_receipts()
 	close_menu()
+	if restore and not run.d.chapter.film.is_empty():
+		chapter.resume()
+	elif not restore and prologue:
+		chapter.start("intro")
+	elif not restore:
+		# Старт с линии для прямого входа в сцену (в т. ч. замеров).
+		# Дело и обе точки взаимодействия остаются доступны.
+		run.d.chapter.introduced=true
+		run.d.chapter.skipped.append("intro")
 	return true
 
 func configure() -> void:
@@ -293,11 +310,40 @@ func _leave_talk() -> void:
 	if player:player.camera.current=true
 
 func menu_command(act:String,_data:Variant=null) -> void:
+	if chapter.cinematic:
+		chapter.command(act)
+		return
 	match act:
+		"casebook":open_menu("casebook")
+		"watch":chapter.start(_data,true)
+		"case_pin":
+			S.Chapter.track(run.d,not run.d.chapter.pinned or run.d.assignment>=0)
+			if run.d.chapter.pinned:close_menu()
+		"case_travel":
+			var target:=S.Chapter.target(run.d)
+			if target<0:return
+			S.Chapter.track(run.d,true)
+			if run.d.riding>=0:
+				run.d.marker=target
+				close_menu()
+				run.notify("Точка дела отмечена на карте")
+			else:
+				var origin:=C.index_at(player.position.z)
+				var back:int=run.d.chapter.return_to
+				# При двух последовательных поездках по делу запоминаем
+				# исходный участок работ, а не промежуточную пересадку.
+				if origin!=target and can_travel(target) and (back==origin or not can_travel(back)):
+					run.d.chapter.return_to=origin
+				travel(target)
+		"case_return":
+			var previous:int=run.d.chapter.return_to
+			if can_travel(previous) and run.d.riding<0:
+				run.d.chapter.return_to=-1
+				travel(previous)
 		"new":
 			if run.has_save(): open_menu("confirm")
-			else: begin(false)
-		"restart": begin(false)
+			else: begin(false,true)
+		"restart": begin(false,true)
 		"routes": open_menu("routes")
 		"load_route":
 			if playing: return
@@ -345,6 +391,9 @@ func menu_command(act:String,_data:Variant=null) -> void:
 
 func _input(e:InputEvent) -> void:
 	if not ui.game: return
+	if chapter.cinematic:
+		chapter.event(e)
+		return
 	if ui.capture!="":
 		ui.click(e)
 		return
@@ -359,9 +408,11 @@ func _input(e:InputEvent) -> void:
 			if e.is_action_pressed(pair[0]):
 				# Верхняя вкладка закрывает весь раздел. У транспорта и
 				# нарядов сохраняется прямой вход с соседних вкладок.
-				if ui.page==pair[1] or ui.SCOPE.get(ui.page,ui.page)==pair[1] or (pair[0]=="worklog" and ui.page=="station_book"):close_menu()
+				if ui.page==pair[1] or ui.SCOPE.get(ui.page,ui.page)==pair[1] or (pair[0]=="worklog" and ui.page in ["station_book","casebook"]):close_menu()
 				else:
-					open_menu(pair[1])
+					if pair[0]=="worklog" and (run.d.chapter.return_to>=0 or run.d.assignment<0 and run.d.chapter.pinned or
+						(C.index_at(player.position.z)==S.Chapter.ENGINE and (run.d.chapter.crew_hold or run.d.cleared==C.COUNT and not S.Chapter.may_start(run.d)))):open_menu("casebook")
+					else:open_menu(pair[1])
 					if pair[0]=="map" and player.position.x>10. and absf(player.position.z)<48. and route.land.station and run.d.riding<0:
 						ui.group=2
 						ui._show_notebook(route.local.state.selected)
@@ -385,8 +436,9 @@ func _notification(what:int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if playing and ui.page=="cinema": finish_ride()
 		if not playing or save_game(): _exit_clean()
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not test_mode and ui.page=="":
-		open_menu("pause")
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not test_mode:
+		if chapter.cinematic:chapter.pause(true)
+		elif ui.page=="":open_menu("pause")
 
 func begin_place(kind:int) -> void:
 	if run.d.riding>=0:
@@ -462,6 +514,9 @@ func interact() -> void:
 		return
 	var h:Dictionary=player.cross
 	var tag:String=h.collider.get_meta("action","") if not h.is_empty() else ""
+	if tag=="handset":
+		chapter.phone(h.collider.get_meta("device_id")==1)
+		return
 	if tag=="rail_frame":
 		route.rails.toggle(self,h.collider.get_meta("device_id"),h.collider.get_meta("dir"))
 		return
@@ -474,6 +529,7 @@ func interact() -> void:
 				if not _in_saloon(i):
 					run.notify("Войдите в вагон, чтобы включить щиток")
 					return
+				if i==0 and chapter.interact_board():return
 				var switched:=S.Power.switch_on(run,i)
 				power_hint(i,switched)
 			"door":
@@ -482,6 +538,7 @@ func interact() -> void:
 						run.notify("Снимите лёд с ручки","warn")
 						return
 					data.open=true
+					if i==0 and not run.d.chapter.ribbon:S.Chapter.note_edge(run.d,true)
 					audio.cue("door")
 					car.refresh()
 					route.check_ramp(i)
@@ -506,6 +563,9 @@ func interact() -> void:
 				run.notify("Открыт потайной отсек","good")
 			"ignition":
 				if i!=499: run.notify("Пусковой ключ в головной кабине № 500")
+				elif not S.Chapter.may_start(run.d):
+					S.Chapter.track(run.d,true)
+					run.notify(S.Chapter.objective(run.d)+"   ·   "+prefs.label("worklog")+"   Дело Ильи")
 				elif run.d.cleared==C.COUNT: launch()
 				else: run.notify("Осталось освободить %d вагонов" % (500-run.d.cleared))
 		route.refresh_car(i)
@@ -601,6 +661,14 @@ func prompt(proposal:Dictionary={}) -> String:
 	var bag:float=S.weight(run.d.bag)
 	var full:bool=bag>=run.value("bag")-.002
 	var action_name:String=player.cross.collider.get_meta("action","") if not player.cross.is_empty() else ""
+	if action_name=="rescue_sheet":return "Синим отмечен обход спасателей   ·   Для отправки нужно снять лёд"
+	if action_name=="handset":
+		if not _in_saloon(31):return "Аппараты внутри ресторана"
+		var far:bool=player.cross.collider.get_meta("device_id")==1
+		if run.d.chapter.answer and far:return e+"Вспомнить разговор"
+		return e+("Дальняя линия" if far else "Местная линия")+"   ·   Снять трубку"
+	if action_name=="breaker" and player.cross.collider.get_meta("car_id")==0 and _in_saloon(0) and not run.d.chapter.panel:
+		return e+"Проверить аварийный свет"
 	var transfer_hint:=Unload.action(self,offer,bag)
 	if run.d.tool>=8 and prefs.opts.hints and run.d.objective and action_name=="":
 		var special:String=player.miner.special_hint()
@@ -685,6 +753,8 @@ func prompt(proposal:Dictionary={}) -> String:
 				if s.kind<=1 and s.active: return _station_hint(s,e)
 				return e+"Управление   ·   "+C.BUILD[s.kind][0]
 		if body.has_meta("ice_id"):
+			if body.get_meta("ice_id")==499 and S.Chapter.held(run.d) and (run.d.chapter.crew_hold or hit.position.z<=-9987.65):
+				return "Ограждение   ·   "+prefs.label("worklog")+"   Дело Ильи"
 			if S.weight(run.d.bag)>=run.value("bag")-.002:
 				if run.d.mods.get("swift",false) and run.d.swift.active:
 					if logistics.swarm.units().size()>1 and logistics.swarm.available()==0: return "Все дроны в пути"
@@ -761,7 +831,7 @@ func _event_tick(dt:float) -> void:
 		events[job.id].tick(run.d.elapsed,not prefs.opts.motion)
 
 func launch() -> void:
-	if not playing or run.d.cleared!=C.COUNT or departure: return
+	if not playing or run.d.cleared!=C.COUNT or departure or not S.Chapter.may_start(run.d): return
 	run.d.won=true
 	run.notify("«Полярная стрела» отправляется","good")
 	save_game()
@@ -824,6 +894,7 @@ func _process(dt:float) -> void:
 		if journey:_titles(dt)
 		return
 	if not route:return
+	chapter.update(dt)
 	if ui.page=="cinema":
 		_film(dt)
 		return
@@ -837,7 +908,10 @@ func _process(dt:float) -> void:
 func _exit_clean() -> void:
 	if pause_lock: return
 	pause_lock=true
+	set_process(false)
+	set_physics_process(false)
 	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	chapter.sound.hush()
 	audio.disabled=true
 	for p in audio.get_children():
 		if p is AudioStreamPlayer:

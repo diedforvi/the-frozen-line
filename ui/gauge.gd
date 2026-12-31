@@ -35,6 +35,7 @@ func _cabinet(host:Node,labels,show:bool)->void:
 	draw_line(Vector2(x+15.,y+36.),Vector2(x+w-15.,y+36.),Road.LINE)
 	if end:
 		var next:String="Ключ в кабине № 500" if not host.run.d.won else "Состав свободен"
+		if not host.run.d.won and not host.run.d.chapter.answer:next=labels.label("worklog")+"   Дело Ильи"
 		txt(x+15.,y+68.,next,17,Road.LIGHT,heavy,w-30.)
 	else:
 		var u:=x+104.
@@ -79,7 +80,11 @@ func _cabinet(host:Node,labels,show:bool)->void:
 			if absf(data.speed)>comb.limit+1.2:info="Снижайте скорость"
 			elif comb.linked:info="Подача   ·   "+("С паром" if comb.steam else "По рейке") if absf(data.speed)>.1 else "Дайте газ"
 			if comb.feedback>.0:info="Пропуск   ·   Проверьте полосы"
-		if show or clean or missed or equipped or data.state in ["pass","full","stop"]:
+		var hold:bool=data.index==499 and host.run.d.chapter.crew_hold
+		if hold:
+			info="У ограждения   ·   "+labels.label("worklog")+"   Дело Ильи"
+			tint=Road.AMBER
+		if hold or show or clean or missed or equipped or data.state in ["pass","full","stop"]:
 			txt(x+15.,y+156.,info,15,Road.AMBER if missed else tint,heavy,w-28.)
 	if not comb.is_empty() and not auto and not end and (show or equipped):
 		_guide(comb,x,y-94.,w,labels,host.run)

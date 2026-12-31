@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_DIRS = {"tests", "docs", "tools", "scripts", "builds", ".cache", ".git", "qa.tmp", ".github", "__pycache__"}
-SKIP_TYPES = {".sav", ".bak", ".cfg", ".p12", ".pem", ".key", ".md", ".dat", ".tpz", ".zip", ".tmp", ".log", ".py", ".sh", ".pyc"}
+SKIP_TYPES = {".sav", ".bak", ".cfg", ".p12", ".pem", ".key", ".md", ".dat", ".tpz", ".zip", ".tmp", ".log", ".py", ".sh", ".pyc", ".docx", ".pdf", ".avi", ".dmg", ".mp4"}
 
 
 def catalog(path: Path):
@@ -68,17 +68,25 @@ def main():
     if not args.prior:
         required |= {'core/pilot.gdc','ui/NOTICES.txt','world/departure.gdc','fleet/shift.gdc',
                      'core/work_orders.gdc','core/optics.gdc','ui/switchyard.gdc'}
-    if version in ('1.2.1','1.2.2','1.2.3') and not args.prior:
+    if version in ('1.2.1','1.2.2','1.2.3','1.3.0') and not args.prior:
         required |= {'core/ledger.gdc', 'core/post.gdc', 'ui/atlas.gdc', 'ui/personal.gdc',
                      'station/models/fox.res', 'station/consignment.gdc', 'station/voices.gdc',
                      'world/snow_mail.gdc', 'works/foundry/assembly.gdc', 'works/foundry/fire.gdc'}
-    if version in ('1.2.2','1.2.3') and not args.prior:
+    if version in ('1.2.2','1.2.3','1.3.0') and not args.prior:
         required |= {'world/powder.gdc','world/treads.gdc','world/wind.res','world/side_post.gdc','core/service_line.gdc',
                      'core/unload.gdc','station/notebook.gdc'}
-    if version=='1.2.3' and not args.prior:
+    if version in ('1.2.3','1.3.0') and not args.prior:
         required |= {'core/comb.gdc', 'core/frost_gauge.gdc', 'ui/gauge.gdc', 'ui/strike_stand.gdc',
                      'core/special_tools.gdc', 'core/soundings.gdc', 'core/rail_frame.gdc', 'world/gantry.gdc',
                      'world/comb_track.gdc', 'core/route_notes.gdc', 'core/trial.gdc', 'ice/guide.gdc'}
+    if version=='1.3.0' and not args.prior:
+        required |= {'story/director.gdc', 'story/sequence.gdc', 'core/chapter.gdc', 'ui/episode.gdc',
+                     'story/crossing.gdc', 'story/platform.gdc', 'story/reels.gdc', 'story/brigade.gdc',
+                     'story/receiver.gdc', 'story/telephone.gdc', 'story/switchboard.gdc', 'story/channel.gdc',
+                     'story/pickup.gdc', 'story/reels/fingers.gdc', 'station/grasp.gdc', 'story/sound.gdc'}
+        required.update('audio/chapter/v%02d.wav.import' % n for n in range(1,41))
+        required.update('audio/chapter/'+n+'.wav.import' for n in
+                        'air bell broken can glass jack knock pair paper project second snap spin tone'.split())
     for manifest in (mac,win):
         missing = required - set(manifest)
         assert not missing, sorted(missing)

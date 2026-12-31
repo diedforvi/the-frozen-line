@@ -13,6 +13,9 @@ uniform float indoors : hint_range(0.,1.) = 0.;
 uniform float lantern : hint_range(0.,1.) = 0.;
 uniform float car_light : hint_range(0.,1.) = 0.;
 uniform float snow : hint_range(0.,1.) = .30;
+uniform vec3 primary_grip = vec3(.0);
+uniform vec3 primary_axis = vec3(.0,1.,.0);
+uniform vec3 second_axis = vec3(.0,1.,.0);
 uniform vec3 second_grip = vec3(0.,9.,0.);
 uniform vec3 cord_socket=vec3(.0,-.10,.004);
 uniform vec3 cord_clip=vec3(.047,-.076,.042);
@@ -36,14 +39,70 @@ uniform sampler2D wear_tex : repeat_enable, filter_linear_mipmap;
 varying vec3 model_p;
 varying vec3 model_n;
 
-float contact(vec3 p) {
-	return (1.-smoothstep(.034,.091,abs(p.y)))*(1.-smoothstep(.023,.077,length(p.xz)));
+float contact(vec3 p,vec3 axis) {
+	float d=dot(p,axis);
+	return (1.-smoothstep(.037,.074,abs(d)))*(1.-smoothstep(.022,.061,length(p-d*axis)));
+}
+
+// UV2.y перчатки содержит номер детали кроя и координату вдоль пальца.
+// Отдельные параметры для правой и левой ладони сохраняют единый материал.
+// X / W — полуоси рукояти, Y — раскрытие, Z — усилие.
+instance uniform vec4 palm_fit : instance_index(0) = vec4(.016,.0,.45,.016);
+instance uniform vec4 palm_form : instance_index(1) = vec4(.0);
+instance uniform vec2 palm_axis : instance_index(2) = vec2(1.,.0);
+
+void phalanx(inout vec2 p,inout vec2 n,vec2 origin,float a) {
+	float c=cos(a), s=sin(a);
+	vec2 d=p-origin;
+	p=origin+vec2(c*d.x-s*d.y,s*d.x+c*d.y);
+	n=vec2(c*n.x-s*n.y,s*n.x+c*n.y);
+}
+
+void power_grip(inout vec3 v,inout vec3 n,float seam) {
+	float digit=floor(seam);
+	float t=fract(seam)/.85;
+	float open_hand=palm_fit.y;
+	float effort=(palm_fit.z-.45)*(1.-open_hand);
+	float r=length(v.xz);
+	vec2 ray=v.xz/max(.001,r);
+	vec2 axes=clamp(palm_fit.xw+palm_form.xy*v.y,vec2(.014),vec2(.026));
+	vec2 body_ray=vec2(dot(ray,palm_axis),dot(ray,vec2(-palm_axis.y,palm_axis.x)));
+	float dr=1./length(body_ray/axes)-.016;
+	float reach=1.-smoothstep(.030,.068,r);
+	vec2 point=v.xz+reach*(ray*(dr-.00040*effort)+palm_form.zw);
+	vec2 normal=n.xz;
+	if(digit>5.5) {
+		// Большой палец первым освобождает подушечки двух соседних.
+		float tip=smoothstep(.15,.83,t);
+		float lift=1.-pow(1.-open_hand,2.);
+		float a=-lift*1.04*smoothstep(.06,.68,t)-tip*effort*.050;
+		point.y-=tip*effort*.0025;
+		v.y+=tip*(lift*.016-effort*.006);
+		phalanx(point,normal,vec2(.041,.037),a);
+	} else if(digit>1.5) {
+		float bend=smoothstep(.22,.96,t);
+		float index=digit-2.;
+		float move=open_hand*(1.+(.16-.091*index)*(1.-open_hand));
+		v.y+=bend*(1.46-index)*(move*.0076-effort*.0013);
+		// Суставы разгибаются от концевой фаланги к пясти. Швы следуют коже.
+		phalanx(point,normal,vec2(.0),bend*(dr*56.-effort*.085));
+		if(move>.0) {
+			phalanx(point,normal,vec2(-.028,.002),move*.89*smoothstep(.47,.80,t));
+			phalanx(point,normal,vec2(-.011,-.027),move*.91*smoothstep(.18,.51,t));
+			phalanx(point,normal,vec2(.031,-.023),move*.46*smoothstep(.06,.28,t));
+		}
+	}
+	v.xz=point;
+	n.xz=normal;
 }
 
 void vertex() {
 	// Ротор имеет собственную систему координат и группу 96 в UV2.
 	float tag=mod(round(UV2.x),32.);
 	model_p=VERTEX;
+	if(UV2.y<-.5 && UV2.x>=31.5 && UV2.x<63.5) {
+		power_grip(VERTEX,NORMAL,-UV2.y);
+	}
 	if (tag==15.) {
 		float t=UV2.y;
 		vec2 section=VERTEX.xz-cord_socket.xz;
@@ -136,8 +195,8 @@ void fragment() {
 	bool painted=pattern==4. || pattern==7.;
 	bool sticker=pattern==10.;
 	bool textile=woven || hide;
-	float emissive=UV2.y;
-	float grip=(UV2.x<31.5 && pattern!=15.)?1.-.58*max(contact(p),contact(p-second_grip)):1.;
+	float emissive=max(.0,UV2.y);
+	float grip=(UV2.x<31.5 && pattern!=15.)?1.-.58*max(contact(p-primary_grip,primary_axis),contact(p-second_grip,second_axis)):1.;
 	float ao=clamp(COLOR.a*grip,.16,1.);
 	float metal=UV.y;
 	float rough=UV.x;
@@ -305,3 +364,5 @@ void fragment() {
 	color=color/(vec3(1.)+.29*color);
 	ALBEDO=color;
 }
+
+

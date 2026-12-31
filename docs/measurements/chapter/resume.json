@@ -1,0 +1,149 @@
+{
+	"deviations": [],
+	"graphical": true,
+	"loads": 40,
+	"max_difference": 0.00190833333333333,
+	"peak": "lamp",
+	"plans": {
+		"bell": {
+			"normalized_difference": 0.0000000816993464052288,
+			"paused_action": false,
+			"seconds": 1.26666666666667
+		},
+		"boxes": {
+			"normalized_difference": 0.000000980392156862745,
+			"paused_action": false,
+			"seconds": 3.48333333333333
+		},
+		"cabinet": {
+			"normalized_difference": 0.00000138888888888889,
+			"paused_action": false,
+			"seconds": 3.01666666666666
+		},
+		"dial": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 3.016
+		},
+		"forest": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 3.94999999999999
+		},
+		"give": {
+			"normalized_difference": 0.0000059640522875817,
+			"paused_action": false,
+			"seconds": 2.46666666666666
+		},
+		"glass": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 2.5
+		},
+		"hood": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 2.5
+		},
+		"lamp": {
+			"normalized_difference": 0.00190833333333333,
+			"paused_action": false,
+			"seconds": 3.59999999999999
+		},
+		"level": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 2.33333333333333
+		},
+		"lid": {
+			"normalized_difference": 0.00000400326797385621,
+			"paused_action": false,
+			"seconds": 2.03333333333333
+		},
+		"meter": {
+			"normalized_difference": 0.0000253267973856209,
+			"paused_action": false,
+			"seconds": 1.4
+		},
+		"news": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 7.16666666666665
+		},
+		"note": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 2.56666666666666
+		},
+		"other": {
+			"normalized_difference": 0.00000065359477124183,
+			"paused_action": false,
+			"seconds": 4.79999999999999
+		},
+		"pickup": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 3.54999999999999
+		},
+		"post": {
+			"normalized_difference": 0.000000163398692810458,
+			"paused_action": false,
+			"seconds": 2.68333333333333
+		},
+		"projector": {
+			"normalized_difference": 0.0000000816993464052288,
+			"paused_action": false,
+			"seconds": 2.33333333333333
+		},
+		"pull": {
+			"normalized_difference": 0.0000500816993464052,
+			"paused_action": true,
+			"seconds": 0.996666666666668
+		},
+		"quiet": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 7.93333333333331
+		},
+		"ribbon": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 5.29999999999999
+		},
+		"silence": {
+			"normalized_difference": 0.0000000816993464052288,
+			"paused_action": false,
+			"seconds": 5.13333333333332
+		},
+		"stairs": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 6.81666666666665
+		},
+		"tape": {
+			"normalized_difference": 0.00000620915032679739,
+			"paused_action": false,
+			"seconds": 4.06666666666666
+		},
+		"trowel": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 3.44999999999999
+		},
+		"wall": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 9.2166666666667
+		},
+		"windows": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 4.94999999999999
+		},
+		"wire": {
+			"normalized_difference": 0.0,
+			"paused_action": false,
+			"seconds": 9.15000000000003
+		}
+	}
+}

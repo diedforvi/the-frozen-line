@@ -8,10 +8,10 @@ class Meter extends Field:
 	var exact := -1.
 	var population := 0
 
-	func _subtract(p: Vector3, r: Vector3, limit: float, axis: Vector3, accelerated: bool, widened: bool = false) -> float:
+	func _subtract(p: Vector3, r: Vector3, limit: float, axis: Vector3, accelerated: bool, widened: bool = false, first:int=0) -> float:
 		if widened:
 			fallback = true
-		return super._subtract(p,r,limit,axis,accelerated,widened)
+		return super._subtract(p,r,limit,axis,accelerated,widened,first)
 
 	func _bracket(p: Vector3, lo: Vector3i, hi: Vector3i, budget: float, radius: float,
 			qxx: float, qyy: float, qzz: float, qxy: float, qxz: float, qyz: float) -> float:

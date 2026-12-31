@@ -22,7 +22,12 @@ func go() -> void:
 	scene.prefs.defaults()
 	var full:bool="full" in OS.get_cmdline_user_args()
 	scene.run.save_path="user://field_early.sav" if full else "user://field_door_early.sav"
-	expect(scene.begin(true),"загрузить точку входа")
+	if not FileAccess.file_exists(scene.run.save_path):scene.run.save_path=SAVE if full else OUT
+	if not scene.begin(true):
+		printerr("Нужна точка входа. Пройдите field_trip -- 1 и field_door.")
+		quit(2)
+		return
+	n+=1
 	session=scene.run
 	session.save_path="user://first_light_test_%d.sav"%root.size.y
 	player=scene.player
@@ -60,6 +65,7 @@ func _inside() -> void:
 	var jewels:int=session.d.crystals
 	var amount:float=session.d.mined
 	_press("interact")
+	await _take_lever()
 	await _advance(51)
 	expect(session.d.cars[0].get("powered",false) and session.d.cars[0].get("switched",false),"щиток включён")
 	expect(session.d.crystals==jewels+1 and session.d.lit==1,"первый кристалл")

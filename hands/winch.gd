@@ -61,6 +61,16 @@ func _facing(heading:Vector3) -> Basis:
 	if heading.length_squared()<.000001:return Basis.IDENTITY
 	return Basis.looking_at(heading,Vector3.UP if absf(heading.y)<.98 else Vector3.RIGHT)
 
+# Барабан крепится к левой плечевой лямке, руки держат инструмент.
+# Собственная точка подвеса оставляет передней кисти место для замаха.
+static func mount_frame(side:float,sway:float=.0,recoil:float=.0) -> Transform3D:
+	var rot:=Basis.from_euler(Vector3(-.21-.24*recoil,.046,.054+sway*3.))
+	var pos:=Vector3(-.292+sway-.044*side,-.13+.027*side-sway-recoil,-.548+.36*recoil)
+	# Компактный барабан на груди ближе кисти даже в начале замаха.
+	# Угол на экране и мировая линия до анкера от этого не зависят.
+	const HARNESS=.46
+	return Transform3D(rot.scaled(Vector3.ONE*HARNESS),pos*HARNESS)
+
 func tick(player,tip:Vector3,normal:Vector3,flight:float,metal:bool,hanging:bool,dt:float) -> void:
 	if not _frame:_mount(player.hands)
 	clock_s+=dt
@@ -74,9 +84,8 @@ func tick(player,tip:Vector3,normal:Vector3,flight:float,metal:bool,hanging:bool
 	var sway:float=.0016*shake*sin(clock_s*38.)
 	# Широким инструментам оставляем место для левой перчатки.
 	var double_grip:bool=player.run.d.tool==2 or player.run.d.tool>=4
-	_side=move_toward(_side,.064 if double_grip else .0,.35*dt)
-	_frame.position=Vector3(-.204+sway-_side,-.145-sway-recoil,-.482+.36*recoil)
-	_frame.rotation=Vector3(-.21-.24*recoil,.023,.058+sway*3.)
+	_side=move_toward(_side,1. if double_grip else .0,6.*dt)
+	_frame.transform=mount_frame(smoothstep(.0,1.,_side),sway,recoil)
 	_ratchet.visible=player.run.enabled("hook_brake")
 	_ratchet.rotation.x=.0 if hanging else -.22
 	origin=player.hands.winch_socket(_frame.transform*SOCKET,player.camera)

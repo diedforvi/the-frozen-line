@@ -28,7 +28,7 @@ func _statement()->void:
 	var width:=1290.
 	_scroll_receipts(0)
 	panel(x,y,width,629.,PANEL,14)
-	txt(x+26.,y+44.,"Операции по счёту",25,PAPER,title)
+	txt(x+26.,y+44.,"Участок «Иней»    /    Выписка",24,PAPER,title)
 	right(x+737.,y+44.,526.,S.Ledger.rub(run.d.money,false),25,AMBER,title)
 	var head:=y+100.
 	rule(x+25.,y+65.,width-50.)
