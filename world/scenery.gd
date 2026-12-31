@@ -159,10 +159,12 @@ func _house() -> void:
 	windows=f.finish(G.material(true))
 
 func drift() -> Mesh:
-	var g=G.new()
-	g.ellipsoid(Vector3.ZERO,Vector3(2.6,.9,1.8),WHITE,11,7)
-	g.ellipsoid(Vector3(1.45,-.04,.3),Vector3(2.,.57,1.47),WHITE,9,5)
-	return g.finish(snow)
+	var mesh:Mesh=preload("res://landmarks/drift.res")
+	# Общий ресурс подходит всем секциям. Изменяем только копию
+	# материала этого мира, превью остаётся самостоятельным.
+	var unique:=mesh.duplicate() as ArrayMesh
+	unique.surface_set_material(0,snow)
+	return unique
 
 func bridge() -> Mesh:
 	var g=G.new()

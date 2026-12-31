@@ -2,7 +2,7 @@
 # Запуск из корня проекта. Любые запущенные сборки остаются на месте.
 set -euo pipefail
 engine="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
-name="${1:-1.2}"
+name="${1:-1.2.3}"
 [[ "$name" =~ ^[[:alnum:]._-]+$ && "$name" != "." && "$name" != ".." ]] || exit 2
 out="$PWD/builds/$name"
 mkdir -p "$out/mac" "$out/windows" .cache/build-home
@@ -25,4 +25,5 @@ for log in ".cache/$name-"{import,mac,win}.log; do
         exit 1
     fi
 done
+python3 scripts/verify_release.py "$name"
 echo "Готово · $out"

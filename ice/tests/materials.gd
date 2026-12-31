@@ -7,6 +7,9 @@ const Weather = preload("res://world/atmosphere.gd")
 var eye := Camera3D.new()
 
 func _init() -> void:
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_MOUSE_PASSTHROUGH,true)
 	exercise.call_deferred()
 
 func exercise() -> void:

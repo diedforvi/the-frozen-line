@@ -12,7 +12,7 @@ const BURST_PERIOD=.51
 const STEAM_SHAPE=Vector3(.62,.78,.85)
 const BOOST_COST=[0.,0.,0.,1.30,1.08,.94]
 const BOOST=1.35
-const MOBILE=-100
+const MOBILE=Session.MOBILE_SLOT
 var run
 # Доли текущего такта, занятые подключением к стороннему котлу.
 var _used:Dictionary={}
@@ -42,13 +42,7 @@ func _pulse(v:Dictionary,what:String,span:float,aim:=Vector3.ZERO) -> void:
 	mark[what+"_until"]=run.d.elapsed+span+.025
 
 func _room(v:Dictionary) -> float:
-	var room:float=run.room(v)
-	# Сохраняем место, обещанное личной капсуле на мобильной палубе.
-	if v.kind>=4 and run.enabled("swift_dock") and run.d.swift.get("mobile",true):
-		for a in [run.d.swift]+run.d.swift.get("wing",[]):
-			if a.delivery==MOBILE-v.kind and a.phase in ["to_station","blocked"]:
-				room-=Session.weight(a.stock)
-	return maxf(room,0.)
+	return run.intake_space(v)
 
 func _feed(where:Vector3) -> void:
 	if run.d.riding>=0 or not run.enabled("heat_pipes") or Session.weight(run.d.bag)<EPS: return
@@ -100,7 +94,9 @@ func _engine(v:Dictionary,dt:float,geysers:bool) -> void:
 	# У двух тяжёлых машин есть собственная печь даже до «Гейзера».
 	var factor:=1. if v.kind>=4 else 0.
 	if geysers and v.kind>0 and v.active:
-		var drive:float=clampf(v.get("drive",0.),0.,1.) if v.kind==run.d.riding else 0.
+		var duty:Dictionary=run.d.get("shift",{})
+		var driving:bool=v.kind==run.d.riding or (duty.get("kind",-1)==v.kind and absf(duty.get("speed",.0))>.01)
+		var drive:float=clampf(v.get("drive",0.),0.,1.) if driving else 0.
 		var limit:=capacity()
 		if drive>EPS:
 			factor+=drive*run.amount("heat_drive")
@@ -127,7 +123,7 @@ func tick(where:Vector3,dt:float) -> void:
 
 func boost(v:Dictionary,sprint:bool) -> float:
 	if not sprint or not run.enabled("heat_boost") or not run.enabled("geyser"): return 1.
-	if v.kind<3 or v.kind>=BOOST_COST.size() or v.kind!=run.d.riding or not v.active: return 1.
+	if v.kind<3 or v.kind>=BOOST_COST.size() or (v.kind!=run.d.riding and v.kind!=run.d.get("shift",{}).get("kind",-1)) or not v.active: return 1.
 	return BOOST if stored(v)+EPS>=BOOST_COST[v.kind] else 1.
 
 ## Вызывать только после положительной выемки усиленным орудием.
@@ -149,14 +145,14 @@ func nozzle(fleet,v:Dictionary,notify:bool=false) -> bool:
 	if fleet.cooldown>0.: return true
 	if not run.enabled("heat_nozzle"):return _blocked(fleet,notify,"Сопло пара отключено")
 	if stored(v)+EPS<STEAM_COST: return _blocked(fleet,notify,"Нужен пар · разгонитесь для зарядки")
-	if run.room(v)<.001: return _blocked(fleet,notify,"Кузов полон · разгрузите лёд")
+	if run.intake_space(v)<.001: return _blocked(fleet,notify,"Кузов полон · разгрузите лёд")
 	var player=fleet.game.player
 	var hit:Dictionary=player.look_ray(STEAM_REACH)
 	if hit.is_empty() or not is_instance_valid(hit.collider) or not hit.collider.has_meta("ice_id"):
 		return _blocked(fleet,notify,"Наведите сопло на лёд в пределах 12 м")
 	var i:int=hit.collider.get_meta("ice_id")
 	var aim:Vector3=hit.position
-	var amount:float=fleet.route.mine(i,aim,STEAM_SHAPE,run.room(v),"machine",hit.normal)
+	var amount:float=fleet.route.mine(i,aim,STEAM_SHAPE,run.intake_space(v),"machine",hit.normal)
 	if amount<=0.: return _blocked(fleet,false,"")
 	var kind:int=run.ice_kind(i)
 	v.stock[kind]+=amount
@@ -196,3 +192,10 @@ func sync(car:Dictionary,v:Dictionary,here:bool,dt:float) -> void:
 		for key in ["feed","grid","idle","burst","jet"]:
 			if signal_state.has(key):
 				signal_state[key]=maxf(0.,signal_state[key]-dt)
+
+## Малая ветвь на боковые сопла направляющей. Вызывается после
+## результативного зацепления, при наличии пара на один зуб.
+func bleed(v:Dictionary,seconds:float,aim:Vector3)->void:
+	v.heat=maxf(.0,stored(v)-seconds)
+	_pulse(v,"burst",BURST_PERIOD,aim)
+

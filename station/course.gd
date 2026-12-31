@@ -1,14 +1,5 @@
-extends RefCounted
-## Местные задания. Здесь нет ссылок на 3D-узлы. Состояние доступно даже
-## при выгруженной станции, а выполненную работу читаем из самой партии.
-const C=preload("res://core/catalog.gd")
-const SITE=0
-const Plan=preload("res://station/plan.gd")
-const TAGS=["К-17","Р-42","Т-09"]
-const SYMBOLS=["ЁЛКА","ЗВЕЗДА","КОЛЕСО"]
-const PLACES=["На тележке у вокзала","В штабеле во дворе за вокзалом","Под навесом на тропе к башне"]
-const PERSON=["Вера Ланская","Тимур Бекетов"]
-const ROLE=["Дежурная по станции","Механик"]
+extends "res://station/voices.gd"
+## Состояние дел, переходы и подтверждение операций на станции.
 const JIG=["Заводская","Широкая","Глубокая"]
 const MOMENT=19.+10./60.
 const NODES={
@@ -32,12 +23,6 @@ const ACTIONS={
 	"radio":"Включить громкоговоритель","post":"Заверить квитанцию",
 	"vera":"Поговорить с Верой","timur":"Поговорить с Тимуром"
 }
-const TITLES=["В окнах горит свет","Медная катушка","Проба сигнала","Квитанция № 001","Огни во дворе"]
-var run
-var state:Dictionary
-var card:Dictionary={}
-var actor:=""
-var object:=""
 var revision:=0
 
 func _init(session) -> void:
@@ -52,93 +37,35 @@ func _init(session) -> void:
 		"door":{},"calls":0,"clock":run.d.clock,"round":0,"patrol":0.0,
 		"actors":{},"misses":{},"jig":0,"selected":-1,"log_read":false,"ring":-10.,
 		"journal":false,"demo":false,"morning":false},false)
+	setup_notes()
 
-func fixed() -> bool:
-	return run.d.restored.get(SITE,false)
+func destination(id:int)->String:
+	if id<0 or id>=TITLES.size() or flags()[id]:return ""
+	if id==1 and state.pointed and state.guess>=0 and not state.part:return "box%d"%state.guess
+	return _destination(id) if assistance(id)>=3 else ""
 
-func lit() -> bool:
-	return run.d.cars.get(0,{}).get("powered",false) or run.clear_fraction(0)>=1.
-
-func shipped() -> bool:
-	return run.d.cars.get(0,{}).get("shipped",false) or run.clear_fraction(0)>=1.
-
-func pouch() -> bool:
-	return run.d.delivered.has(0)
-
-func knows() -> bool:
-	return pouch() or state.plate
-
-func mark() -> String:
-	return "«"+SYMBOLS[state.seal].to_lower()+"», "+TAGS[state.seal]
-
-func signed() -> bool:
-	return state.signed
-
-func flags() -> Array:
-	return [state.grid,state.coil,fixed(),state.signed,state.yard]
-
-func status(id:int) -> String:
-	match id:
-		0:
-			if state.grid:return "В зале работает электричество. Ставни открыты."
-			if lit():return "Поднимите рубильник в зале ожидания. Питание от вагона уже есть."
-			return "Освободите вход в № 001 и включите щиток справа от двери."
-		1:
-			if state.coil:return "Тимур получил катушку. Привод готов к испытанию."
-			if state.part:return "Зайдите во двор за вокзалом. Положите катушку на верстак у Тимура."
-			if knows():return "Ищите ящик с клеймом "+mark()+". "+PLACES[state.seal]+"."
-			return "Сравните клейма на ящиках с табличкой башни или накладной из сумки № 001."
-		2:
-			if fixed():return "Сигнал проверен. Мастерская меняет профиль инструмента бесплатно."
-			if not state.grid or not state.coil:return "Восстановите питание и соберите привод в мастерской."
-			return "Проверьте сигнал у семафора слева от вокзала."
-		3:
-			if state.signed:return "В журнале появилась отметка о приёме первого груза."
-			if not state.grid:return "Сначала верните свет в зал. Затем проверьте почтовый лоток № 001."
-			if shipped():return "Отправка засчитана. Поставьте штамп в журнале у Веры."
-			return "Сдайте лёд с порога № 001 через почтовый лоток."
-		4:
-			if state.yard:return "Лампы горят. В сумерках видно обе дорожки к башне."
-			if not state.grid:return "Подайте питание в зал. Дворовая линия начинается у дома обходчика."
-			return "Включите фонари на крыльце дома за штабелем посылок."
-	return ""
-
-func destination(id:int) -> String:
+func _destination(id:int) -> String:
 	match id:
 		0:return "board" if lit() else "power"
 		1:return "bench" if state.part else ("box%d"%state.seal if knows() else "tower")
 		2:
-			if not state.grid:return destination(0)
-			if not state.coil:return destination(1)
+			if not state.grid:return _destination(0)
+			if not state.coil:return _destination(1)
 			return "key"
 		3:
-			if not state.grid:return destination(0)
+			if not state.grid:return _destination(0)
 			return "log" if shipped() else "port"
-		4:return "yard" if state.grid else destination(0)
+		4:return "yard" if state.grid else _destination(0)
 	return ""
 
 func short_goal() -> Array:
 	var id:int=state.selected
 	if id<0 or id>=TITLES.size() or flags()[id]:return []
 	var key:=destination(id)
+	if key.is_empty():return []
 	var caption:String={"board":"Рубильник в зале","key":"Семафор","power":"Щиток № 001",
 		"tower":"Клеймо на башне","log":"Журнал Веры","bench":"Верстак","port":"Лоток № 001","yard":"Крыльцо обходчика"}.get(key,"Ящик "+TAGS[state.seal])
 	return [caption,NODES[key]]
-
-func track(id:int) -> void:
-	if id>=0 and id<TITLES.size() and not flags()[id]:
-		state.selected=id
-		state.accepted[id]=true
-	else:state.selected=-1
-
-func _advance(id:int) -> void:
-	if state.selected!=id and state.selected!=-1:return
-	state.selected=-1
-	if id==3:return
-	for next in [0,1,2,3]:
-		if not flags()[next] and (next!=3 or state.accepted.has(3)):
-			track(next)
-			break
 
 func tick_clock() -> bool:
 	var t:float=run.d.clock
@@ -162,14 +89,9 @@ func label(id:String,inside:bool=false) -> String:
 	if id=="board" and state.grid:return "Проверить питание"
 	return ACTIONS.get(id,"Осмотреть")
 
-func _view(name_text:String,kicker:String,body:String,options:Array,extra:String="") -> void:
-	card={"name":name_text,"kicker":kicker,"body":body,"rows":options,"extra":extra}
-
-func _speak(who:int,body:String,options:Array) -> void:
-	_view(PERSON[who],ROLE[who],body,options)
-
 func open(id:String) -> void:
 	state.visited=true
+	if state.guide==id:state.guide=""
 	object=id
 	actor=id if id in ["vera","timur"] else ""
 	if actor!="":
@@ -178,63 +100,22 @@ func open(id:String) -> void:
 		_talk(id,repeat)
 	else:_inspect(id)
 
-func _talk(id:String,again:bool) -> void:
-	if id=="vera":
-		var intro:="С возвращением. " if again else "Я Вера, сегодня дежурю. "
-		var text:=""
-		var replies:=[]
-		if fixed():
-			text="Сигнал виден до самого поворота. А вот за поворотом по-прежнему тихо."
-			replies.append(["Как прошёл вызов?","air"])
-		elif state.grid:
-			text="Вчера я читала расписание при свече. Сегодня видно даже мелкий шрифт."
-			if state.coil:replies.append(["Проверим семафор вместе.","test"])
-			else:replies.append(["Что ещё осталось?","parts"])
-		elif lit():
-			text="В почтовом свет уже есть. Мы можем запитать от него весь зал. Остался рубильник на стене, слева от стойки."
-			replies.append(["Я включу его.","power"])
-		else:
-			text="Вон тот красный почтовый видите? У него свой аккумулятор. Если включить щиток у двери, мы вернём свет в зал."
-			replies.append(["Возьмусь за питание.","power"])
-		if not state.signed and state.grid:replies.append(["Что за квитанция?","mail"])
-		if not fixed():replies.append(["С кем вы держите связь?","air"])
-		else:replies.append(["Узнать про мастерскую.","tools"])
-		replies.append(["До встречи." if fixed() else "Зайду позже.","leave"])
-		_speak(0,intro+text,replies)
-	else:
-		var hello:="Снова в гости? " if again else "Тимур. Я здесь за всю механику. "
-		var replies:=[]
-		var body:=""
-		if fixed():
-			body="Реле щёлкает как часы. У нас с тобой уговор. Верстак твой, меняй заточку хоть каждый рейс."
-			replies.append(["Что даёт заточка?","tools"])
-		elif state.coil:
-			body="Привод собран. Хочешь увидеть, как взлетит крыло? Подай ток и проверь рычаг на самом семафоре."
-			replies.append(["Иду проверять.","test"])
-		elif state.part:
-			body="Ну и глаз! Ты уже нашёл катушку. Положи на верстак у дальней стены. Я зажму контакты."
-			replies.append(["Идём к верстаку.","parts"])
-		else:
-			body="Без катушки крыло семафора не поднять. Мне прислали три ящика. Вскрывать все нельзя, два опломбированы для соседей."
-			replies.append(["Я найду катушку.","parts"])
-		replies.append(["А как же водонапорная башня?","tower_story"])
-		replies.append(["Загляну позже.","leave"])
-		_speak(1,hello+body,replies)
-
 func _inspect(id:String) -> void:
 	if id.begins_with("box"):
 		var n:=int(id.right(1))
-		var note:String="В накладной из сумки значится "+mark()+"." if pouch() else ("На водомере то же клеймо, что на нужной катушке. Ищем "+mark()+"." if state.plate else "На сургуче метка мастерской. Проверьте накладную в сумке № 001 или табличку на башне.")
+		var note:="Под шнуром сложена вдвое бирка. На лицевой стороне — номер и рисунок на сургуче. Адрес под загибом."
 		var rows:=[]
 		if not state.part and not state.misses.has(n):
-			rows.append(["Сверить пломбу и взять катушку","take_box"])
-		elif state.part and n==state.seal: note="Эту катушку вы уже забрали."
+			rows.append(["Отогнуть уголок бирки","take_box"])
+			rows.append(["Свериться с ведомостью","papers"])
+		elif state.part and n==state.seal: note="Ящик пуст. На дне остался отпечаток медных витков."
 		else:note="Эта посылка для соседнего поста. Пломба цела."
 		rows.append(["Оставить на месте","leave"])
 		_view("Ящик "+TAGS[n],"ПОЧТА   /   "+SYMBOLS[n],note,rows,"box"+str(n))
 		return
 	match id:
 		"yard":
+			remember("yard")
 			if state.yard:
 				_view("Двор освещён","ДОМ ОБХОДЧИКА","Тропа к башне больше не теряется в темноте. На стекле с внутренней стороны проступил отпечаток ладони.",[["Отойти","leave"]])
 			elif state.grid:
@@ -242,35 +123,58 @@ func _inspect(id:String) -> void:
 			else:
 				_view("Записка на щитке","ДОМ ОБХОДЧИКА","На дверце карандашом выведено «Вера, как будет свет в зале, включи во дворе. А то в метель из-за ёлок не видно дома».",[["Помочь с питанием","accept0"],["Запомнить и вернуться позже","leave"]])
 		"board":
+			remember("feed")
 			if state.grid:
 				_view("Рабочий ввод","ЭЛЕКТРОЩИТОВАЯ","Горят лампы зала и подсветка циферблата. На привод семафора подано напряжение.",[["Проверить следующие работы","tasks"],["Закрыть","leave"]])
 			elif lit():
 				_view("Резерв от № 001","ЭЛЕКТРОЩИТОВАЯ","Зелёный огонёк на входе. Вольтметр показывает 24 В. Контакты уже под напряжением.",[["Поднять рубильник","connect"],["Оставить как есть","leave"]])
 			else:
-				_view("Вход обесточен","ЭЛЕКТРОЩИТОВАЯ","Подпись на проводе ведёт к почтовому вагону № 001. Щиток внутри справа от входа.",[["Отметить щиток на поезде","accept0"],["Закрыть","leave"]])
+				_view("Вход обесточен","ЭЛЕКТРОЩИТОВАЯ","Подпись на проводе ведёт к почтовому вагону № 001. Щиток внутри справа от входа.",[["Заняться питанием","accept0"],["Закрыть","leave"]])
 		"tower":
 			state.plate=true
-			if not state.part:track(1)
-			_view("Мастерская пути","ТАБЛИЧКА НА ВОДОМЕРЕ","У насоса и семафора одинаковая обмотка. На табличке выбито "+mark()+".\n"+PLACES[state.seal]+" есть ящик с таким клеймом.",[["Запомнить маркировку","leave"]],"box%d"%state.seal)
+			if not state.part and state.selected<0:track(1)
+			var body:=watermark()
+			save_source("plate",body)
+			var row:=[["Снять оттиск в блокнот","leave"]]
+			if not state.part:row.push_front(["Приложить к ведомости","papers"])
+			else:body+=" Знакомый знак с упаковки."
+			_view("Заводское клеймо","ТАБЛИЧКА НА ВОДОМЕРЕ",body,row,"plate")
 		"key":
-			if fixed():_view("Проба пройдена","СЕМАФОР  /  01","Контрольная лампа горит ровно. Металлическое крыло встало на упор. Состав остаётся на месте.",[["Закрыть","leave"]])
+			remember("keys")
+			record_rule()
+			if fixed():_view("Проба пройдена","СЕМАФОР  /  01","Контрольная лампа горит ровно. Металлическое крыло встало на упор. Состав остаётся на месте.",[["Отойти","leave"]])
 			elif state.grid and state.coil:
-				_view("Оба контакта готовы","СЕМАФОР  /  01","Вера следит за сигналом. Рычаг проверяет только местную линию. За стеклом заметно дрожит стрелка.",[["Потянуть рычаг","signal"],["Проверю позже","leave"]])
-			else:_view("Крыло опущено","СЕМАФОР  /  01",status(2),[["Отметить следующую работу","accept2"],["Закрыть","leave"]])
+				if state.verified:_verified()
+				elif not state.input.is_empty():_keyboard()
+				else:
+					var words:="Под крышкой два контакта. На обороте приклеена копия из журнала ремонта."
+					if state.winding==0:words="На старой табличке выбито «Повтори все три вспышки в том же порядке»."
+					_view("Ключ семафора","СЕМАФОР  /  01",words,[["Вызвать дежурную","call"],["Прочесть записи","see_notes"],["Вернуться позже","leave"]])
+			else:_view("Крыло опущено","СЕМАФОР  /  01","На крышке — рисунок двух контактов. "+status(2),[["Взяться за проверку","accept2"],["Отойти","leave"]])
 		"bench":
+			remember("bench")
+			record_sleeve()
+			var sleeve:String=state.sources.get("sleeve","")
 			if fixed():_jig()
-			elif state.coil:_view("Привод собран","МАСТЕРСКАЯ",status(2),[["Отметить работу","accept2"],["Закрыть","leave"]])
-			elif state.part:_view("Медная катушка","МАСТЕРСКАЯ","На колодке две свободные клеммы. По маркировке подходит катушка "+TAGS[state.seal]+".",[["Поставить катушку в реле","fit"],["Сохранить до встречи с Тимуром","leave"]])
-			else:_view("На верстаке","МАСТЕРСКАЯ",status(1),[["Найти отправление","accept1"],["Закрыть","leave"]])
+			elif state.coil:_view("Привод собран","МАСТЕРСКАЯ",sleeve+" "+status(2),[["Отметить работу","accept2"],["Закрыть","leave"]])
+			elif state.part:_view("Медная катушка","МАСТЕРСКАЯ","На колодке две свободные клеммы. "+sleeve,[["Поставить катушку в реле","fit"],["Оставить в рюкзаке","leave"]])
+			else:_view("На верстаке","МАСТЕРСКАЯ",sleeve+" "+status(1),[["Найти отправление","accept1"],["Закрыть","leave"]])
 		"log":
 			state.log_read=true
+			remember("log")
+			record_rule()
 			var rows:=[]
 			if state.grid and not state.signed:
 				rows.append(["Поставить почтовый штамп","sign"] if shipped() else ["Проверить приём льда","mail"])
 			rows.append(["Что в графе ответа?","listen"])
+			if state.winding!=0:rows.append(["Карандашом на полях","read_rule"])
+			if not state.part:rows.append(["Открыть ведомость посылок","papers"])
 			rows.append(["Положить журнал","leave"])
 			_view("Журнал вызовов","ПОСТ  01    /    ИНЕЙ","Вера аккуратно меняет карандаш на красный перед каждым вызовом. Для ответа у неё синий. Его даже не точили.",rows,"log")
-		"radio":_view("Частота поста","СВЯЗЬ   /   ОЛЬХОВАЯ","Слышно, как ветер трётся о крышу тамбура. За шумом приёмника уже давно не разобрать голосов.",[["Послушать линию","listen"],["Отойти","leave"]])
+		"radio":
+			var rows:=[["Послушать линию","listen"],["Отойти","leave"]]
+			if state.grid and not fixed():rows.insert(1,["Послушать местный вызов","call"])
+			_view("Частота поста","СВЯЗЬ   /   ОЛЬХОВАЯ","На шкале две метки. Дальняя подписана «Ольховая». У ближней нацарапано «Наш семафор».",rows)
 		_ :card={}
 
 func _jig() -> void:
@@ -286,6 +190,8 @@ func reply(code:String) -> bool:
 	for row in card.get("rows",[]):
 		if row[1]==code:allowed=true
 	if not allowed:return false
+	if code.begins_with("fox") or code.begins_with("post_"):return _deal(code)
+	if _conversation(code):return true
 	if code=="leave":
 		card={}
 		return true
@@ -300,39 +206,54 @@ func reply(code:String) -> bool:
 		card={}
 		return true
 	match code:
-		"again":_talk(actor,true)
-		"air":
-			_speak(0,"С Ольховой. Каждый вечер в 19:10 зову их. Журнал на стойке. Даже пустую строку надо заверить подписью.",[["А что на линии?","listen"],["Вернуться к делу.","again"],["Уйду пока.","leave"]])
-		"power":
-			track(0)
-			_speak(0,status(0),[["Хорошо.","leave"],["Ещё вопрос.","again"]])
-		"parts":
-			track(1)
-			_speak(1 if actor=="timur" else 0,status(1)+(" Сумка уже у вас." if pouch() and not state.part else ""),[["Пойду посмотрю.","leave"],["Ещё вопрос.","again"]])
-		"tower_story":
-			_speak(1,"Когда связь пропала, я оставил в башне записку и две пары сухих рукавиц. Каждую неделю проверяю. Всё там.",[["А где искать катушку?","parts"] if not state.coil else ["Вернуться к делу.","again"],["До встречи.","leave"]])
-		"tools":_speak(0 if actor=="vera" else 1,"Верстак у дальней стены мастерской. Там можно менять ширину и глубину следа. Вернёшься с другой задачей — поставим другую насадку.",[["Спасибо.","leave"]])
-		"test":
-			track(2)
-			_speak(0 if actor=="vera" else 1,status(2),[["Договорились.","leave"]])
-		"mail":
-			track(3)
-			_view("Первое отправление","ПОЧТА   /   ПРОВЕРКА",status(3)+" Вера хранит все квитанции до восстановления связи.",[["Проверю.","leave"]])
-		"listen":
-			state.ring=run.d.elapsed
-			run.sound.emit("radio")
-			_view("Ольховая, приём","ЖУРНАЛ   /   19:10","В графе ответа ставят только время. Вся колонка чистая. Под обложкой лежат шесть готовых к отправке конвертов без штемпеля.",[["Закрыть","leave"]],"log")
-		"take_box":
-			var n:=int(object.right(1))
+		"papers":
 			if state.part:return false
-			track(1)
+			_sheet()
+		"copy0","copy1","copy2":
+			if not knows() or state.part or state.guess>=0:return false
+			var n:=int(code.right(1))
+			var matched:=compare(n)
+			run.sound.emit("switch" if matched else "tool")
+			_sheet(n if not matched else -1)
+		"copy_pin":
+			if not mark_choice():return false
+			card={}
+		"read_rule":
+			if object!="log":return false
+			_view("Запись Тимура","ЖУРНАЛ   /   РЕМОНТ",state.sources.rule,[["Перевернуть страницу","from_rule"],["Закрыть журнал","leave"]])
+		"from_rule":
+			if object!="log":return false
+			_inspect("log")
+		"see_notes":
+			if object!="key":return false
+			var paper:String=state.sources.get("sleeve","")+"\n"+state.sources.get("rule","")
+			if state.winding==0:paper="Этот ключ принимает прямой повтор вызова."
+			_view("Записи о реле","СЕМАФОР   /   БЛОКНОТ",paper,[["Вернуться к ключу","notes_key"],["Закрыть","leave"]],"line" if state.heard else "")
+		"notes_key":
+			if object!="key":return false
+			if state.heard:_keyboard()
+			else:_inspect("key")
+		"call","pulse0","pulse1","clear_key","confirm_key":
+			return _pulse(code)
+		"take_box":
+			if not object.begins_with("box"):return false
+			var n:=int(object.right(1))
+			if state.part or state.misses.has(n):return false
+			if state.selected<0:track(1)
 			if n!=state.seal:
 				state.misses[n]=true
-				_view("Чужая пломба","СОРТИРОВКА","Получатель на обороте бирки другой. "+status(1),[["Оставить ящик","leave"]])
+				_view("Чужая почта","СОРТИРОВКА","На внутреннем ярлыке — «"+ROUTES[n]+"». Пломба цела. Рисунок с неё можно вычеркнуть из ведомости.",[["Оставить ящик","leave"]],"box%d"%n)
 			else:
-				state.part=true
-				run.sound.emit("loot")
-				_view("Катушка на месте","СОРТИРОВКА","Под промасленной бумагой лежит катушка 24 В. В мастерской во дворе её ждёт Тимур.",[["Отнести в мастерскую","leave"]])
+				_view("Иней. Мастерская","ОБОРОТ БИРКИ","«Получить под расписку. Для привода семафора, 24 В». Пломба совпадает с маленьким оттиском на внутренней стороне.",[["Снять пломбу и взять катушку","unseal"],["Оставить закрытым","leave"]],"box%d"%n)
+		"unseal":
+			if object!="box%d"%state.seal or state.part or state.coil:return false
+			state.part=true
+			state.guess=-1
+			state.pointed=false
+			state.help[1]=0
+			run.sound.emit("loot")
+			run.possession.emit(-4,"Медная катушка","В рюкзаке  ·  Для реле в мастерской")
+			_view("Катушка на месте","СОРТИРОВКА","Под промасленной бумагой — сухая медь. Снаружи ящик уже взялся инеем.",[["Убрать в рюкзак","leave"]])
 		"wire":
 			if not state.grid or state.yard or object!="yard":return false
 			state.yard=true
@@ -350,12 +271,13 @@ func reply(code:String) -> bool:
 		"fit":
 			if state.coil or not state.part or object!="bench":return false
 			state.coil=true
+			if state.guide=="timur" and state.get("guide_for",-1)<0:state.guide=""
 			_advance(1)
 			run.sound.emit("place")
 			run.notify("Привод семафора собран","good")
 			card={}
 		"signal":
-			if not state.grid or not state.coil or fixed() or object!="key":return false
+			if not state.grid or not state.coil or not state.verified or fixed() or object!="key":return false
 			run.d.restored[SITE]=true
 			state.patrol=1.
 			_advance(2)
@@ -377,3 +299,84 @@ func reply(code:String) -> bool:
 		_:return false
 	revision+=1
 	return true
+
+func _verified()->void:
+	_view("Ответ принят","СЕМАФОР  /  01","Все три контакта замкнулись. Из зала отозвался звонок. Под пальцами чуть дрогнула рукоятка.",[["Потянуть рычаг","signal"],["Вернуться позже","leave"]],"line")
+
+func _keyboard(note:String="")->void:
+	var rows:=[]
+	var text:="На ленте три вспышки. Как ответить через это реле?"
+	if state.winding==0:text="Верните три сигнала в том же порядке."
+	if state.input.length()<3:
+		rows.append(["Короткий контакт","pulse0"])
+		rows.append(["Длинный контакт","pulse1"])
+	else:
+		rows.append(["Передать ответ","confirm_key"])
+		text="Проверьте длину трёх отметок перед отправкой."
+	if not note.is_empty():text=note
+	if not state.input.is_empty():rows.append(["Очистить ответ","clear_key"])
+	if state.winding!=0:rows.append(["Сверить записи о реле","see_notes"])
+	rows.append(["Повторить вызов","call"])
+	rows.append(["Закрыть крышку","leave"])
+	_view("Местная линия","Иней   /   Ключ семафора",text,rows,"line")
+
+func _pulse(code:String)->bool:
+	if object not in ["key","radio"] or not state.grid or fixed():return false
+	if object=="key" and (not state.coil or state.verified):return false
+	if code=="call":
+		if not state.heard:state.help[2]=0
+		state.heard=true
+		remember("keys")
+		record_rule()
+		save_source("strip",strip_text())
+		if state.coil:record_sleeve()
+		if object=="radio":
+			_view("Вызов из зала","СВЯЗЬ   /   СЕМАФОР","В стекле отражаются три вспышки. Ленту с записью можно вынуть. На обороте — пометка Тимура.",[["Повторить","call"],["Записать в блокнот","leave"]],"line")
+		else:_keyboard()
+		card["play"]=true
+		return true
+	if object!="key" or not state.heard:return false
+	match code:
+		"pulse0","pulse1":
+			if state.input.length()>=3:return false
+			state.input+=code.right(1)
+			run.sound.emit("tap"+code.right(1))
+			_keyboard()
+		"clear_key":
+			state.input=""
+			_keyboard()
+		"confirm_key":
+			if state.input.length()!=3:return false
+			if state.input==answer():
+				state.verified=true
+				run.sound.emit("station")
+				_verified()
+			elif state.winding!=0:
+				state.echo+=1
+				_keyboard("Реле щёлкнуло, но крыло осталось на месте. Ваш ответ виден на нижней ленте.")
+			else:
+				var pos:=0
+				while message()[pos]==state.input[pos]:pos+=1
+				var words:String=["Первая","Вторая","Третья"][pos]
+				words+=" вспышка закончилась раньше, чем вы отпустили ключ." if message()[pos]=="0" else " вспышка ещё горела, когда контакт уже разомкнулся."
+				state.input=state.input.left(pos)
+				state.echo+=1
+				_keyboard(words+" Попробуйте с этого места.")
+		_:return false
+	return true
+
+func _sheet(wrong:int=-1)->void:
+	var rows:=[]
+	var text:="На листе Веры отпечатаны все три пломбы. У обмотки для «Инея» такой же знак, как на водомере."
+	if state.guess>=0:
+		text="Оттиски совпали. "+PLACES[state.guess]+" — ящик "+TAGS[state.guess]+". Остаётся проверить адрес под уголком бирки."
+		rows.append(["Снять указатель" if state.pointed else "Показать путь к ящику","copy_pin"])
+	elif knows():
+		text="Приложите оттиск к одной из трёх пломб. Чужой сургуч можно оставить целым."
+		if wrong>=0:text="На выбранной пломбе "+FIGURES[wrong]+". Оттиск из блокнота выглядит иначе. Эту посылку оставим соседям."
+		for n in 3:
+			if n in state.misses or n in state.crossed:continue
+			rows.append([TAGS[n]+"    ·    "+SYMBOLS[n].capitalize(),"copy%d"%n])
+	else:remember("vera_freight")
+	rows.append(["Убрать в блокнот","leave"])
+	_view("Три отправления","Почтовый двор   /   Ведомость",text,rows,"manifest")

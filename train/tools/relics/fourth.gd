@@ -416,7 +416,7 @@ func ledger():
 	stamp(table+Vector3(.51,.498,.004),"№",.044,HAZEL,.126,I,true)
 	for j in 7:
 		var y:=.369-j*.126
-		var pen:=VELVET if j!=4 else LACQUER
+		var pen:=BLUE_VELVET if j!=4 else LACQUER
 		stamp(table+Vector3(-.479,y,.007),str(7+(j>>1)).pad_zeros(2),.069,pen,.146)
 		stamp(table+Vector3(-.161,y,.007),"08:00" if j%2==0 else "20:00",.058,pen,.247)
 		paper_notes(table+Vector3(.21,y,.009),.311,1,.081,pen,Basis(Z,-.064+j*.022))
@@ -427,8 +427,8 @@ func ledger():
 	var b:=Basis(Z,-.289)
 	stamp(seal+b.y*.066,"ИНЕЙ",.066,LACQUER,.231,b,true)
 	star(seal-b.y*.063,.079,LACQUER,b)
-	foil(f+Vector3(-.226,-.801,.009),.617,.007,VELVET)
-	paper_notes(f+Vector3(-.226,-.773,.017),.386,1,.209,VELVET,Basis(Z,.109))
+	foil(f+Vector3(-.226,-.801,.009),.617,.007,BLUE_VELVET)
+	paper_notes(f+Vector3(-.226,-.773,.017),.386,1,.209,BLUE_VELVET,Basis(Z,.109))
 	# Загнутый угол и закладка.
 	var tab:=f+Vector3(.705,-.933,.017)
 	tri(tab,tab-X*.216,tab+Y*.193,Z,0xdeac67)

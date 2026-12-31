@@ -58,7 +58,7 @@ func sonde():
 		var b:=Basis(Z,-s*.105)*Basis(X,-.524)
 		box(fin,Vector3(.283,.273,.066),GOLDEN,.009,b)
 		for j in 3:
-			foil(fin+b*Vector3(.081*(j-1),0,.034),.072,.243,VELVET,b)
+			foil(fin+b*Vector3(.081*(j-1),0,.034),.072,.243,BLUE_VELVET,b)
 			for k in 4:
 				foil(fin+b*Vector3(.081*(j-1),-.073+k*.047,.035),.069,.008,LENS,b)
 	rod(base-Y*.249,base-Y*.373,.018,NICKEL)
@@ -148,9 +148,9 @@ func pen():
 	var cartouche:=well+Z*.299
 	soft(cartouche,Vector3(.39,.221,.044),PARCHMENT,.021)
 	border(cartouche+Z*.024,.359,.193,.011,PATINA)
-	stamp(cartouche+Z*.026,"ТЕЛЕГРАФ",.058,VELVET,.328,I,true)
-	foil(cartouche+Y*.056+Z*.024,.259,.009,VELVET)
-	foil(cartouche-Y*.056+Z*.024,.259,.009,VELVET)
+	stamp(cartouche+Z*.026,"ТЕЛЕГРАФ",.058,BLUE_VELVET,.328,I,true)
+	foil(cartouche+Y*.056+Z*.024,.259,.009,BLUE_VELVET)
+	foil(cartouche-Y*.056+Z*.024,.259,.009,BLUE_VELVET)
 	var seal:=well+Vector3(.744,-.085,.106)
 	drum(seal,Y,.181,.113,GOLDEN)
 	for j in 21:

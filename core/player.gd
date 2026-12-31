@@ -6,6 +6,7 @@ const S=preload("res://core/session.gd")
 
 var camera:=Camera3D.new()
 var lantern:=SpotLight3D.new()
+var optics=preload("res://core/optics.gd").new()
 var hands
 var game
 var run
@@ -17,14 +18,25 @@ var look:=Vector2.ZERO
 var step:=0.
 var animate:=0.
 var last_floor:=false
-var cross:Dictionary={}
-var probe:Dictionary={}
+# Между физическими тактами игра может уйти в диалог или выгрузить
+# участок. Ссылка в результате запроса не продлевает жизнь телу.
+var cross:Dictionary={}:
+	get:
+		if not cross.is_empty() and not is_instance_id_valid(cross.collider_id):
+			cross={}
+		return cross
+var probe:Dictionary={}:
+	get:
+		if not probe.is_empty() and not is_instance_id_valid(probe.collider_id):
+			probe={}
+		return probe
 var hit_time:=0.
 var hit_amount:=0.
 var hit_kind:=0
 var speed:=0.
 var footsteps:=0.
 var gamepad_walk:=Vector2.ZERO
+var wait_release:=false
 const Doorway=preload("res://core/doorway.gd")
 var doorway=Doorway.new()
 var foot_of_ramp:=Vector3.ZERO
@@ -32,8 +44,13 @@ var package
 var package_target:=false
 var package_focus:=false
 var package_hint:=false
+var coupling
+var side_focus:=false
+var side_close:=false
 var ramp_index:=-1
 var target_ramp:=false
+const Anchor=preload("res://core/anchor.gd")
+var anchor
 var cable:MeshInstance3D
 var hook:=Vector3.ZERO
 var hooked:=false
@@ -70,21 +87,23 @@ func setup(owner_game) -> void:
 	camera.add_child(lantern)
 	lantern.light_color=Color("#fff6e2")
 	lantern.light_energy=3.1
-	lantern.spot_range=23.
-	lantern.spot_angle=38.
+	optics.adjust(self)
 	lantern.spot_angle_attenuation=2.3
 	lantern.position=Vector3(.1,-.12,0.)
 	lantern.visible=run.d.get("lantern",false)
 	hands=Hands.new()
 	camera.add_child(hands)
 	hands.equip(run.d.tool,true)
-	_make_line()
+	anchor=Anchor.new(self)
 	miner=Miner.new(run)
+	miner.bind(self)
 	miner.start.connect(func(sec,alt):
 		hands.strike(sec,alt,target_ramp)
 		game.audio.swing(run.d.tool,sec,alt,target_ramp))
 	miner.contact.connect(_impact)
+	var saved_hook=run.d.get("anchor",{})
 	warp(run.d.player,run.d.yaw,run.d.pitch)
+	anchor.restore(saved_hook)
 
 func warp(pos:Vector3,angle:float,tilt:float) -> void:
 	release_hook()
@@ -107,6 +126,9 @@ func warp(pos:Vector3,angle:float,tilt:float) -> void:
 	last_floor=false
 	speed=0.
 
+func guard_actions()->void:
+	wait_release=Input.is_action_pressed("primary") or Input.is_action_pressed("secondary")
+
 func event(e:InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		var s:float=prefs.opts.sensitivity*.011
@@ -119,20 +141,23 @@ func event(e:InputEvent) -> void:
 			rotation.y=yaw
 			camera.rotation.x=pitch
 	elif e.is_action_pressed("winch") and run.d.riding<0 and game.placement<0:
-		if hooked: release_hook()
-		elif run.d.mods.get("winch",false): _attach()
+		if hooked: anchor.detach(Input.is_action_pressed("sprint"))
+		elif run.d.mods.get("winch",false): anchor.attach()
 	elif e.is_action_pressed("light"):
+		if run.d.riding>=0 and game.fleet.pilot.toggle_lamp():return
 		lantern.visible=not lantern.visible
 		run.d.lantern=lantern.visible
 		game.audio.cue("switch")
 	elif e.is_action_pressed("jump"):
-		step_buffer=.18
+		if run.d.riding<0 and not anchor.step_up():step_buffer=.18
 	elif e.is_action_pressed("primary") or e.is_action_pressed("secondary"):
+		wait_release=false
 		if game.placement>=0:
 			if e.is_action_pressed("primary"): game.confirm_place()
 			else: game.cancel_place()
 		elif run.d.riding>=0:
 			game.fleet.request_work=true
+			game.fleet.request_roof=e.is_action_pressed("secondary")
 		else:
 			miner.press(e.is_action_pressed("secondary"))
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -162,6 +187,12 @@ func look_ray(reach:float,mask:int=11) -> Dictionary:
 func update_cursor() -> void:
 	probe=look_ray(30.)
 	cross=probe if not probe.is_empty() and camera.global_position.distance_to(probe.position)<3.45 else {}
+	if not cross.is_empty() and cross.collider.has_meta("loose_ice"):
+		# Рыхлый скол ловит замах, но не закрывает доступное действие за ним.
+		# Настоящий слой льда или стенка между нами и ручкой остаётся преградой.
+		var behind:=look_ray(3.45,3)
+		if not behind.is_empty() and behind.collider.get_meta("action","") in ["door","secret","breaker","loot","bonus","ignition"]:
+			cross=behind
 
 	ramp_index=C.index_at(position.z)
 	foot_of_ramp=Vector3.ZERO
@@ -170,16 +201,35 @@ func update_cursor() -> void:
 	package=null
 	package_focus=false
 	package_hint=false
+	coupling=null
+	side_focus=false
+	side_close=false
 	package_target=false
 	if run.d.riding<0 and game.placement<0 and position.x>1.55 and game.route.services.has(ramp_index):
 		_package_probe(game.route.services[ramp_index].package)
-	if run.d.riding>=0 or game.placement>=0 or position.x<1.38 or position.x>7.5: return
-	if absf(position.z+20.*ramp_index-5.8)>4.: return
+		_side_probe(game.route.services[ramp_index].side_post)
+	if run.d.riding>=0 or game.placement>=0 or position.x<1.38 or position.x>7.5 or absf(position.z+20.*ramp_index-5.8)>4.:
+		doorway.guide.refresh(self)
+		return
 	if game.route.ramp_blocked(ramp_index):
 		foot_of_ramp=game.route.cars[ramp_index].get_ramp_obstacle()
 		target_ramp=_aimed_at_ramp(probe)
 	elif game.route.detailed.has(ramp_index) and run.d.cars.get(ramp_index,{}).get("open",false) and position.y<2.:
 		doorway.update(self,ramp_index,game.route.fields[ramp_index])
+	doorway.guide.refresh(self)
+
+func _side_probe(post)->void:
+	if not post or not post.visible or (post.index==3 and package):return
+	var gap:Vector3=post.mount-camera.global_position
+	if gap.length()>9. or camera.is_position_behind(post.mount):return
+	coupling=post
+	var head:Vector3=-camera.global_basis.z
+	side_focus=head.cross(gap).length()<.69
+	if post.mark==Vector3.ZERO or not side_focus:return
+	var ray:Vector3=post.mark-camera.global_position
+	if ray.length()>run.range_of(run.d.tool) or head.dot(ray)<0. or head.cross(ray).length()>.15:return
+	if not probe.is_empty() and probe.position.distance_to(camera.global_position)<ray.length()-.26:return
+	side_close=true
 
 func _package_probe(bag) -> void:
 	if not bag or not bag.visible or position.distance_to(bag.pickup)>11. or camera.is_position_behind(bag.pickup):return
@@ -188,12 +238,27 @@ func _package_probe(bag) -> void:
 	var forward:Vector3=-camera.global_basis.z
 	var dist:float=forward.cross(to_bag).length()
 	package_focus=dist<.995
-	package_hint=prefs.opts.hints and run.d.objective and S.weight(run.d.bag)<run.value("bag")-.002 and (package_focus or (ramp_index==0 and 1 not in run.d.tools and run.d.sold>.001) or (camera.is_position_in_frustum(package.pickup) and to_bag.length()<=5.))
+	# В начале смотрим на ручку. Сумка появляется как выбор после первой
+	# продажи или сразу при наведении на окно. Игрок может снять её в любом порядке.
+	var opening:bool=ramp_index==0 and 1 not in run.d.tools
+	var on_route:bool=run.d.sold>.001 if opening else (camera.is_position_in_frustum(package.pickup) and to_bag.length()<=5.)
+	package_hint=prefs.opts.hints and run.d.objective and S.weight(run.d.bag)<run.value("bag")-.002 and (package_focus or on_route)
 	if package.mark==Vector3.ZERO or not package_focus:return
 	var rel:Vector3=package.mark-camera.global_position
 	if rel.length()>run.range_of(run.d.tool) or forward.dot(rel)<0. or forward.cross(rel).length()>.128:return
 	if not probe.is_empty() and probe.position.distance_to(camera.global_position)<rel.length()-.26:return
 	package_target=true
+
+func _covered_marker() -> bool:
+	if not prefs.opts.hints or not run.d.objective or run.d.riding>=0:return false
+	var p:Vector3=foot_of_ramp if foot_of_ramp!=Vector3.ZERO else doorway.point
+	if package_hint and package and (p==Vector3.ZERO or package_focus):
+		p=package.mark if package_focus and package.mark!=Vector3.ZERO else package.pickup
+	if side_focus and is_instance_valid(coupling):p=coupling.mark if coupling.mark!=Vector3.ZERO else coupling.mount
+	if p==Vector3.ZERO or not camera.is_position_in_frustum(p):return false
+	var screen:=camera.unproject_position(p)/camera.get_viewport().get_visible_rect().size
+	if run.d.tool==1 and screen.x>.473 and screen.x<.94 and screen.y>.165:return true
+	return screen.x>.535 and screen.x<.91 and screen.y>.215
 
 func _aimed_at_ramp(hit:Dictionary) -> bool:
 	# Край ступени может быть скрыт снегом или порогом. Точный контакт
@@ -212,13 +277,19 @@ func _aimed_at_ramp(hit:Dictionary) -> bool:
 		if hit.position.distance_to(camera.global_position)+.43<rel.length(): return false
 	return true
 
-func _impact(alt:bool) -> void:
+func contact(hit:Dictionary) -> Dictionary:
 	var tool_id:int=run.d.tool
-	var hit:=look_ray(run.range_of(tool_id))
+	if hit.has("collider") and hit.collider.get_meta("action","")=="rail_frame":
+		return game.route.rails.lever_cut(game.route,hit,run.range_of(tool_id),camera.global_position)
 	if _aimed_at_ramp(hit):
 		var contact:Vector3=game.route.cars[ramp_index].get_ramp_obstacle()
 		if contact!=Vector3.ZERO and contact.distance_to(foot_of_ramp)<.04:
 			hit={"ramp_id":ramp_index,"position":contact,"normal":Vector3.RIGHT,"stair":true}
+	elif side_close and is_instance_valid(coupling) and coupling.mark!=Vector3.ZERO:
+		var gap:Vector3=coupling.mark-camera.global_position
+		var field=game.route.fields[coupling.index]
+		if not field.is_rebuilding() and field.progress()==coupling.checked and gap.length()<=run.range_of(tool_id) and camera.global_basis.z.cross(gap).length()<.15 and (hit.is_empty() or hit.position.distance_to(camera.global_position)>=gap.length()-.26):
+			hit={"ramp_id":coupling.index,"position":coupling.mark,"normal":Vector3.RIGHT}
 	elif doorway.locked:
 		hit=doorway.strike(self,hit)
 	elif package_target and package and package.visible and package.mark!=Vector3.ZERO:
@@ -226,16 +297,20 @@ func _impact(alt:bool) -> void:
 		var field=game.route.fields[ramp_index]
 		if not field.is_rebuilding() and field.progress()==package.checked and gap.length()<=run.range_of(tool_id) and camera.global_basis.z.cross(gap).length()<.128 and (hit.is_empty() or hit.position.distance_to(camera.global_position)>=gap.length()-.26):
 			hit={"ramp_id":ramp_index,"position":package.mark,"normal":Vector3.RIGHT}
+	return hit
+
+func _impact(alt:bool) -> void:
+	var tool_id:int=run.d.tool
+	var hit:=contact(look_ray(run.range_of(tool_id)))
 	var kg:float=miner.strike(game.route,hit,-camera.global_basis.z,alt)
 	if kg>.0001:
-		hit_kind=run.ice_kind(hit.ramp_id if hit.has("ramp_id") else hit.collider.get_meta("ice_id"))
+		hit_kind=miner.special.kind if not miner.special.is_empty() else run.ice_kind(hit.ramp_id if hit.has("ramp_id") else hit.collider.get_meta("ice_id"))
 		hit_amount=kg
 		hit_time=.93
 		game.audio.hit(tool_id,kg,hit_kind,alt,hit.get('stair',false))
 		hands.impact(kg,hit_kind)
-		if S.weight(run.d.bag)>=run.value("bag")-.002:
-			if not game.logistics.send_capsule(position,false) and not (run.d.mods.get("swift",false) and run.d.swift.active):
-				run.notify("Рюкзак полон · время разгрузки","warn")
+		if miner.special.get("vehicle",-1)<0 and S.weight(run.d.bag)>=run.value("bag")-.002:
+			if not game.logistics.post_full(position):game.logistics.send_capsule(position,false)
 	else:
 		game.audio.cue("miss")
 
@@ -267,7 +342,7 @@ func tick(dt:float) -> void:
 		v=v.limit_length(1.)
 		var sprint:=Input.is_action_pressed("sprint")
 		var desired:=transform.basis*Vector3(v.x,0.,v.y)
-		desired*=run.value("boots")*(1.55 if sprint else 1.)
+		desired*=run.value("boots")*((1.829 if run.d.get("permits",{}).get("tea",false) else 1.55) if sprint else 1.)
 		var push:=48. if is_on_floor() else 22.
 		velocity.x=move_toward(velocity.x,desired.x,push*dt)
 		velocity.z=move_toward(velocity.z,desired.z,push*dt)
@@ -284,78 +359,46 @@ func tick(dt:float) -> void:
 			step_buffer=0.
 			game.audio.cue("jump")
 		step_buffer-=dt
-		if hooked: _pull(dt)
+		anchor.advance(dt,v)
 		last_floor=is_on_floor()
 		move_time+=dt
 		var attempt:=velocity
 		move_and_slide()
 		speed=Vector2(get_real_velocity().x,get_real_velocity().z).length()
-		_climb(dt,attempt)
+		if not hooked:_climb(dt,attempt)
 		lift=move_toward(lift,0.,dt*2.7)
 		var walk:=minf(1.,speed/run.value("boots"))
 		if speed>.24 and is_on_floor():
+			var distance:=1.95 if sprint else 1.57
+			if step<distance*.5 and step+speed*dt>=distance*.5:
+				game.route.land.stamp(position,yaw,false)
 			step+=speed*dt
 			animate+=dt*(11.2 if sprint else 8.7)
-			if step>(1.95 if sprint else 1.57):
+			if step>distance:
 				step=0.
 				game.audio.step(position.y>.65)
 				game.route.land.stamp(position,yaw,false)
 		var bob:=.014*walk*sin(animate) if prefs.opts.motion and is_on_floor() else 0.
 		camera.position=Vector3(0.,1.619+lift+bob,0.)
+		anchor.after_motion(dt)
 		hands.sync_mods(run.tier('field_sharp'),run.tier('field_gloves'),run.tier('field_aim'),run.tier('field_frost'),run.enabled('field_aim'))
+		var subject= cross.get("collider")
+		hands.inspect_item=is_instance_valid(subject) and subject.get_meta("action","") in ["ignition","docket","loot","bonus","secret","breaker","panel","switch","bench","station","package","side_post","event","door","port","npc","mailport","workbench","works","rail_frame"]
+		hands.clear_sight=_covered_marker()
 		hands.pose(dt,walk if prefs.opts.motion else 0.,sprint,look if prefs.opts.motion else Vector2.ZERO,is_on_floor())
 		hands.set_light(game.route.air.daylight,game.route.air,absf(position.x)<1.56,lantern.visible,position.y<3.6 and absf(position.x)<1.56 and S.Power.on(run.d,C.index_at(position.z)))
-		if game.placement<0: miner.tick(dt,Input.is_action_pressed("primary"),Input.is_action_pressed("secondary"))
+		if wait_release:guard_actions()
+		if game.placement<0: miner.tick(dt,not wait_release and Input.is_action_pressed("primary"),not wait_release and Input.is_action_pressed("secondary"))
 		position.y=maxf(position.y,-2.)
 		if position.y<-.45: game.return_to_track()
 	update_cursor()
+	optics.observe(self,dt)
+	anchor.observe(dt)
 	run.d.player=position
 	run.d.yaw=yaw
 	run.d.pitch=pitch
 	look=Vector2.ZERO
 
 
-func _make_line() -> void:
-	cable=MeshInstance3D.new()
-	cable.mesh=BoxMesh.new()
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=Color("#ff9732")
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	cable.material_override=mat
-	cable.visible=false
-	add_child(cable)
-	cable.top_level=true
-
-func _attach() -> void:
-	var h:=look_ray(14.)
-	if h.is_empty() or not h.collider.has_meta("ice_id"):
-		run.notify("Наведитесь на лёд в пределах 14 м")
-		return
-	hook=h.position
-	hooked=true
-	tension=0.
-	game.audio.cue("switch")
-
 func release_hook() -> void:
-	hooked=false
-	if cable: cable.visible=false
-
-func _pull(dt:float) -> void:
-	tension+=dt
-	var front:=camera.global_position+camera.global_basis*Vector3(-.26,-.32,-.64)
-	var rise:Vector3=hook-position
-	var target:=hook+Vector3.UP*.57
-	var steer:=target-position
-	if tension>2.65 or steer.length()<.53 or (tension>.5 and get_real_velocity().length()<.09):
-		release_hook()
-		velocity=velocity.limit_length(3.2)
-		return
-	# Обтягиваем кромку снизу. Капсула персонажа остаётся в физическом мире.
-	var drive:=steer.normalized()*minf(13.5,steer.length()*4.1)
-	if rise.y>1.3: drive.y=maxf(8.7,drive.y)
-	if is_on_wall() and rise.y>-.6: drive.y=maxf(6.7,drive.y)
-	velocity=velocity.move_toward(drive,dt*59.)
-	cable.visible=true
-	var diff:=hook-front
-	var rot:=Basis.looking_at(diff,Vector3.UP if absf(diff.normalized().y)<.999 else Vector3.RIGHT)
-	cable.global_transform=Transform3D(rot.scaled_local(Vector3(.023,.023,diff.length())),front+diff*.5)
+	if anchor:anchor.reset()

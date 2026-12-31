@@ -46,7 +46,7 @@ static func test(field: Field, area: AABB, ceiling: Plane,
 			for y in range(inner.y,stop.y):
 				var row := z*field.stride_z + y*field.stride_y
 				for x in range(inner.x,stop.x):
-					if field.values[row+x] < .5:
+					if field.values[row+x] < .5 or field.loose.has(row+x):
 						continue
 					if not limited or ceiling.distance_to(field.origin + Field.STEP*Vector3(x,y,z)) <= -margin:
 						return true
@@ -140,7 +140,7 @@ static func _inside(field: Field, point: Vector3) -> bool:
 		for y in range(first.y,last.y+1):
 			var row := z*field.stride_z + y*field.stride_y
 			for x in range(first.x,last.x+1):
-				if field.values[row+x] >= .5:
+				if field.values[row+x] >= .5 and not field.loose.has(row+x):
 					solid = true
 					break
 			if solid:

@@ -70,3 +70,15 @@ func configure(quality:int,snow:bool)->void:
 func update_position(phase:float)->void:
 	for i in _materials.size():
 		if _on or i==3:_materials[i].set_shader_parameter(&"phase",phase)
+
+## На реальном пути монтажная рама движется вместе с локомотивом.
+## Объёмный снег уже есть в воздухе. Фонарь и радиатор работают на месте.
+func departure(seconds:float,metres:float,light:float):
+	if _materials.is_empty():return
+	_layers[0].visible=false
+	var strength:=smoothstep(.15,4.3,seconds)
+	for k in [1,2]:
+		_materials[k].set_shader_parameter(&"phase",metres/176.)
+		_materials[k].set_shader_parameter(&"run_factor",strength)
+	for k in [3,4]:_materials[k].set_shader_parameter(&"phase",seconds/24.)
+	for cone in _cones:cone.set_shader_parameter(&"density",(1.-light*.85)*(1. if _on else .43))

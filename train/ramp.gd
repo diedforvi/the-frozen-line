@@ -33,6 +33,12 @@ static func bolt(j: int, side: float) -> Vector3:
 static func intersects(ice, origin: Vector3) -> bool:
 	return first_hit(ice, origin) >= 0
 
+## Границы для отображения в локальных координатах ледяной оболочки.
+## Используем именно ту призму, на которой остановился механизм.
+static func obstruction_volume(ice, origin: Vector3) -> Array:
+	var hit := first_hit(ice,origin)
+	return _sweep[hit] if hit>=0 else []
+
 static func first_hit(ice, origin: Vector3) -> int:
 	if not is_instance_valid(ice) or ice.is_clear():
 		return -1

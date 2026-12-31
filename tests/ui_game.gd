@@ -74,6 +74,13 @@ func _has(action:String,arg=null):
 func action(action_name:String,arg=null):
 	await frames()
 	var b=_has(action_name,arg)
+	# Дальние направления открываются из списка в заголовке схемы.
+	if b.is_empty() and ui.page=="upgrades" and action_name in ["branch","group"] and not ui.directory:
+		var list_button=_has("directory")
+		if not list_button.is_empty():
+			_click(list_button[0].get_center())
+			await frames(2)
+			b=_has(action_name,arg)
 	check(not b.is_empty(),"пропущено "+action_name+" "+str(arg))
 	if not b.is_empty():
 		_click(b[0].get_center())
@@ -225,7 +232,7 @@ func go():
 	await action("reset")
 	check(scene.prefs.keys.winch==KEY_Q,"сброс")
 	await action("tab","help")
-	for k in range(4):
+	for k in range(6):
 		await action("help_page",k)
 		await snap("help"+str(k))
 	_key(KEY_ESCAPE)

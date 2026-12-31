@@ -1,0 +1,17 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M4 (Apple9)
+
+game (1280, 800) (1440.0, 900.0) 0 кнопок
+{ "name": "game", "triangles": 1212766.0, "draws": 331.0, "p50": 16.664, "p95": 17.072, "p99": 17.263, "max": 17.413 }
+{ "name": "tools_world", "triangles": 1197230.0, "draws": 490.0, "p50": 16.658, "p95": 16.86, "p99": 17.23, "max": 17.243 }
+tools (1280, 800) (1440.0, 900.0) 26 кнопок
+{ "name": "tools", "triangles": 27771.0, "draws": 203.0, "p50": 16.672, "p95": 17.598, "p99": 17.696, "max": 17.722 }
+{ "name": "upgrades_world", "triangles": 1183459.0, "draws": 499.0, "p50": 16.662, "p95": 16.738, "p99": 16.77, "max": 17.165 }
+upgrades (1280, 800) (1440.0, 900.0) 15 кнопок
+{ "name": "upgrades", "triangles": 14000.0, "draws": 212.0, "p50": 16.661, "p95": 16.889, "p99": 17.334, "max": 17.422 }
+{ "name": "vehicles_world", "triangles": 1187361.0, "draws": 432.0, "p50": 16.661, "p95": 17.648, "p99": 17.732, "max": 17.757 }
+{ "name": "vehicles", "triangles": 17902.0, "draws": 145.0, "p50": 16.665, "p95": 17.033, "p99": 17.624, "max": 17.796 }
+map (1280, 800) (1440.0, 900.0) 51 кнопок
+{ "name": "map", "triangles": 19938.0, "draws": 268.0, "p50": 16.666, "p95": 17.072, "p99": 17.444, "max": 17.532 }
+settings (1280, 800) (1440.0, 900.0) 32 кнопок
+Планшет · 328 проверок, ошибок 0

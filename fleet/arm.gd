@@ -19,6 +19,7 @@ var _hold := 0.0
 var _standby:=.0
 var _impact:=Vector3.ZERO
 var _cut_age:=INF
+var _portal := Vector2.ZERO
 
 func setup(id: int, material: Material):
 	kind = id
@@ -37,10 +38,18 @@ func setup(id: int, material: Material):
 			_part(head, "guard")
 			_rotor = _part(head, "crusher")
 		F.VORTEX:
-			for i in 3:
-				_frame.append(_part(self, "gantry"))
-				_cutters.append(_part(self, "file"))
+			_assemble()
 	tick(0.0, false, Vector3.ZERO)
+
+func _assemble():
+	if not _frame.is_empty(): return
+	for i in 3:
+		_frame.append(_part(self, "gantry"))
+		_cutters.append(_part(self, "file"))
+
+func portal(span:Vector2):
+	_portal = span
+	if span.x > .0: _assemble()
 
 func mark(impact:Vector3):
 	_impact=impact
@@ -83,10 +92,17 @@ func tick(dt: float, working: bool, target: Vector3,preview:=Vector3.ZERO,speed:
 	var stowed: Vector3 = F.STOWED[kind]
 	var tip := stowed
 	var elbow: Vector3
-	if kind == F.VORTEX:
+	if not deployed and extension < .001: _portal = Vector2.ZERO
+	var frame_mode := kind == F.VORTEX or (_portal.x > .0 and extension > .021)
+	if frame_mode:
 		tip = _unfold(extension)
 		elbow = Vector3(-0.944, 2.517, 0.253)
+		if kind != F.VORTEX:
+			head.basis = Basis(Vector3.UP,PI if _last_target.x > .0 else .0)
+			if _rotor: _rotor.rotation.z = _turn
 	else:
+		for part in _frame: part.visible = false
+		for cutter in _cutters: cutter.visible = false
 		var to := _last_target - _joint
 		var yaw := atan2(to.z, -to.x)
 		var heading := Basis(Vector3.UP, extension * yaw)
@@ -109,7 +125,7 @@ func tick(dt: float, working: bool, target: Vector3,preview:=Vector3.ZERO,speed:
 	var working_elbow := (_joint + tip) * 0.5 + Vector3(-0.347, lift, 0.029)
 	if kind == F.VORTEX:
 		working_elbow.y = maxf(working_elbow.y, tip.y + 0.20)
-	var across := kind != F.VORTEX and _last_target.x > 0.0
+	var across := not frame_mode and _last_target.x > 0.0
 	if across:
 		# Обратный борт пути. Дополнительное звено проходит над крышей.
 		working_elbow = Vector3(-1.087, maxf(3.21, working_elbow.y), _joint.z)
@@ -137,8 +153,8 @@ func _unfold(t: float) -> Vector3:
 	var normal := frame.basis.inverse() * Vector3.RIGHT * side
 	var angle := atan2(-normal.z, normal.x)
 	var axis := Vector3.RIGHT.rotated(Vector3.UP, angle * t)
-	var half := lerpf(0.944, clampf(absf(world_pos.x) + 0.356, 2.24, 5.38), t)
-	var height := clampf(world_pos.y + 0.192, 4.582, 9.502)
+	var half := lerpf(0.944, maxf(_portal.x,clampf(absf(world_pos.x) + 0.356, 2.24, 5.38)), t)
+	var height := maxf(_portal.y,clampf(world_pos.y + 0.192, 4.582, 9.502))
 	var target_center := frame.affine_inverse() * Vector3(0, height, world_pos.z)
 	if absf(frame.origin.x) < 1.82:
 		target_center = Vector3(_last_target.x - half, height, _last_target.z)

@@ -30,6 +30,7 @@ var _rpm:=.0
 var _rolling_angle:=.0
 var _suspended:Node3D
 var _headlights:Node3D
+var starter:MeshInstance3D
 var _car_meshes:Array[MeshInstance3D]=[]
 var _fixtures:Array[OmniLight3D]=[]
 var _coach:MeshInstance3D
@@ -90,7 +91,36 @@ func setup(index: int, type: int, saved: Dictionary, detail: bool):
 		button.position = L.IGNITION
 		_box(button, Vector3.ZERO, Vector3(0.351, 0.347, 0.198))
 		add_child(button)
+		_starter(button)
 	_sync(true)
+
+func _starter(button:StaticBody3D):
+	var geometry=preload("res://world/geometry.gd")
+	var base=geometry.new()
+	var brass:=Color("#daa866")
+	var iron:=Color("#262328")
+	var bright:=Color("#ffdb91")
+	base.tube(Vector3.BACK*.049,Vector3.BACK*.059,.076,.073,iron,32)
+	base.tube(Vector3.BACK*.059,Vector3.BACK*.065,.067,.067,brass,28)
+	base.tube(Vector3.BACK*.065,Vector3.BACK*.066,.048,.048,iron,26)
+	for k in range(-4,5):
+		var rad:=float(k)*.26
+		base.box(Vector3(sin(rad)*.091,cos(rad)*.091,.055),Vector3(.007,.012,.008),bright,Basis(Vector3.FORWARD,rad))
+	var part=base.node(button)
+	part.layers|=LAMP_LAYER
+	part.visibility_range_end=9.
+	var key=geometry.new()
+	key.tube(Vector3.ZERO,Vector3.BACK*.019,.035,.031,brass,20)
+	key.box(Vector3.BACK*.024,Vector3(.038,.125,.032),iron)
+	key.box(Vector3.BACK*.041,Vector3(.023,.096,.006),Color("#785936"))
+	key.box(Vector3(0.,.042,.046),Vector3(.009,.025,.004),bright)
+	for s in [-1,1]:
+		key.tube(Vector3(0.,s*.063,.024),Vector3(0.,s*.071,.024),.023,.022,brass,12)
+	starter=key.node(button)
+	starter.layers|=LAMP_LAYER
+	starter.position.z=.068
+	starter.rotation.z=.935
+	starter.visibility_range_end=9.
 
 func refresh():
 	if _door:
@@ -280,6 +310,26 @@ func _arrive():
 	_step.position.x = Ramp.END
 	_ramp.shape_owner_set_disabled(_ramp_owner, false)
 	_active(_ramp, true)
+
+## На время рейса двигаем только модель створки и лестницы. Физический
+## трап отключён до восстановления сохранённой двери и повторной проверки.
+func on_departure(seconds:float):
+	if starter:starter.rotation.z=lerpf(.935,-.935,smoothstep(.0,.25,seconds))
+	if not _door or not _open:return
+	if seconds==.0:
+		if _door_move and _door_move.is_valid():_door_move.kill()
+		_stow()
+	_step.position.x=lerpf(Ramp.END,Ramp.HOME,smoothstep(.03,.54,seconds))
+	_step.visible=seconds<.54
+	_door.position.z=L.DOOR.z+L.LEAF*(1.-smoothstep(.31,1.08,seconds))
+
+func after_arrival(ice):
+	if starter:starter.rotation.z=.935
+	set_travel(.0,.0)
+	if _door and _open:
+		_stow()
+		_slide(true)
+		update_ramp(ice)
 
 func _reveal(initial: bool):
 	_active(_latch, not _secret)

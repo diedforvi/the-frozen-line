@@ -1,11 +1,10 @@
-extends "res://ui/talk.gd"
+extends "res://ui/orders.gd"
 const PHASE={"work":"Работает","unload":"Везёт лёд","waiting":"Ждёт груз","travel":"В пути","done":"Зона чиста","blocked":"Нет приёмника","collect":"Забирает груз"}
 var capture:=""
 var was:=""
 var settings_tab:=0
 var drag:Dictionary={}
 var help_index:=0
-var exhibit:=0
 var clue:Dictionary={}
 var clue_key:=-1
 var routes:=[]
@@ -13,9 +12,14 @@ var route_info:={}
 const Collection=preload("res://core/collection.gd")
 
 func show_page(which:String,focus:int=-1) -> void:
+	_close_stand()
 	was=page
 	choice=-1
 	page=which
+	# Полноэкранный планшет закрывает мир. Не отправляем всю долину
+	# на GPU в паузе. У витрины свой независимый трёхмерный SubViewport.
+	# При беседе и короткой паузе человек и окружение остаются в кадре.
+	get_viewport().disable_3d=SCOPE.has(which)
 	buttons.clear()
 	capture=""
 	offset=0
@@ -23,8 +27,13 @@ func show_page(which:String,focus:int=-1) -> void:
 	selected=0
 	drag={}
 	if which=="workbench":bench_id=focus
+	if which=="orders":_open_order(focus)
+	if which=="station_book":
+		group=2
+		_show_notebook(-1)
+	if which=="docket":work_id=focus
 	if which=="upgrades":
-		picked="bag" if run.d.levels.bag==0 else "swift"
+		_first_focus()
 	if which=="tools":
 		ice_sample=C.sort_id(C.index_at(run.d.player.z))
 		selected=clampi(run.d.tool+1,0,9)
@@ -34,6 +43,8 @@ func show_page(which:String,focus:int=-1) -> void:
 				break
 	if not run.d.wish.is_empty() and run.d.wish.page==which and not S.Wish.finished(run,run.d.wish):
 		if which=="upgrades":_pin_tech(run.d.wish.key)
+		elif which=="orders":
+			if focus<0 and run.d.assignment<0:work_page=run.d.wish.key
 		else:selected=run.d.wish.key
 	if which=="network":
 		selected=0
@@ -42,7 +53,9 @@ func show_page(which:String,focus:int=-1) -> void:
 		offset=clampi(selected-3,0,maxi(0,run.d.stations.size()-8))
 	if which in ["map","archive"]:
 		marker=C.index_at(run.d.player.z)
+		if which=="map" and run.d.riding>=0 and game.fleet.pilot.active():marker=game.fleet.pilot.status().target
 		selected_zone=C.zone(marker)
+	if which=="map":notebook=-1
 	if which=="map" and run.d.quarry.active:
 		q_shape=run.d.quarry.shape
 		q_kind=run.d.quarry.kind
@@ -53,7 +66,11 @@ func show_page(which:String,focus:int=-1) -> void:
 	if which=="archive":
 		exhibit=run.d.get("last_relic",0)
 		clue_key=-1
-	if which=="pack": selected=run.d.tool
+	if which=="pack":
+		selected=run.d.tool
+		lines_from=0
+		parcel_selected=-1
+		bag_from=0
 	if which=="settings": settings_tab=0
 	if which=="help": help_index=0
 	if which=="title":
@@ -70,10 +87,20 @@ func show_page(which:String,focus:int=-1) -> void:
 func _process(dt:float) -> void:
 	super(dt)
 	if not game: return
-	preview.focus(page,selected)
-	preview.update(dt)
+	_line_tick(dt)
+	if page=="tools" and sample_stand:
+		preview.focus("",0)
+		sample_stand.prepare(game,selected,ice_sample)
+		sample_stand.animate(dt)
+	else:
+		preview.focus(page,selected,game)
+		preview.update(dt if prefs.opts.motion else 0.)
 
 func click(e:InputEvent) -> void:
+	if sample_stand and (e is InputEventKey or e is InputEventAction or (e is InputEventMouseButton and sample_box.has_point(e.position))):
+		if e.is_action_pressed("primary") or e.is_action_pressed("secondary"):
+			sample_stand.strike(e.is_action_pressed("secondary"))
+			return
 	if capture!="":
 		var key:=0
 		if e is InputEventKey and e.pressed and not e.echo:
@@ -89,10 +116,14 @@ func click(e:InputEvent) -> void:
 			prefs.assign(capture,key)
 			capture=""
 		return
+	if page=="upgrades" and _map_event(e):return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if page=="dialogue" and _talk_key(e.physical_keycode if e.physical_keycode else e.keycode):return
 		if page=="upgrades" and _nav_key(e.physical_keycode):return
 		if e.physical_keycode in [KEY_ENTER,KEY_KP_ENTER]:
+			if sample_stand:
+				sample_stand.strike(false)
+				return
 			for b in buttons:
 				if b[1] in ["equip","call","place","level","buy_kit","invest"] and page in ["tools","vehicles","factory","upgrades"]:
 					_action(b[1],b[2])
@@ -103,12 +134,16 @@ func click(e:InputEvent) -> void:
 			elif e.physical_keycode>=KEY_0 and e.physical_keycode<=KEY_9:
 				var number:int=9 if e.physical_keycode==KEY_0 else e.physical_keycode-KEY_1
 				if number<_catalog().size(): _action("select",number)
+		elif page=="pack" and group in [3,4] and e.physical_keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+			var step:=-1 if e.physical_keycode in [KEY_UP,KEY_LEFT] else 1
+			if group==3:_scroll_receipts(step)
+			else:_bag_turn(step)
 		elif page=="archive" and group==0 and e.physical_keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
 			var step:int={KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-8,KEY_DOWN:8}[e.physical_keycode]
 			_action("exhibit",posmod(exhibit+step,C.RELICS.size()))
 		elif page=="map" and group==1 and not run.d.quarry.active and e.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
 			q_shape=posmod(q_shape+(1 if e.physical_keycode==KEY_RIGHT else -1),5)
-		elif page=="map" and group==0 and e.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
+		elif page=="map" and group in [0,3] and e.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
 			_action("map_aim",clampi(marker+(1 if e.physical_keycode==KEY_RIGHT else -1),0,499))
 	if e is InputEventMouseMotion:
 		if preview.held: preview.rotate_view(e.relative)
@@ -123,13 +158,17 @@ func click(e:InputEvent) -> void:
 			if page=="network": offset=clampi(offset+step,0,maxi(0,run.d.stations.size()-8))
 			elif page=="routes": _action("routes_scroll",offset+step)
 			elif page in ["tools","vehicles","factory"]: _action("step",step)
+			elif page=="orders": _action("order_pick",posmod(work_page+step,8))
+			elif page=="pack" and group==3:_scroll_receipts(step)
+			elif page=="pack" and group==4:_bag_turn(step)
+			elif page in ["map","station_book"] and group==2 and notebook>=0:_action("notebook_shift",step)
 			elif page=="archive" and group==0: _action("exhibit",posmod(exhibit+step,C.RELICS.size()))
 			elif page=="map" and group==1 and not run.d.quarry.active: q_shape=posmod(q_shape+step,5)
-			elif page=="map" and group==0:
+			elif page=="map" and group in [0,3]:
 				marker=clampi(marker+step,0,499)
 				selected_zone=C.zone(marker)
 			return
-		if e.button_index!=MOUSE_BUTTON_LEFT: return
+		if e.button_index!=MOUSE_BUTTON_LEFT or (page=="dialogue" and e.double_click): return
 		var m:Vector2=e.position
 		mouse=m
 		for i in range(buttons.size()-1,-1,-1):
@@ -140,11 +179,13 @@ func click(e:InputEvent) -> void:
 		if page in ["tools","vehicles","factory"] and hero.has_point(m): preview.held=true
 
 func _action(act:String,data:Variant) -> void:
+	if _work_action(act,data) or _bag_button(act,data) or _station_action(act,data):return
 	match act:
 		"tab": game.open_menu(data)
 		"answer":_answer(data)
 		"station_tab":
-			group=2 if data==1 else (1 if data==2 else 0)
+			_show_notebook(-1)
+			group=2 if data==1 else (1 if data==2 and run.d.won else (3 if data>=2 else 0))
 			buttons.clear()
 		"station_mark":
 			var local=game.route.local
@@ -152,8 +193,23 @@ func _action(act:String,data:Variant) -> void:
 			if local.state.selected!=-1:game.close_menu()
 			buttons.clear()
 		"wish": S.Wish.toggle(run,data[0],data[1])
+		"cashbook":
+			if page!="pack":game.open_menu("pack")
+			group=3
+			lines_from=0
+			buttons.clear()
+		"cash_step":_scroll_receipts(data)
 		"select": selected=data; buttons.clear()
 		"sample": ice_sample=(ice_sample+1)%C.ICE.size()
+		"try_tool":_open_stand()
+		"stand_back":_close_stand()
+		"test_strike":
+			if sample_stand:sample_stand.strike(data==1)
+		"sample_hand":
+			if sample_stand:
+				selected=data
+				sample_stand.prepare(game,selected,ice_sample,int(sample_stand.alt))
+				buttons.clear()
 		"restore_view": preview.manual=false; preview.turn=0.; preview.roll=0.
 		"step": selected=posmod(selected+data,_catalog().size()); buttons.clear()
 		"inspect": game.open_menu("tools"); selected=data
@@ -189,6 +245,20 @@ func _action(act:String,data:Variant) -> void:
 		"mark":
 			run.d.marker=marker
 			game.close_menu()
+		"pilot_next":
+			marker=C.COUNT-1
+			for i in C.COUNT:
+				if run.clear_fraction(i)<1.:
+					marker=i
+					break
+			selected_zone=C.zone(marker)
+			buttons.clear()
+		"pilot_go":
+			if page=="map" and game.fleet.pilot.start(data[0],data[1]):game.close_menu()
+		"pilot_stop":
+			if page=="map":
+				game.fleet.pilot.stop("Маршрут отменён")
+				game.close_menu()
 		"move": game.travel(data)
 		"equip":
 			if run.equip(data):
@@ -198,6 +268,14 @@ func _action(act:String,data:Variant) -> void:
 		"buy_kit": run.prototype(data); S.Wish.check(run)
 		"tech_node": _pin_tech(data)
 		"branch": _branch_to(data)
+		"directory":directory=not directory;buttons.clear()
+		"fit_atlas":atlas.reset()
+		"scale_atlas":_atlas_zoom(board.get_center(),data)
+		"return_branch":_return_branch()
+		"affordable":_follow_cash()
+		"review_trips":_try_advice()
+		"more_cash":list_offset=data;buttons.clear()
+		"noop":pass
 		"group_back": group=_category(data); _pin_tech(data)
 		"overview_node": group=data[0]; _pin_tech(data[1])
 		"invest": run.invest(data); S.Wish.check(run)
@@ -210,6 +288,15 @@ func _action(act:String,data:Variant) -> void:
 		"batch":
 			for s in run.d.stations:
 				if s.kind==data[0] and run.enabled("dispatch"):s.active=data[1]
+			game.logistics.net.index()
+		"sort":
+			game.logistics.net.toggle(run.station(data[0]),data[1])
+		"standby":
+			var line:Dictionary=run.station(data[0])
+			if game.logistics.net.standby(line)!=data[1]:game.logistics.net.set_standby(line)
+		"reclaim":
+			game.logistics.net.reclaim(run.station(data))
+			game.logistics.net.index()
 		"line_page":network_page=data
 		"remote_link":
 			if not run.enabled("line_remote"):return
@@ -225,7 +312,10 @@ func _action(act:String,data:Variant) -> void:
 			game.fleet.mount(data)
 			if run.d.riding>=0: game.close_menu()
 		"place": game.begin_place(data)
-		"toggle": data.active=not data.active
+		"toggle":
+			data.active=not data.active
+			if data.active and data.phase=="done":data.phase="work"
+			game.logistics.net.index()
 		"relocate": game.logistics.relocate(data,game.player.position)
 		"sale": run.sell(data)
 		"transfer": game.logistics.unload(data)
@@ -243,10 +333,18 @@ func _action(act:String,data:Variant) -> void:
 		"cfg_tab":
 			settings_tab=data
 			offset=0
+		"skip_intro":
+			if page=="pause" and game.playing and S.Power.graduate(run,false,true):
+				buttons.clear()
+				game.close_menu()
 		"bind": capture=data
 		"reset": prefs.defaults(); prefs.save_options()
 		"slide": drag=data; _slider_value(data,mouse.x)
 		"bool": prefs.opts[data]=not prefs.opts[data]; game.configure()
+		"limit":
+			if not prefs.opts.vsync and data in prefs.LIMITS:
+				prefs.opts.limit=data
+				game.configure()
 		"quality":
 			prefs.opts.quality=data
 			prefs.opts.scale=[.72,.92,1.][data]
@@ -272,11 +370,11 @@ func _draw() -> void:
 	if page!="dialogue":draw_notes()
 
 func _popup() -> void:
-	panel(0.,0.,size.x,size.y,Color("#10100ea9"),0)
+	panel(0.,0.,size.x,size.y,Color("#081614ad"),0)
 	var tx:=center.x-265.
 	var ty:=center.y-266.
 	if page!="pause":
-		panel(tx,ty,530.,532.,Color("#191918f8"),22,LINE)
+		panel(tx,ty,530.,532.,Color("#142423fc"),22,LINE)
 		emblem(Vector2(center.x,ty+61.),30.,AMBER)
 	if page=="pause":
 		var x:=center.x-437.
@@ -291,7 +389,9 @@ func _popup() -> void:
 		tile("tools",run.d.tool,Rect2(x+73.,y+188.,262.,174.))
 		txt(x+43.,y+412.,"Расчищено   %d / 500" % run.d.cleared,18,INK,heavy)
 		bar(x+43.,y+430.,307.,run.d.train*.002,PATINA,6.,Color("#bfae90"))
-		lines(x+43.,y+480.,run.goal(),302.,17,INK,23.,heavy)
+		if run.d.get("tutorial","")=="":
+			btn(x+43.,y+466.,310.,48.,"Пропустить обучение","skip_intro",null,"",17)
+		else:lines(x+43.,y+480.,run.goal(),302.,17,INK,23.,heavy)
 		txt(x+430.,y+77.,"Пауза",35,PAPER,title)
 		var entries=[["Продолжить","back"],["Сохранить","save"],["Настройки","settings"],["Как играть","help"],["Вернуться к пути","rescue"],["В главное меню","home"]]
 		for i_btn in range(entries.size()):
@@ -303,16 +403,19 @@ func _popup() -> void:
 		btn(tx+58.,ty+333.,414.,52.,"Создать маршрут","restart",null,"amber")
 		btn(tx+58.,ty+399.,414.,52.,"Отмена","back")
 	else:
-		middle(tx,ty+140.,530.,"Первый рейс",32,PAPER,title)
-		lines(tx+58.,ty+197.,"Все 500 вагонов свободны. На станции «Иней» открыт ледовый полигон. Заказывайте новые глыбы или продолжайте поиски в вагонах.",412.,20,SUB,28.)
-		middle(tx,ty+333.,530.,C.mass(run.d.mined)+"   ·   "+str(run.d.finds)+" находок",19,AMBER,heavy)
+		middle(tx,ty+130.,530.,"Первый рейс",32,PAPER,title)
+		middle(tx,ty+160.,530.,"500 вагонов свободны   ·   "+C.mass(run.d.mined)+" льда",18,AMBER,heavy)
+		_finish_sheet(tx+58.,ty+173.,414.,PAPER,BRASS)
 		btn(tx+58.,ty+365.,414.,54.,"Открыть полигон","quarry",null,"focus")
 		btn(tx+58.,ty+434.,414.,54.,"Вернуться на линию","back")
 
 func _frame() -> void:
-	_navigation()
+	if page!="upgrades":_navigation()
 	match page:
 		"workbench":_bench()
+		"orders":_orders()
+		"station_book":_station_page(game.route.local)
+		"docket":_docket()
 		"pack": _pack()
 		"tools","vehicles","factory": _showroom()
 		"upgrades": _improve()
@@ -368,7 +471,7 @@ func _network() -> void:
 		var y:=by+4.+(j-offset)*63.
 		var r:=Rect2(bx,y,342.,56.)
 		var h:=clickable(r,"select",j)
-		slab(r,Color("#544738") if selected==j else (OVER if h else PANEL),10,BRASS if selected==j else Color.TRANSPARENT)
+		slab(r,SELECTED if selected==j else (OVER if h else PANEL),10,BRASS if selected==j else Color.TRANSPARENT)
 		draw_circle(Vector2(bx+19.,y+28.),6.,LIGHT if it.active else DIM)
 		txt(bx+38.,y+24.,"%s · %02d" % [C.BUILD[it.kind][0],it.id],16,PAPER,heavy,279.)
 		txt(bx+38.,y+44.,"№ %03d   ·   %.0f м   ·   %s" % [C.index_at(it.pos.z)+1,it.pos.distance_to(game.player.position),C.mass(S.weight(it.stock))],14,SUB)
@@ -383,16 +486,7 @@ func _network() -> void:
 	var sy:=by+4.
 	_paper(sx,sy,324.,274.)
 	tile("factory",s.kind,Rect2(sx+22.,sy+23.,277.,219.))
-	panel(sx,sy+288.,324.,328.,PANEL,12)
-	txt(sx+23.,sy+333.,"На линии",20,PAPER,title)
-	var names:=["Плавильни","Контейнеры","Ленты","Буровые роботы","Курьеры","Роботы «Паук»"]
-	var totals:=[0,0,0,0,0,0]
-	for machine in all: totals[machine.kind]+=1
-	for k in range(totals.size()):
-		var h:=sy+372.+k*42.
-		if k==s.kind: panel(sx+12.,h-24.,300.,35.,OVER,6)
-		txt(sx+23.,h,names[k],16,SILVER,heavy,218.)
-		right(sx+219.,h,76.,str(totals[k]),17,BRASS,heavy)
+	_cargo_control(s,sx,sy+288.)
 	var x:=bx+706.
 	var y:=by+4.
 	var kg:=S.weight(s.stock)
@@ -400,26 +494,23 @@ func _network() -> void:
 	var near:bool=game.player.position.distance_to(s.pos)<5.
 	panel(x,y,580.,616.)
 	txt(x+23.,y+47.,"%s   /   %02d" % [C.BUILD[s.kind][0],s.id],23,PAPER,title,526.)
-	var phase:String="В работе" if s.active else "Выключено"
-	if s.kind>=3:
-		if s.active or s.phase=="done": phase=PHASE.get(s.phase,"В пути")
-	if s.kind==0 and s.active: phase="Плавка" if s.busy else "Готова к работе"
+	var phase:String=game.logistics.net.status(s)
 	pill(x+24.,y+66.,phase,BRASS if s.active else AMBER)
 	right(x+289.,y+85.,261.,"Вагон № %03d"% (C.index_at(s.pos.z)+1),17,SUB,heavy)
 	if s.kind==2:
-		txt(x+25.,y+154.,"Лента %d → %d  ·  %.1f м" % [s.from,s.to,s.length],20,PAPER,heavy)
-		txt(x+25.,y+199.,"На ленте "+C.mass(kg),17,SUB)
-		bar(x+25.,y+221.,518.,s.travel)
-		txt(x+25.,y+259.,"Пропускная способность %s/с" % C.mass(run.value("line")),17,BRASS,heavy)
+		_route_card(s,x,y)
 	else:
 		txt(x+24.,y+141.,"Запас  %s  /  %s" % [C.mass(kg),C.mass(cap)],18,PAPER,heavy)
 		bar(x+24.,y+160.,524.,kg/maxf(cap,.1))
 		if s.kind==0:
-			txt(x+24.,y+204.,"Вода %s л    ·    Скорость %s/с" % [decimal(s.water,1),C.mass(run.value("melt"))],18,SUB,heavy,519.)
+			var factor:float=game.logistics.net.multiplier(s)
+			if S.Power.nearby(run.d,s.pos,4):factor*=1.25
+			if run.d.discoveries.has(185):factor*=1.12
+			txt(x+24.,y+204.,"Вода %s л   ·   %s/с   ·   %d %s" % [decimal(s.water,1),C.mass(run.value("melt")*factor),int(game.logistics.net.multiplier(s)),"котла" if game.logistics.net.multiplier(s)>1. else "котёл"],17,SUB,heavy,519.)
 			txt(x+24.,y+247.,"К продаже   "+C.money(s.bill),20,AMBER,heavy)
 			btn(x+24.,y+277.,527.,46.,"Продать воду","sale",s,"focus" if (near or run.value("auto")>0.) and s.bill>0. else "muted")
 		if s.kind==1:
-			lines(x+24.,y+221.,"Контейнер может отправлять лёд по ленте. В строительстве выберите конвейер и укажите приёмник.",514.,18,SUB,28.)
+			_store_card(s,x,y)
 		if s.kind in [0,1]:
 			var car:Dictionary=game.logistics.cargo(s.pos,8.5) if run.d.riding<0 else run.vehicle(run.d.riding)
 			var has_source:bool=S.weight(run.d.bag)>.001 or (not car.is_empty() and S.weight(car.stock)>.001)
@@ -444,6 +535,8 @@ func _network() -> void:
 			elif run.d.mods.has("relay") and s.kind!=4:
 				var active:bool=s.get("extend",false)
 				btn(x+24.,y+392.,527.,48.,"«Эстафета»   ·   Включена" if active else "Включить «Эстафету»","relay",s,"selected" if active else "")
+			elif s.kind==4 and run.enabled("dispatch"):
+				lines(x+24.,y+392.,"Отметьте сорта слева. Перехвачено у работающих машин   "+C.mass(s.get("intercepted",0.))+".",508.,16,BRASS,23.)
 			else: lines(x+24.,y+395.,"Курьер забирает грузы из зоны. Бур и «Паук» отвозят каждую партию сами.",506.,16,SUB,24.)
 	btn(x+24.,y+469.,248.,49.,"Остановить" if s.active else "Запустить","toggle",s)
 	if s.kind!=2:
@@ -482,10 +575,10 @@ func _preferences() -> void:
 		for j in list.size():
 			var key:String=list[j]
 			var xx:=x+651.*floori(j/float(rows))
-			var yy:=by+float(j%rows)*55.
-			panel(xx,yy,636.,49.,PANEL,8)
-			txt(xx+22.,yy+32.,prefs.INPUT[key][0],18,PAPER,heavy,319.)
-			btn(xx+354.,yy+6.,268.,37.,"Нажмите клавишу…" if capture==key else prefs.label(key),"bind",key,"selected" if capture==key else "",17)
+			var yy:=by+float(j%rows)*51.
+			panel(xx,yy,636.,46.,PANEL,8)
+			txt(xx+22.,yy+30.,prefs.INPUT[key][0],18,PAPER,heavy,319.)
+			btn(xx+354.,yy+5.,268.,36.,"Нажмите клавишу…" if capture==key else prefs.label(key),"bind",key,"selected" if capture==key else "",17)
 		txt(x+5.,by+603.,"Выберите действие и нажмите клавишу или кнопку мыши. Esc отменяет назначение.",17,SUB,heavy,936.)
 		btn(x+982.,by+571.,305.,48.,"По умолчанию","reset")
 		return
@@ -506,17 +599,24 @@ func _preferences() -> void:
 	_slider(x+866.,y+3.,"sound","Эффекты",0.,1.,.01)
 	_slider(x+866.,y+99.,"music","Музыка",0.,1.,.01)
 	_slider(x+866.,y+195.,"ambient","Окружение",0.,1.,.01)
-	var pairs:=[["fullscreen","На весь экран"],["vsync","Вертикальная синхронизация"],["snow","Снегопад"],["fps","Частота кадров"],["motion","Покачивание камеры"],["inverse","Инверсия по вертикали"],["autosave","Автосохранение"],["hints","Подсказки"]]
+	var pairs:=[["fullscreen","На весь экран"],["vsync","Вертикальная синхронизация"],["snow","Снегопад"],["fps","Показывать частоту кадров"],["motion","Движение камеры и меню"],["inverse","Инверсия по вертикали"],["autosave","Автосохранение"],["hints","Подсказки"]]
 	for k in pairs.size():
 		var pair:Array=pairs[k]
 		var xx:=x if k<4 else x+433.
-		var yy:=y+(278.+56.*k if k<4 else 87.+(k-4)*62.)
+		var yy:=y+(267.+49.*k if k<4 else 87.+(k-4)*62.)
 		txt(xx,yy+26.,pair[1],16,PAPER,heavy,282.)
 		var enabled:bool=prefs.opts[pair[0]]
 		var toggle:=Rect2(xx+305.,yy+6.,60.,30.)
 		var hover:=clickable(toggle.grow(6.),"bool",pair[0])
 		slab(toggle,BRASS if enabled else (LINE if hover else DARK),15)
 		draw_circle(toggle.position+Vector2(45. if enabled else 15.,15.),10.,DARK if enabled else DIM,true,-1.,true)
+	if prefs.opts.vsync:
+		middle(x,y+493.,369.,"Лимит по частоте экрана",17,BRASS,heavy)
+	else:
+		txt(x,y+491.,"Лимит, кадр/с",16,PAPER,heavy,147.)
+		for j in prefs.LIMITS.size():
+			var fps:int=prefs.LIMITS[j]
+			btn(x+150.+j*75.,y+462.,68.,42.,str(fps),"limit",fps,"selected" if prefs.opts.limit==fps else "",16)
 	btn(x+432.,y+366.,369.,50.,"Назначить клавиши","cfg_tab",1)
 	lines(x+434.,y+454.,"Во время работы с этим меню игра приостановлена.",354.,16,SUB,23.)
 	rule(x+866.,y+293.,369.)
@@ -525,30 +625,50 @@ func _preferences() -> void:
 	middle(x+867.,y+483.,369.,"ОРИГИНАЛЬНАЯ МУЗЫКА   /   03",14,SUB,heavy)
 
 func _help() -> void:
-	_tabs(["Первые шаги","Инструменты","Логистика","Исследование"],help_index,"help_page")
+	_tabs(["Первые шаги","Инструменты","Логистика","Исследование","Проекты","Наряды","Иней","На линии"],help_index,"help_page")
 	var groups:Array=[
 		[["Снимите корку","Подойдите к бирюзовому льду. Цельтесь в разные точки. Оранжевый прицел означает, что инструмент достаёт до льда."],
-		["Сдайте лёд","Идите к оранжевой плавильне. Повернитесь к ней и нажмите %s. После плавки нажмите ещё раз или продайте воду при следующей разгрузке."%prefs.label("interact")],
+		["Сдайте лёд","У жаровни нажмите %s. Готовую воду можно продать при следующей сдаче. После включения света в № 001 поищите приёмный рукав у второго вагона."%prefs.label("transfer")],
 		["Купите скребок","Накопите %s, откройте магазин клавишей %s. Лезвием удобно снимать широкие полосы перед дверью."%[C.money(C.TOOLS[1][1]),prefs.label("store")]],
-		["Двигайтесь дальше","Улучшайте рюкзак и снаряжение. Депо выдаёт более прочные рамы за объём проданной воды. Выйдите в меню паузы, чтобы сохраниться."]],
+		["Рюкзак и счёт","Клавиша %s открывает рюкзак. Загляните в «Счёт», чтобы узнать, за что вам заплатили. Чем больше воды продано, тем прочнее рама рюкзака."%prefs.label("pack")]],
 		[["Работа","%s — основной удар, %s — особый приём. Взмах запоминает один следующий удар. В улучшениях открывается работа при удержании."%[prefs.label("primary"),prefs.label("secondary")]],
 		["Смена","Колесо мыши и цифры от 1 до 0 меняют купленные инструменты. В рюкзаке можно посмотреть подсказки для каждого вида льда."],
 		["Доступ к крыше","Вырубите ступени дополнительным режимом лопаты. Пружинные кошки увеличат высоту прыжка. Для последних участков купите сканер."],
-		["Планирование","Выкапывайте тоннели и проходы. Небольшой остаток инея исчезнет сам, когда будет снято более 98% объёма."]], 
-		[["Машины","Вызовите машину на %s. Нажмите %s для посадки и выхода. Вперёд и назад — вдоль рельсов, влево и вправо — выбор полосы. Тяжёлые машины работают по кнопке удара."%[prefs.label("tech"),prefs.label("interact")]],
+		["Крошка и сколы","Мелкие осколки осыпаются при ударе. Если видите блеск на краю ступени, осмотрите её поближе. Отдельный осколок можно подобрать."]],
+		[["Машины","%s вызывает машину, %s — сесть и выйти. Белые деления показывают лёд, красная черта — ваше положение. Держите %s на ходу, чтобы снимать больше за проезд."%[prefs.label("tech"),prefs.label("interact"),prefs.label("jump")]],
 		["Перегрузка","У машины %s грузит лёд. После продажи 2 600 л или расчистки вагона этой же кнопкой можно подтянуть пустую плавильню с расстояния 18 м."%prefs.label("transfer")],
-		["Линия","Установите контейнер, затем плавильню. Выберите ленту, укажите по очереди источник и приёмник на одной стороне пути в пределах 48 м."],
-		["Роботы","Назначьте начало и длину зоны в разделе «Управление». Робот ищет приёмник в пределах 900 м. Курьер везёт лёд из контейнеров в плавильни."]],
+		["Линия","Установите контейнер, затем плавильню. Выберите ленту, укажите по очереди источник и приёмник на одной стороне пути. Текущая длина — до %d м."%run.amount("line_span")],
+		["Роботы","Задайте начало и длину зоны в разделе «Управление». Рабочий радиус сейчас %d м. Курьер доставляет лёд из контейнера на плавильню."%run.amount("relay_link")]],
 		[["Двери","Отколите лёд с жёлтой ручки. Нажмите %s. Уберите лёд под дверью по отметкам. Когда выедут ступеньки, очистите проём до плеч и выше."%prefs.label("interact")],
 		["Тайники","Включите фонарь клавишей %s. Загляните за мебель и поищите маленький рычаг на перегородке. Находки приносят кристаллы и детали."%prefs.label("light")],
 		["Карта","Клавиша %s открывает карту. Можно поставить метку или вернуться к пройденному вагону. На каждом участке есть письмо и маяк."%prefs.label("map")],
-		["Запуск","Освободите все 500 вагонов. В кабине головного локомотива найдите пусковой механизм. После рейса маршрут останется доступен."]]
+		["Запуск","Освободите все 500 вагонов. В кабине № 500 поверните ключ под табличкой «Пуск». После рейса можно вернуться на линию или открыть полигон."]],
+		[["Дрон «Стриж»","Улучшите рюкзак и ботинки. Укажите дрону приёмник в разделе «Цех». Сначала он забирает полный рюкзак. Потом можно менять порог и запускать целое звено."],
+		["Лебёдка «Якорь»","Наведитесь на лёд и нажмите %s. Чтобы отцепиться, нажмите ещё раз. Развивайте трос, чтобы попасть на крышу, закрепиться у уступа или перелететь на соседний вагон."%prefs.label("winch")],
+		["Контур «Гейзер»","Мотор плавит лёд в дороге. Накопите пар и включите разгон. Удерживайте %s при работе захватом, чтобы увеличить выемку."%prefs.label("sprint")],
+		["Узел «Север»","Выберите ленту в диспетчерской и задайте сорта льда. С развилками можно отправить груз в разные печи. Назначьте резерв на случай переполнения."]],
+		[["Местные работы","Клавиша %s открывает журнал. Выберите наряд и нажмите «Вести к заданию». Если освободили вагон заранее, просто вернитесь к его двери."%prefs.label("worklog")],
+		["Автопилот","Сядьте в машину с «Проводником». На карте укажите вагон и нажмите «Ехать». С автозахватом тяжёлая машина сможет ещё и расчищать путь."],
+		["Самостоятельный рейс","У оранжереи № 053 отправьте «Борей» на пробную смену через карту. Для заказов по всей линии выполните «Вахту на мосту» и установите «Вторую смену»."],
+		["Свободная игра","После запуска выберите форму и сорт льда на карте полигона. Чередуйте ручную работу, машины и роботов. Печи и коллекции остаются с вами."]],
+		[["У первого вагона","На окне почтового вагона висит сумка. Очистите крепления и снимите её. Внутри найдётся кое-что для рюкзака и след потерянного груза."],
+		["В посёлке","Вера дежурит у вокзальных часов. Тимур работает во дворе за вокзалом. Подойдите и нажмите %s. Можно прийти после расчистки."%prefs.label("interact")],
+		["Записи","В журнале (%s) и на карте (%s) есть «Иней». Загляните в записи нужного дела. Подсказки открываются по одной. Только третья показывает следующий шаг."%[prefs.label("worklog"),prefs.label("map")]],
+		["Вещи с собой","Нажмите %s и выберите «Вещи». Находку можно показать жителю. Запечатанную почту можно передать лично или отправить через рабочий лоток."%prefs.label("pack")]],
+		[["Рамы на карте","Знак П отмечает пульт. Оставьте «Борей» или «Вихрь» справа от поезда. Освободите один из двух рычагов и нажмите %s. Рама отправит лёд в кузов."%prefs.label("interact")],
+		["Два привода","Пустите раму с «Эхом» в руках, чтобы добраться дальше. Тут же возьмите «Тайфун» и ещё раз нажмите %s на том же рычаге для ускорения."%prefs.label("interact")],
+		["Гребёнка","У моста найдите зубцы. На ходу держите %s и %s. Подруливайте, удерживая белую черту в полосе. За пропущенным льдом можно вернуться задним ходом."%[prefs.label("jump"),prefs.label("secondary")]],
+		["Ручная работа","Нажмите %s «Эхом» по металлу обшивки. Звук найдёт лёд за стенкой. На крыше «Тайфун» тем же приёмом отгружает срез прямо в кузов рядом."%prefs.label("secondary")]]
 	]
 	var illustrations:Array=[
 		[["tools",0],["factory",0],["tools",1],["tech","bag"]],
 		[["tools",4],["tools",5],["tech","winch"],["tools",6]],
 		[["vehicles",4],["vehicles",2],["factory",2],["factory",5]],
-		[["tools",1],["tech","survey"],["tech","post"],["tech","relay"]]
+		[["tools",1],["tech","survey"],["tech","post"],["tech","relay"]],
+		[["tech","swift"],["tech","winch"],["tech","geyser"],["tech","dispatch"]],
+		[["tech","post"],["tech","pilot"],["tech","pilot_blade"],["vehicles",5]],
+		[["item",-1],["item",-4],["item",-2],["item",7]],
+		[["vehicles",4],["tools",8],["vehicles",5],["tools",9]]
 	]
 	for j in range(4):
 		var x:=bx+j%2*652.
@@ -561,20 +681,11 @@ func _help() -> void:
 		rule(x+25.,y+80.,583.)
 		var area:=Rect2(x+30.,y+104.,157.,157.)
 		if pic[0]=="tech": _pict(pic[1],area)
+		elif pic[0]=="item": _object_icon(pic[1],area)
 		else: tile(pic[0],pic[1],area)
 		lines(x+213.,y+123.,info[1],393.,18,SILVER,26.)
 
 
-
-func _relic_image(id:int,rect:Rect2,known:bool) -> void:
-	var key:="relic"+str(id)
-	if not tiles.has(key):
-		var path:="res://ui/relics/%d.png"%id
-		if not ResourceLoader.exists(path):
-			icon("lock",rect.get_center(),DIM)
-			return
-		tiles[key]=load(path)
-	texture_fit(tiles[key],rect,Color.WHITE if known else Color("#00000092"),known)
 
 func _gallery(y:float) -> void:
 	if clue_key!=exhibit:
@@ -586,9 +697,9 @@ func _gallery(y:float) -> void:
 		var found:bool=run.d.relics.has(i)
 		var cell:=Rect2(x,top,91.,115.)
 		var h:=clickable(cell,"exhibit",i)
-		var shade:=PANEL if found else Color("#282826")
+		var shade:=PANEL if found else LOCKED
 		if h or i==exhibit: shade=OVER
-		slab(cell,shade,9,AMBER if i==exhibit else (BRASS if h else (Color("#785e35") if found else Color("#494134"))),2 if i==exhibit else 1)
+		slab(cell,shade,9,AMBER if i==exhibit else (BRASS if h else (EDGE if found else LINE)),2 if i==exhibit else 1)
 		_relic_image(i,Rect2(x+9.,top+12.,73.,70.),found)
 		txt(x+11.,top+101.,"%02d"%(i+1),15,AMBER if i==exhibit else (BRASS if found else DIM),heavy)
 		if found: right(x+44.,top+101.,36.,"×%d"%run.d.relics[i],14,LIGHT,heavy)
@@ -611,6 +722,9 @@ func _gallery(y:float) -> void:
 	txt(x+1.,y+364.,name_text,25,PAPER,title,471.)
 	if found:
 		lines(x+1.,y+405.,Collection.HISTORY[exhibit],465.,18,SILVER,26.)
+		if exhibit==7 and run.d.personal.fox!="":
+			var note:String={"held":"С собой","kept":"Оставлена себе","sold":"Продана Вере","traded":"Обменяна на компас","settled":"Награда получена"}.get(run.d.personal.fox,"")
+			txt(x+1.,y+483.,"№ 001    ·    "+note,17,BRASS,heavy,466.)
 	else:
 		var where:="потайном отсеке" if clue.get("bonus",false) else "дорожном чемодане"
 		lines(x+1.,y+405.,"Ищите в "+where+". На карте можно отметить ближайший вагон с такой находкой.",465.,18,SILVER,26.)
@@ -626,7 +740,7 @@ func _load_slot_cards() -> void:
 		if not route_info.has(i): route_info[i]=game.slots.detail(routes[i])
 
 func _saved_routes() -> void:
-	panel(0.,0.,size.x,size.y,Color("#110f0da0"),0)
+	panel(0.,0.,size.x,size.y,Color("#071410ab"),0)
 	var x:=center.x-506.
 	var y:=center.y-367.
 	panel(x,y,1012.,734.,DARK,20,LINE)
@@ -657,4 +771,3 @@ func _saved_routes() -> void:
 		btn(x+572.,y+649.,155.,53.,"Выше","routes_scroll",offset-1,"" if offset>0 else "muted",16)
 		btn(x+738.,y+649.,155.,53.,"Ниже","routes_scroll",offset+1,"" if offset+4<routes.size() else "muted",16)
 		right(x+901.,y+682.,73.,"%d / %d"%[offset+4,routes.size()],15,SUB,heavy)
-

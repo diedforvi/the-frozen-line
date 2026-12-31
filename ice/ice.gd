@@ -9,6 +9,7 @@ const Surface = preload("res://ice/surface.gd")
 const Intersection = preload("res://ice/intersection.gd")
 const Proxy = preload("res://ice/proxy.gd")
 const Shards = preload("res://ice/shards.gd")
+const Loose = preload("res://ice/loose.gd")
 const GLACIER = preload("res://ice/glacier.gdshader")
 const MONOLITH = preload("res://ice/quarry.gdshader")
 const PRESSURE = preload("res://ice/pressure.res")
@@ -21,6 +22,7 @@ const CLOUDS := [0.24, 0.94, 0.12, 0.66, 0.38, 0.34]
 const AIR := [0.77, 0.98, 0.50, 0.95, 0.68, 0.74]
 const FRAME_BUDGET_USEC := 2400
 const TOTAL_BUDGET_USEC := 5000
+const PREWARM_PRIORITY_SEC := 0.5
 const STROKE_BUDGET_USEC := 2600
 const INLINE_BLOCKS := 2
 static var _materials: Dictionary = {}
@@ -41,12 +43,14 @@ var _preview: Proxy
 var _preview_task := -1
 var _preview_progress := -1.0
 var _chunks: Dictionary = {}
+var _grains: Loose
 var _span: Vector3i
 var _robot := false
 var _distant_worker := false
 var _detailed := false
 var _job: Builder
 var _task := -1
+var _prewarm_elapsed := 0.0
 var _updating := false
 var _staged: Dictionary = {}
 var _pending: Dictionary = {}
@@ -196,7 +200,8 @@ func prewarm() -> void:
 		_distant_worker = false
 		_saved = _field.snapshot()
 		_job.field = _field
-	_task = WorkerThreadPool.add_task(_job.prepare, false, "Ice %d" % _index)
+	_task = _job.start()
+	_prewarm_elapsed = 0.0
 	set_process(true)
 
 func is_warm() -> bool:
@@ -229,7 +234,13 @@ func _process(delta: float) -> void:
 		_budget_frame = frame
 		_spent_usec = 0
 	var scale := clampf(delta * 60., .65, 1.5)
-	var quota := mini(roundi(FRAME_BUDGET_USEC*scale),roundi(TOTAL_BUDGET_USEC*scale)-_spent_usec)
+	_prewarm_elapsed += delta
+	var quota := roundi(TOTAL_BUDGET_USEC*scale) - _spent_usec
+	# При 47,85 м/с до принудительной активации остаётся всего 1,2 с.
+	# Даём вагону, который готовится дольше полусекунды, использовать
+	# оставшееся время кадра в пределах общей квоты.
+	if _prewarm_elapsed < PREWARM_PRIORITY_SEC:
+		quota = mini(roundi(FRAME_BUDGET_USEC*scale),quota)
 	if quota <= 0:
 		return
 	_pump(start + quota)
@@ -241,7 +252,8 @@ func _pump(until: int) -> void:
 		_task = -1
 	if _job == null:
 		return
-	if not _updating and _task == -1:
+	var ready := _task == -1 and _job.finish_blocks(until == 0)
+	if not _updating and ready:
 		_field = _job.field
 	while true:
 		var pair := _job.take()
@@ -250,7 +262,7 @@ func _pump(until: int) -> void:
 		_apply(pair[0], pair[1], _updating, pair[2])
 		if until != 0 and Time.get_ticks_usec() >= until:
 			return
-	if _task != -1:
+	if not ready:
 		return
 	_job = null
 	set_process(_preview_task != -1)
@@ -289,6 +301,8 @@ func _commit_patch() -> void:
 			_chunks[block] = replacement
 	_staged.clear()
 	_updating = false
+	if _pending.is_empty():
+		_sync_grains()
 
 func promote() -> void:
 	if _detailed or _robot:
@@ -308,6 +322,18 @@ func promote() -> void:
 		body.visible = true
 		body.collision_layer = 2
 	_detailed = true
+	_sync_grains()
+
+func _sync_grains() -> void:
+	if _grains != null:
+		if _field != null and _grains.cells==_field.loose:
+			return
+		_dispose(_grains)
+		_grains = null
+	if _field != null and not _field.loose.is_empty():
+		_grains = Loose.new()
+		_grains.setup(_field,_index,COLORS[_kind])
+		add_child(_grains)
 
 func demote() -> void:
 	if _robot:
@@ -369,6 +395,8 @@ func _cancel_job() -> void:
 	if _task != -1:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
+	if _job != null:
+		_job.finish_blocks(true)
 	_job = null
 	_updating = false
 	for body in _staged.values():
@@ -382,6 +410,9 @@ func _exit_tree() -> void:
 	_drop_reserve()
 
 func _drop_chunks() -> void:
+	if _grains != null:
+		_dispose(_grains)
+		_grains = null
 	for body in _chunks.values():
 		_dispose(body)
 	_chunks.clear()
@@ -491,12 +522,22 @@ func dig(world_pos: Vector3, radii: Vector3, limit_kg: float,
 					if ((nearest - center) / _field.dirty_extent).length_squared() > 1.00001:
 						continue
 				_pending[block] = true
+	# Оторвавшийся узел может быть на один шаг дальше кромки ковша.
+	# Учитываем его соседей с обеих сторон шва без расширения всего удара.
+	for cell: Vector3i in _field.dust_changes:
+		var first := (cell-Vector3i.ONE)/_span
+		var last := (cell+Vector3i.ONE)/_span
+		for z in range(first.z,last.z+1):
+			for y in range(first.y,last.y+1):
+				for x in range(first.x,last.x+1):
+					_pending[Vector3i(x,y,z)] = true
 	if _updating:
 		return amount
 	if _pending.size() <= INLINE_BLOCKS:
 		for block in _pending:
 			_apply(block, Surface.extract(_field, block, _span))
 		_pending.clear()
+		_sync_grains()
 	else:
 		_begin_patch()
 	return amount
@@ -547,3 +588,16 @@ func shards(point: Vector3, normal: Vector3, amount: float) -> void:
 	add_child(burst)
 	burst.global_position = point
 	burst.launch(normal.normalized(), amount, COLORS[_kind])
+	if _field == null:
+		return
+	var group := 0
+	for cell: Vector3i in _field.dust_changes:
+		var id := cell.x+cell.y*_field.stride_y+cell.z*_field.stride_z
+		if _field.loose.has(id):
+			continue
+		var at := _field.origin+Vector3(cell)*IceField.STEP
+		at.y = maxf(.024,at.y)
+		burst.shed(at-burst.position,group)
+		group += 1
+		if group==3:
+			break

@@ -57,12 +57,16 @@ static func switch_on(run,i:int,manual:bool=true) -> bool:
 		run.sound.emit("switch")
 		var title:String="Свет в № %03d   ·   "%(i+1)
 		var announcement:String=SYSTEMS[kind]
+		if i==0:
+			title="Почта работает   ·   "
+			announcement="Лоток у входа"
 		if not d.started.has(kind):
 			d.started[kind]=true
 			d.crystals+=1
 			announcement+="   +1 крист."
 		run.notify(title+announcement,"good")
-		if on(d,i-1) or on(d,i+1):run.notify("Связь с соседней секцией восстановлена","good")
+		# Подсказка о приёме показывается у реального работающего лотка.
+		if i==0:graduate(run)
 		run.changed.emit()
 	return true
 
@@ -74,13 +78,36 @@ static func migrate(d:Dictionary) -> void:
 			d.cars[i].powered=true
 	for i in d.cars:
 		if on(d,i): d.lit+=1
+	# Старый маршрут уже мог закончить обучение. Миграция проходит
+	# молча, без выдачи денег и без фиктивной отправки со станции.
+	if d.get("tutorial","")=="":
+		d.tutorial=outcome(d)
+
+static func accepted(d:Dictionary,i:int)->bool:
+	return d.progress.get(i,0.)>=1. or d.cars.get(i,{}).get("shipped",false)
+
+static func outcome(d:Dictionary,direct:bool=false)->String:
+	if d.progress.get(0,0.)>=1. or d.won:return "clear"
+	var v:Dictionary=d.cars.get(0,{})
+	if not v.get("switched",false) or not v.get("loot",false) or not v.get("bonus",false):return ""
+	if v.get("shipped",false):return "port"
+	if direct:return "melter"
+	return ""
+
+static func graduate(run,direct:bool=false,skip:bool=false)->bool:
+	var d:Dictionary=run.d
+	if d.get("tutorial","")!="":return false
+	var mode:="skip" if skip else outcome(d,direct)
+	if mode=="":return false
+	d.tutorial=mode
+	run.notify("Обучение пропущено" if skip else "Обучение завершено","good")
+	return true
 
 static func intro(run,i:int,obstructed:bool=false) -> Array:
 	var d:Dictionary=run.d
 	var v:Dictionary=d.cars.get(i,{})
-	if i<0 or i>1 or d.best>3 or d.riding>=0 or d.won:return []
-	if not 1 in d.tools and not v.get("open",false) and (d.hits==0 or i>0):return []
-	if i==1 and not on(d,0): return []
+	if i!=0 or d.get("tutorial","")!="" or d.best>3 or d.riding>=0 or d.won or d.progress.get(0,0.)>=1.:return []
+	if 1 not in d.tools and not v.get("open",false) and d.hits==0:return []
 	if not v.get("switched",false):
 		if not v.get("open",false):return [0,"Освободите ручку двери"]
 		if obstructed:return [1,"Освободите трап   +25 ₽" if i==0 and not d.first_ramp else "Расчистите лёд под дверью"]
@@ -89,7 +116,8 @@ static func intro(run,i:int,obstructed:bool=false) -> Array:
 	if not v.get("loot",false):return [4,"Найдите чемодан в вагоне"]
 	if not v.get("bonus",false):
 		return [5,"Заберите находку за стеной" if v.get("secret",false) else "Поверните рычаг в конце вагона"]
-	if not v.get("shipped",false) and v.get("open",false):return [6,"Сдайте лёд у входа в вагон"]
+	if not v.get("shipped",false):
+		return [6,"Сдайте лёд у трапа или у плавильни" if v.get("open",false) else "Сдайте лёд у плавильни"]
 	return []
 
 static func after_power(run,i:int) -> String:

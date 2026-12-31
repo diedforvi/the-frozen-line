@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, skip_vertex_transform, fog_disabled;
 
 uniform int style=0;
+uniform float run_factor=1.;
 uniform float phase=0.;
 varying vec3 tint;
 varying float veil;
@@ -91,7 +92,11 @@ void vertex() {
 		veil=.183*smoothstep(.0,.12,t)*(1.-smoothstep(.17,1.,t));
 		diameter=.366+(1.643+1.342*rnd.y)*t;
 	}
-	vec3 center=(VIEW_MATRIX*vec4(p,1.)).xyz;
+	if (style==1 || style==2) {
+		veil*=run_factor;
+		velocity*=run_factor;
+	}
+	vec3 center=(MODELVIEW_MATRIX*vec4(p,1.)).xyz;
 	float distance_to_view=-center.z;
 	vec3 location=center;
 	if (style<2 || style==4) {

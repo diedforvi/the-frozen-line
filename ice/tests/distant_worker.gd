@@ -83,11 +83,11 @@ func _car(i: int) -> void:
 	await process_frame
 
 func _preview(ice: Ice) -> void:
-	var count := 0
-	while ice._preview_task != -1 and count<300:
+	# Проверяем завершение потока независимо от ускорения игрового времени.
+	var deadline := Time.get_ticks_msec()+5000
+	while ice._preview_task != -1 and Time.get_ticks_msec()<deadline:
 		await process_frame
-		count += 1
-	check(count<300,"Зависла дальняя сетка")
+	check(ice._preview_task==-1,"Зависла дальняя сетка")
 
 func _strike(robot: Ice, ice: Ice) -> void:
 	var aim := robot.next_target()

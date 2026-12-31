@@ -1,0 +1,16 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M4 (Apple9)
+
+Станция nohelp   0.32 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  ЛКМ   Сколоть лёд
+Станция help1   0.32 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  ЛКМ   Сколоть лёд
+Станция help2   0.32 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  ЛКМ   Сколоть лёд
+Станция help3   0.32 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  ЛКМ   Сколоть лёд
+Станция hidden   0.53 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  
+Станция guided   0.97 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  
+Станция early   0.43 с   (4.18, -0.001563, 7.15)   [false, false, false, false, false]  ЛКМ   Сколоть лёд
+Станция early_coil   13.52 с   (27.57419, 0.047871, -8.358138)   [false, false, false, false, false]  E   Поговорить с Тимуром
+Станция after_tower   13.52 с   (27.57419, 0.047871, -8.358138)   [false, false, false, false, false]  E   Поговорить с Тимуром
+Станция six_topics   43.98 с   (14.12154, 0.047095, -0.200756)   [true, true, false, false, false]  E   Поговорить с Верой
+Станция post_vera   44.52 с   (14.12154, 0.047095, -0.200756)   [true, true, false, false, false]  E   Поговорить с Верой
+Станция records   44.68 с   (14.12154, 0.047095, -0.200756)   [true, true, false, false, false]  E   Поговорить с Верой
+Диалоги 11315 проверок, 120 сочетаний, 778 карточек, 1914 переходов, 60 текстов, выборов максимум 6 высота 570.0 из 900.0, 3 загрузок, 16 действий, 

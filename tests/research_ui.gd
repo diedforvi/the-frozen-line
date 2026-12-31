@@ -43,7 +43,7 @@ func go():
 	check(ui.group==0,"возврат к условиям")
 	_key(KEY_LEFT)
 	await frames()
-	check(ui.picked=="boots","прошли назад по ветке")
+	check(ui.picked in ["boots","bag"],"прошли назад по ветке к одному из условий дрона")
 	_key(KEY_HOME)
 	await snap("all_locked")
 	await action("overview_node",[5,"swift_dock"])

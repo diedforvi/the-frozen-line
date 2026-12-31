@@ -1,0 +1,11 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Станция departed   342.07 с   (5.409986, -0.001894, -322.8294)   [true, true, true, true, true]  
+Станция map_far   342.07 с   (5.409986, -0.001894, -322.8294)   [true, true, true, true, true]  
+Станция remote_reload   342.58 с   (5.409986, -0.001894, -322.8294)   [true, true, true, true, true]  
+Станция arrive   387.78 с   (5.409998, -0.001895, -9.752751)   [true, true, true, true, true]  
+Станция lever_again   390.32 с   (11.00139, -0.001899, -8.6312)   [true, true, true, true, true]  E   Проверить семафор
+Станция jig_again   397.65 с   (27.83216, 0.04709, -9.422467)   [true, true, true, true, true]  E   Настроить инструмент
+Станция new_profile   398.18 с   (27.83216, 0.04709, -9.422467)   [true, true, true, true, true]  E   Настроить инструмент
+Переходы [[false, -230.195068359375, 3.496], [true, -229.776672363281, 5.277]] по 5343 кадрам, медиана / 95% / максимум в мс 0.327 2.88 8.247
+Возвращение 71 проверок, пройдено 673.049000534927 м, 

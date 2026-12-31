@@ -9,7 +9,9 @@ const Logistics=preload("res://core/logistics.gd")
 const Industry=preload("res://world/industry.gd")
 const Mixer=preload("res://audio/mixer.gd")
 const Menus=preload("res://ui/menus.gd")
-const G=preload("res://world/geometry.gd")
+const SnowMail=preload("res://world/snow_mail.gd")
+const Line=preload("res://core/service_line.gd")
+const Unload=preload("res://core/unload.gd")
 const Slots=preload("res://core/slots.gd")
 var slots
 var run:=S.new()
@@ -31,6 +33,8 @@ var mark_ok:=false
 var autosaved:=0.
 var paused_from:=""
 var film_time:=0.
+const Departure=preload("res://world/departure.gd")
+var departure:Departure
 var title_time:=0.
 const Journey=preload("res://world/journey.gd")
 var journey
@@ -60,7 +64,7 @@ func _ready() -> void:
 		if not existing.is_empty(): run.save_path=existing.front().path
 	prefs.apply(get_viewport())
 	add_child(audio)
-	audio.setup(prefs.opts,test_mode)
+	audio.setup(prefs.opts,test_mode or OS.get_cmdline_user_args().has("--silent"))
 	run.sound.connect(audio.cue)
 	add_child(view)
 	view.far=496.
@@ -142,6 +146,7 @@ func begin(restore:bool=false) -> bool:
 	source=-1
 	save_timer=0.
 	paused_from=""
+	ui.clear_receipts()
 	close_menu()
 	return true
 
@@ -238,7 +243,7 @@ func open_menu(which:String,focus:int=-1) -> void:
 	if playing and ui.page=="": paused_from=""
 	if ui.page=="dialogue" and which!="dialogue":_leave_talk()
 	if player:
-		player.release_hook()
+		player.anchor.pause(true)
 		player.hands.show_hands(false)
 		player.miner.cancel()
 		player.step_buffer=0.
@@ -255,6 +260,9 @@ func close_menu() -> void:
 	ui.show_page("")
 	player.camera.current=true
 	player.hands.show_hands(run.d.riding<0 and placement<0)
+	player.anchor.pause(false)
+	player.guard_actions()
+	if fleet and run.d.riding>=0:fleet.guard_actions()
 	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	paused_from=""
 
@@ -347,10 +355,16 @@ func _input(e:InputEvent) -> void:
 		else: menu_command("back")
 		return
 	if playing and ui.page not in ["cinema","victory","pause","settings","dialogue"]:
-		for pair in [["pack","pack"],["store","tools"],["map","map"],["tech","vehicles"],["factory","factory"]]:
+		for pair in [["pack","pack"],["store","tools"],["map","map"],["tech","vehicles"],["factory","factory"],["worklog","orders"]]:
 			if e.is_action_pressed(pair[0]):
-				if ui.page==pair[1]: close_menu()
-				else: open_menu(pair[1])
+				# Верхняя вкладка закрывает весь раздел. У транспорта и
+				# нарядов сохраняется прямой вход с соседних вкладок.
+				if ui.page==pair[1] or ui.SCOPE.get(ui.page,ui.page)==pair[1] or (pair[0]=="worklog" and ui.page=="station_book"):close_menu()
+				else:
+					open_menu(pair[1])
+					if pair[0]=="map" and player.position.x>10. and absf(player.position.z)<48. and route.land.station and run.d.riding<0:
+						ui.group=2
+						ui._show_notebook(route.local.state.selected)
 				return
 	if ui.page!="":
 		ui.click(e)
@@ -440,19 +454,7 @@ func can_call_furnace(hotkey:bool=true) -> bool:
 	return true
 
 func transfer() -> void:
-	if logistics.port_at(player.position)>=0 and logistics.post(player.position): return
-	var dst=logistics.nearest(player.position,[0,1],5. if run.d.riding<0 else 8.5)
-	var v=logistics.cargo(player.position,5.5)
-	if run.d.riding>=0:
-		if not dst.is_empty(): logistics.unload(dst)
-		else: logistics.unload(run.vehicle(run.d.riding),false,false)
-	elif not player.cross.is_empty() and player.cross.collider.get_meta("action","")=="vehicle":
-		logistics.unload(run.vehicle(player.cross.collider.get_meta("device_id")),false,false)
-	elif not dst.is_empty(): logistics.unload(dst)
-	elif not v.is_empty(): logistics.unload(v,false,false)
-	elif can_call_furnace(): logistics.relocate(0,player.position)
-	elif run.d.mods.get("swift",false) and run.d.swift.active: logistics.send_capsule(player.position)
-	else: run.notify("Подойдите к машине, контейнеру или плавильне")
+	Unload.perform(self)
 
 func interact() -> void:
 	if run.d.riding>=0:
@@ -460,6 +462,9 @@ func interact() -> void:
 		return
 	var h:Dictionary=player.cross
 	var tag:String=h.collider.get_meta("action","") if not h.is_empty() else ""
+	if tag=="rail_frame":
+		route.rails.toggle(self,h.collider.get_meta("device_id"),h.collider.get_meta("dir"))
+		return
 	if tag in ["door","loot","secret","bonus","ignition","breaker"]:
 		var i:int=h.collider.get_meta("car_id")
 		var data:Dictionary=run.car_data(i)
@@ -469,8 +474,8 @@ func interact() -> void:
 				if not _in_saloon(i):
 					run.notify("Войдите в вагон, чтобы включить щиток")
 					return
-				if not S.Power.switch_on(run,i):
-					run.notify(S.Power.SERVICES[C.car(i)])
+				var switched:=S.Power.switch_on(run,i)
+				power_hint(i,switched)
 			"door":
 				if not data.get("open",false):
 					if route.fields[i].has_ice(car.handle_pos()):
@@ -504,12 +509,27 @@ func interact() -> void:
 				elif run.d.cleared==C.COUNT: launch()
 				else: run.notify("Осталось освободить %d вагонов" % (500-run.d.cleared))
 		route.refresh_car(i)
+	elif tag=="side_post":
+		var i:int=h.collider.get_meta("device_id")
+		if route.services.has(i) and route.services[i].side_post and player.position.x>1.55:
+			var post=route.services[i].side_post
+			if post.interact(route.fields[i]):
+				audio.cue("door")
+				run.notify(Line.caption(run.d,i),"good")
+			elif post.free:run.notify(Line.ready_text(run.d,i))
 	elif tag=="station" and route.land.station:
 		if route.land.station.interact(h.collider.get_meta("point")):open_menu("dialogue")
 	elif tag=="package":
 		var i:int=h.collider.get_meta("device_id")
 		if route.services.has(i) and route.services[i].package and player.position.x>1.55:
-			route.services[i].package.take(route.fields[i])
+			if route.services[i].package.take(route.fields[i]) and i==3 and Line.usable(run.d,3):
+				run.notify("Окно кухни открыто   ·   "+prefs.label("transfer")+"   Сдать лёд","good")
+	elif tag=="docket":
+		var i:int=h.collider.get_meta("device_id")
+		if not _in_saloon(i):run.notify("Зайдите в вагон через дверь")
+		elif i in S.Jobs.SITES:
+			S.Jobs.read(run,i)
+			open_menu("docket",i)
 	elif tag=="workbench":
 		var i:int=h.collider.get_meta("car_id")
 		if not _in_saloon(i):run.notify("Войдите в вагон")
@@ -536,6 +556,21 @@ func interact() -> void:
 		elif not h.is_empty() and h.collider.has_meta("ice_id"):
 			run.notify("Сначала освободите ручку")
 
+func power_hint(i:int,switched:bool)->void:
+	var hub:int=logistics.port_at(player.position)
+	var dst:Dictionary=logistics.port_station(hub)
+	var text:=""
+	if i==3 and Line.district_heat(run.d,run.station(0).pos):
+		text="Тепло дошло до депо   ·   Плавка быстрее на 25%"
+	elif hub>=0 and not dst.is_empty() and (switched or i==1):
+		ui.show_link(hub,i)
+	elif i==1 and hub<0:
+		text="Для разгрузки здесь включите щиток в почтовом № 001"
+	elif hub>=0 and dst.is_empty():
+		text="Лоток № %03d   ·   Нужен приёмник поблизости"%(hub+1)
+	elif not switched:text=S.Power.SERVICES[C.car(i)]
+	if text!="":run.notify(text,"good" if not dst.is_empty() else "info")
+
 func _port_bill() -> bool:
 	var receiver:Dictionary=logistics.port_station(logistics.port_at(player.position))
 	return not receiver.is_empty() and receiver.bill>=.001
@@ -544,31 +579,51 @@ func _in_saloon(i:int) -> bool:
 	var p:Vector3=player.position
 	return absf(p.x)<1.52 and absf(p.z+i*20.)<9.46 and p.y>.75 and p.y<2.
 
-func prompt() -> String:
+func prompt(proposal:Dictionary={}) -> String:
 	var e:String=prefs.label("interact")+"   "
 	if placement>=0:
 		var action:String="Установка · на снег"
 		if placement==2: action="Выберите контейнер" if source<0 else "Выберите приёмник"
 		return prefs.label("primary")+"   "+action+"     /     "+prefs.label("secondary")+"   Отмена"
 	if run.d.riding>=0:
+		if fleet.pilot.active():
+			var state:Dictionary=fleet.pilot.status()
+			if state.hint!="":return state.hint
+			return prefs.label("map")+"   Маршрут     "+prefs.label("north")+"   Взять управление"
 		var msg:String=e+"Выйти     "+prefs.label("transfer")+"   Груз"
+		if fleet.comb.held:
+			return prefs.label("west")+"  /  "+prefs.label("east")+"    Ведите по рейке     "+prefs.label("jump")+" + "+prefs.label("secondary")+"    Удерживать"
 		if run.d.riding>=3: msg+="     "+prefs.label("primary")+"   Расчистка     "+prefs.label("secondary")+"   Крыша"
 		msg+=logistics.heat.hint(run.d.riding,prefs.label("primary"),prefs.label("sprint"))
 		return msg
-	var supply:int=logistics.port_at(player.position)
-	if supply>=0 and (S.weight(run.d.bag)>0. or _port_bill()) and not player.target_ramp and (player.cross.is_empty() or player.cross.collider.get_meta("action","")==""):
-		var dest:Dictionary=logistics.port_station(supply)
-		if not dest.is_empty() and S.weight(run.d.bag)<=.0001:return prefs.label("transfer")+"   Забрать выручку у входа  ·  "+C.money(dest.bill)
-		if not dest.is_empty():return prefs.label("transfer")+"   Сдать лёд с порога   ·   "+("Плавильня депо" if dest.id==0 else C.BUILD[dest.kind][0]+" № %02d"%dest.id)
-	if prefs.opts.hints and run.d.objective and S.weight(run.d.bag)>=run.value("bag")*.86 and can_call_furnace():
-		return prefs.label("transfer")+"   Подтянуть пустую плавильню"
+	var offer:Dictionary=proposal if not proposal.is_empty() else Unload.resolve(self)
+	var supply:int=offer.get("hub",-1) if offer.type=="door" else -1
+	var bag:float=S.weight(run.d.bag)
+	var full:bool=bag>=run.value("bag")-.002
+	var action_name:String=player.cross.collider.get_meta("action","") if not player.cross.is_empty() else ""
+	var transfer_hint:=Unload.action(self,offer,bag)
+	if run.d.tool>=8 and prefs.opts.hints and run.d.objective and action_name=="":
+		var special:String=player.miner.special_hint()
+		if special!="" and (not full or run.d.tool==9):return special
+	if full and transfer_hint!="" and (action_name in ["","works","mailport"] or player.target_ramp or player.doorway.point!=Vector3.ZERO):return transfer_hint
+	if offer.type in ["door","side"] and action_name=="" and not player.target_ramp and player.doorway.point==Vector3.ZERO and transfer_hint!="":return transfer_hint
+	if prefs.opts.hints and run.d.objective and bag>=run.value("bag")*.86 and offer.type=="haul":
+		return transfer_hint
+	if prefs.opts.hints and run.d.objective and not full and player.side_focus and is_instance_valid(player.coupling):
+		var hatch=player.coupling
+		if hatch.index<3 and not hatch.free:
+			if player.side_close:return prefs.label("primary")+"   "+("Освободить скобу" if hatch.index==1 else "Освободить маховик")
+			if hatch.mark.distance_to(player.camera.global_position)>run.range_of(run.d.tool):return "Подойдите к механизму"
+			return "Сколите лёд по метке"
+		if hatch.index==3 and Line.usable(run.d,3) and transfer_hint!="":return transfer_hint
 	if prefs.opts.hints and run.d.objective and player.foot_of_ramp!=Vector3.ZERO and not player.target_ramp:
 		var rel:Vector3=player.foot_of_ramp-player.camera.global_position
 		var forward:Vector3=-player.camera.global_basis.z
 		if rel.dot(forward)>0. and forward.cross(rel).length()<.17:
+			if player.doorway.guide.anchor==Vector3.ZERO:return "Подойдите к трапу сбоку"
 			return "Подойдите на шаг к метке" if rel.length()>minf(4.6,run.range_of(run.d.tool)) else "Сместитесь к метке · кромка за выступом"
 	if player.target_ramp:
-		if S.weight(run.d.bag)>=run.value("bag")-.002: return "Сначала разгрузите рюкзак"
+		if full:return "Рюкзак полон   ·   Нужен приёмник"
 		if run.d.tool==0:return prefs.label("secondary")+"   Сгрести вдоль ступени"
 		return prefs.label("primary")+"   Очистить край трапа"
 	if prefs.opts.hints and run.d.objective and player.package_focus and player.package and player.package.visible and S.weight(run.d.bag)<run.value("bag")-.002:
@@ -579,17 +634,25 @@ func prompt() -> String:
 		if player.cross.is_empty() or player.cross.collider.get_meta("action","")!="package":return "Наведитесь на ручку у окна"
 	var edge=player.doorway
 	if prefs.opts.hints and run.d.objective and edge.point!=Vector3.ZERO and (edge.near or edge.locked or (player.position.x<4.2 and not player.camera.is_position_behind(edge.point))):
-		if S.weight(run.d.bag)>=run.value("bag")-.002: return "Сначала разгрузите рюкзак"
+		if full:return "Рюкзак полон   ·   Нужен приёмник"
 		if edge.locked:
 			if run.d.tool==1 and edge.description.contains("края"):return prefs.label("secondary")+"   Снять выступ по вертикали"
 			return prefs.label("primary")+"   Сколоть выступ"
 		if edge.near or player.cross.is_empty() or player.cross.collider.get_meta("ice_id",-1)==edge.index:
+			if edge.guide.anchor==Vector3.ZERO:return edge.description+"   ·   Осмотрите края прохода"
 			return edge.description+"   ·   "+("Отступите на шаг" if edge.near and not player.camera.is_position_in_frustum(edge.point) else "Наведитесь на метку")
 	var hit:Dictionary=player.cross
 	if not hit.is_empty():
 		var body=hit.collider
 		var id:int=body.get_meta("device_id",-1)
 		match body.get_meta("action",""):
+			"rail_frame":
+				var control:Dictionary=route.rails.status(route,id,body.get_meta("dir"))
+				return (e if control.ok else "")+control.label
+			"side_post":
+				if id==1 and Line.enabled(run.d,id):
+					return transfer_hint if transfer_hint!="" else Line.ready_text(run.d,id)
+				return e+Line.ready_text(run.d,id)
 			"station":return e+route.local.label(body.get_meta("point"),route.land.station!=null and route.land.station.indoor)
 			"package":return e+("Взять сумку   ·   +8 кг и 32 ₽" if id==0 else "Забрать груз   ·   +"+C.money(S.Waybill.LOTS[id][1]))
 			"workbench":
@@ -612,8 +675,9 @@ func prompt() -> String:
 			"secret": return e+"Повернуть рычаг"
 			"loot": return e+"Забрать находку"
 			"bonus": return e+"Открыть тайник"
-			"event": return e+"Подобрать посылку"
-			"ignition": return e+"Повернуть ключ"
+			"docket": return e+S.Jobs.label(run.d,id) if _in_saloon(id) else "Войдите в вагон"
+			"event": return e+"Поднять потерянную почту"
+			"ignition": return e+("Повторить отправление" if id==499 and run.d.ride_played else "Повернуть ключ")
 			"vehicle": return e+"Сесть     "+prefs.label("transfer")+"   В кузов"
 			"works":
 				var s=run.station(id)
@@ -627,7 +691,7 @@ func prompt() -> String:
 					if run.d.swift.phase=="return": return "«Стриж» возвращается"
 					if run.d.swift.phase=="to_station": return "«Стриж» везёт лёд"
 					return "Нужен приёмник в пределах %d м"%roundi(logistics.swarm.range_m())
-				return "Отнесите лёд к плавильне"
+				return "Рюкзак полон   ·   Нужен приёмник"
 			if player.camera.global_position.distance_to(hit.position)>run.range_of(run.d.tool): return "Подойдите ближе"
 			var car_id:int=body.get_meta("ice_id")
 			if prefs.opts.hints and run.d.cars.get(car_id,{}).get("open",false) and absf(hit.position.z+20.*car_id-5.8)<1.55:
@@ -636,12 +700,15 @@ func prompt() -> String:
 			if prefs.opts.hints and run.d.objective and run.d.hits<3: return prefs.label("primary")+"   Сколоть лёд"
 			if prefs.opts.hints and run.d.objective and run.d.tool==1 and run.d.finds==0 and absf(hit.position.z+20.*car_id-5.8)<1.12:
 				return prefs.label("secondary")+"   Вертикальный шов"
+	if transfer_hint!="" and offer.type in ["station","body"]:return transfer_hint
 	var station=logistics.nearest(player.position,[0,1],3.2)
 	if not station.is_empty():
 		if S.weight(run.d.bag)>0. or station.bill>.001 or S.weight(station.stock)>0.: return _station_hint(station,e)
 	return ""
 
 func _station_hint(s:Dictionary,button:String) -> String:
+	if s.kind==0 and (S.Power.nearby(run.d,s.pos,4) or Line.district_heat(run.d,s.pos)):
+		button+="Тепло кухни  +25%   ·   "
 	if S.weight(run.d.bag)>.001:
 		if s.bill>.001: return button+"Сдать лёд и забрать "+C.money(s.bill)
 		return button+"Разгрузить   ·   "+C.BUILD[s.kind][0]
@@ -655,19 +722,15 @@ func _station_hint(s:Dictionary,button:String) -> String:
 	return button+"Управление   ·   "+C.BUILD[s.kind][0]
 
 func _take_event(id:int) -> void:
-	for job in run.d.events:
-		if job.id!=id: continue
-		var reward:int=job.cash
-		run.earn(reward)
-		run.d.crystals+=2
-		run.d.records+=1
-		run.d.events.erase(job)
-		if events.has(id):
-			events[id].queue_free()
-			events.erase(id)
-		run.notify("Посылка с прииска   ·   "+C.money(reward)+"   +2 крист.","good")
-		audio.cue("loot")
-		return
+	var job:=S.Post.take_parcel(run,id)
+	if job.is_empty():return
+	if events.has(id):
+		# В диалоге физика стоит. Сбрасываем оба луча до удаления посылки.
+		player.cross={}
+		player.probe={}
+		events[id].queue_free()
+		events.erase(id)
+	if route.local.open_parcel(id,logistics.port_at(player.position)):open_menu("dialogue")
 
 func _event_tick(dt:float) -> void:
 	run.d.next_event-=dt
@@ -678,30 +741,27 @@ func _event_tick(dt:float) -> void:
 			if events.has(removed.id):
 				events[removed.id].queue_free()
 				events.erase(removed.id)
-		var p:=safe_spot(clampi(C.index_at(player.position.z)+randi_range(0,1),0,499))
-		p.y=0.
-		var job={"id":run.d.next_id,"pos":p+Vector3.BACK*2.35,"cash":90+run.rank()*run.rank()*85}
+		var point:=SnowMail.spot(self,clampi(C.index_at(player.position.z)+randi_range(0,1),0,499))
+		var job={"id":run.d.next_id,"pos":point,"cash":90+run.rank()*run.rank()*85}
 		run.d.next_id+=1
+		S.Post.address(run.d,job)
 		run.d.events.append(job)
-		run.notify("Ветер открыл посылку у вагона № %03d" % (C.index_at(p.z)+1))
+		run.notify("Из-под снега показалась почтовая бирка   ·   № %03d" % (job.index+1))
 	for job in run.d.events:
-		if events.has(job.id) or job.pos.distance_to(player.position)>120.: continue
-		var node:=Node3D.new()
-		node.position=job.pos
-		add_child(node)
-		events[job.id]=node
-		var g=G.new()
-		g.box(Vector3.UP*.256,Vector3(.74,.52,.65),Color("#bb623a"))
-		g.box(Vector3.UP*.55,Vector3(.81,.106,.69),Color("#ffc45a"))
-		g.box(Vector3.UP*.33,Vector3(.11,.60,.732),Color("#a3261e"))
-		g.box(Vector3.UP*.33,Vector3(.84,.6,.11),Color("#a3261e"))
-		g.node(node)
-		var package=G.collider(node,Vector3.UP*.34,Vector3(.82,.66,.72),"event",job.id)
-		package.collision_layer=8
-		G.caption(node,"ПОЧТА",Vector3(0,.84,0.),.155,0.,Color("#f59236"))
+		if job.pos.distance_squared_to(player.position)>14400.:
+			if events.has(job.id):
+				events[job.id].queue_free()
+				events.erase(job.id)
+			continue
+		if not events.has(job.id):
+			var node:=SnowMail.new()
+			add_child(node)
+			node.install(job)
+			events[job.id]=node
+		events[job.id].tick(run.d.elapsed,not prefs.opts.motion)
 
 func launch() -> void:
-	if not playing or run.d.cleared!=C.COUNT: return
+	if not playing or run.d.cleared!=C.COUNT or departure: return
 	run.d.won=true
 	run.notify("«Полярная стрела» отправляется","good")
 	save_game()
@@ -710,28 +770,24 @@ func launch() -> void:
 	player.collision_layer=0
 	player.collision_mask=0
 	film_time=0.
-	view.current=true
-	view.fov=55.
+	departure=Departure.new()
+	route.train.add_child(departure)
+	departure.begin(route,view,prefs.opts)
+	audio.cue("door")
 	audio.cue("horn")
-	_film(0.)
 
 func _film(dt:float) -> void:
 	film_time+=dt
-	var seconds:=maxf(0.,film_time-1.6)
-	var shift:=seconds*seconds*.194
-	route.train.position.z=-shift
-	for car in route.cars.values():car.set_travel(shift,clampf(seconds*.22,.0,1.))
-	var focus:=Vector3(0.,2.05,-9986.4-shift)
-	var a:=film_time*.118
-	var eye:=focus+Vector3(12.5+sin(a)*6.,2.65+a*2.1,-13.+a*10.)
-	view.look_at_from_position(eye,focus+Vector3(0.,0.,3.))
-	route.air.follow(eye,dt,run.d.clock,0,false)
-	audio.tick(dt,.23,false,clampf(seconds*.1,0.,1.),0.,0.,false)
-	if film_time>=12.5: finish_ride()
+	var power:=departure.frame(film_time,dt)
+	audio.set_train_motion(power)
+	audio.tick(dt,route.air.wind,false,-1.,0.,0.,route.air.daylight<.38)
+	if film_time>=Departure.DURATION: finish_ride()
 
 func finish_ride() -> void:
-	route.train.position=Vector3.ZERO
-	for car in route.cars.values():car.set_travel(0.,0.)
+	if not departure:return
+	departure.stop()
+	departure=null
+	audio.set_train_motion(.0)
 	player.collision_layer=4
 	player.collision_mask=3
 	player.camera.current=true
@@ -741,7 +797,11 @@ func finish_ride() -> void:
 
 func _physics_process(dt:float) -> void:
 	if not playing or ui.page!="": return
+	var foot:Vector3=player.position
 	player.tick(dt)
+	if run.d.riding<0 and not player.hooked:S.Notes.walk(run,foot,player.position)
+	fleet.pilot.shift_tick(dt)
+	route.rails.tick(self,dt)
 	var i:=C.index_at(player.position.z)
 	run.visit(i)
 	logistics.tick(dt,player.position)

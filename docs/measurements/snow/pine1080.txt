@@ -1,0 +1,8 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M4 (Apple9)
+
+upgrades (1920, 1080) (1600.0, 900.0) 17 кнопок
+vehicle (1920, 1080) (1600.0, 900.0) 21 кнопок
+map (1920, 1080) (1600.0, 900.0) 51 кнопок
+settings (1920, 1080) (1600.0, 900.0) 32 кнопок
+Палитра (1920, 1080) · 319 проверок, 0 ошибок, 7 кликов, 21 кадров

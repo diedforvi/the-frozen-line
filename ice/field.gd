@@ -21,6 +21,11 @@ var stride_z: int
 var values := PackedFloat32Array()
 # Two positive 48-bit words per row allow the mesher to skip uniform cells.
 var signs := PackedInt64Array()
+# Рыхлые крупинки по-прежнему входят в интеграл и доступны сбору.
+# Дополнительная маска нужна лишь при наличии хотя бы одной крупинки.
+var loose: Dictionary[int, Vector3i] = {}
+var dust_changes: Array[Vector3i] = []
+var _solid := PackedInt64Array()
 # Только для материала поверхности. Точки, которые были сплошным льдом
 # до первого удара, отмечают кромку скола без изменения плотности поля.
 var intact := PackedInt64Array()
@@ -36,9 +41,11 @@ var _cursor := 0
 var _snapshot: Dictionary = {}
 var _empty_spans := PackedInt32Array()
 
-func setup(index: int, thickness: float, state: Dictionary, canceled: Callable = Callable(),
-		immediate: bool = false) -> void:
+func _layout(thickness: float) -> void:
 	intact = PackedInt64Array()
+	loose.clear()
+	dust_changes.clear()
+	_solid = PackedInt64Array()
 	var half_width := ceili((1.62 + thickness * 1.70) * INVERSE) + 2
 	var height := ceili((4.15 + thickness * 1.90) * INVERSE) + 4
 	dimensions = Vector3i(2 * half_width + 1, height, 131)
@@ -46,6 +53,10 @@ func setup(index: int, thickness: float, state: Dictionary, canceled: Callable =
 	stride_y = dimensions.x
 	stride_z = dimensions.x * dimensions.y
 	_cursor = 0
+
+func setup(index: int, thickness: float, state: Dictionary, canceled: Callable = Callable(),
+		immediate: bool = false) -> void:
+	_layout(thickness)
 	cleared = state.get("cleared", false)
 	if cleared:
 		initial_kg = state.get("total_kg", 0.0)
@@ -71,6 +82,10 @@ func setup(index: int, thickness: float, state: Dictionary, canceled: Callable =
 			initial_kg = state.total_kg
 			left_kg = state.remaining_kg
 			modified = true
+			if not (canceled.is_valid() and canceled.call()):
+				# Старые сохранения могут содержать выпавшую крупинку без
+				# соседей. При чтении не меняем ни одного байта плотности.
+				_restore_loose(state)
 			_snapshot = state
 			return
 	if immediate:
@@ -78,10 +93,19 @@ func setup(index: int, thickness: float, state: Dictionary, canceled: Callable =
 	else:
 		_generate(index,thickness,canceled)
 
-## Холодная загрузка сразу под игроком и запуск нового робота. В фоне
-## соседние вагоны уже считаются параллельно, там это деление не нужно.
+## Разбиваем поле на продольные участки и всегда складываем их в одном
+## порядке. При холодной загрузке ждём сразу, при подгрузке — между кадрами.
 func _parallel(index: int, thickness: float, reindex: bool) -> void:
 	var sections: Array = []
+	var task := _split(index,thickness,reindex,sections,Callable())
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	join_sections(sections,reindex)
+
+func begin_fresh(index: int, thickness: float, sections: Array, canceled: Callable) -> int:
+	_layout(thickness)
+	return _split(index,thickness,false,sections,canceled)
+
+func _split(index: int, thickness: float, reindex: bool, sections: Array, canceled: Callable) -> int:
 	for j in PARTS:
 		var part = get_script().new()
 		part.dimensions = dimensions
@@ -91,9 +115,10 @@ func _parallel(index: int, thickness: float, reindex: bool) -> void:
 		if reindex:
 			part.values = values
 		sections.append(part)
-	var task := WorkerThreadPool.add_group_task(_section.bind(sections,index,thickness,reindex),
+	return WorkerThreadPool.add_group_task(_section.bind(sections,index,thickness,reindex,canceled),
 		PARTS,PARTS,true,"Ice field %d" % index)
-	WorkerThreadPool.wait_for_group_task_completion(task)
+
+func join_sections(sections: Array, reindex: bool) -> void:
 	for part in sections:
 		signs.append_array(part.signs)
 		if not reindex:
@@ -102,13 +127,13 @@ func _parallel(index: int, thickness: float, reindex: bool) -> void:
 	if not reindex:
 		left_kg = initial_kg
 
-func _section(j: int, sections: Array, index: int, thickness: float, reindex: bool) -> void:
+func _section(j: int, sections: Array, index: int, thickness: float, reindex: bool, canceled: Callable) -> void:
 	var begin := j * SLAB
 	var end := (j+1) * SLAB if j+1 < PARTS else dimensions.z
 	if reindex:
-		sections[j].index_signs(Callable(),begin*dimensions.y,end*dimensions.y)
+		sections[j].index_signs(canceled,begin*dimensions.y,end*dimensions.y)
 	else:
-		sections[j]._generate(index,thickness,Callable(),begin,end)
+		sections[j]._generate(index,thickness,canceled,begin,end)
 
 func snapshot() -> Dictionary:
 	if not _snapshot.is_empty():
@@ -130,6 +155,15 @@ func snapshot() -> Dictionary:
 			for i in lost.size():
 				lost[i] ^= signs[i]
 			_snapshot.fractures = lost.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)
+		# Обычные крупинки выводятся из поля. Отдельно запоминается
+		# только частично собранный остаток ниже порога поверхности.
+		var crumbs := PackedInt32Array()
+		for i: int in loose:
+			if values[i] < .5:
+				crumbs.append(i)
+		if not crumbs.is_empty():
+			crumbs.sort()
+			_snapshot.crumbs = crumbs
 	return _snapshot
 
 func progress() -> float:
@@ -278,6 +312,104 @@ func index_signs(canceled: Callable = Callable(), begin: int = 0, end: int = -1)
 		signs[(r-begin) * 2] = low
 		signs[(r-begin) * 2 + 1] = high
 
+func solid_words() -> PackedInt64Array:
+	return signs if _solid.is_empty() else _solid
+
+## Удаляем из списка кандидатов любую точку, которая касается льда
+## гранью, ребром или углом. Каждый бит проверяет сразу три строки
+## на каждом из трёх соседних срезов. Для колонок 47/48 отдельно
+## просматриваем соприкасающийся край второго 48-битного слова.
+static func _isolated(words: PackedInt64Array, at: int, dz: int, candidates: int) -> int:
+	var row := words[at]
+	var around := words[at-2] | words[at+2]
+	candidates &= ~(around | (row>>1) | (row<<1))
+	if candidates == 0:
+		return 0
+	var a := at-dz
+	var b := at+dz
+	around |= words[a-2] | words[a] | words[a+2] | words[b-2] | words[b] | words[b+2]
+	candidates &= ~(around | (around>>1) | (around<<1))
+	var edge := 1 if at&1 else 1<<(WORD-1)
+	if candidates&edge:
+		var j := at-1 if at&1 else at+1
+		a = j-dz
+		b = j+dz
+		var other := words[j-2] | words[j] | words[j+2] | words[a-2] | words[a] | words[a+2] | words[b-2] | words[b] | words[b+2]
+		if other & (1<<(WORD-1) if at&1 else 1):
+			candidates &= ~edge
+	return candidates
+
+func _restore_loose(state: Dictionary) -> void:
+	if state.get("crumbs") is PackedInt32Array:
+		for i: int in state.crumbs:
+			if i>0 and i<values.size() and values[i]>0. and values[i]<.5:
+				var cell := Vector3i(i%stride_y,(i%stride_z)/stride_y,i/stride_z)
+				if cell.clamp(Vector3i.ONE,dimensions-Vector3i.ONE*2)!=cell:
+					continue
+				var word := cell.z*dimensions.y*2+cell.y*2+cell.x/WORD
+				if _isolated(signs,word,dimensions.y*2,1<<(cell.x%WORD)):
+					loose[i] = cell
+	_collect_dust(PackedInt64Array(),Vector3i.ONE,dimensions-Vector3i.ONE*2,.0)
+
+## После ненулевого удара рассматриваем только контур выемки с запасом
+## в один узел. Крупинка отделяется, только если именно этот удар оторвал
+## последнего из 26 соседей. Переход на соседние островки исключён.
+## Возвращаем массу в единицах заполнения, как в основном расчёте удара.
+func _collect_dust(prior: PackedInt64Array, low: Vector3i, high: Vector3i, free: float) -> float:
+	var loading := prior.is_empty()
+	if not loading and not loose.is_empty():
+		for i: int in loose.keys():
+			if values[i] <= .0:
+				loose.erase(i)
+	var first := low.max(Vector3i.ONE)
+	var last := high.min(dimensions-Vector3i.ONE*2)
+	var left := (1<<mini(WORD,last.x+1)) - (1<<mini(WORD,first.x))
+	var right := (1<<maxi(0,last.x+1-WORD)) - (1<<maxi(0,first.x-WORD))
+	var dz := dimensions.y*2
+	var begin := first.y*2+int(left==0)
+	var end := (last.y+1)*2
+	var step := 1 if left and right else 2
+	var extra := 0.
+	for z in range(first.z,last.z+1):
+		var plane := z*dz
+		for word in range(plane+begin,plane+end,step):
+			# В сплошных рядах отсекаем все плотные отрезки до перехода
+			# на соседние срезы. На больших ковшах это основная часть работы.
+			var row := signs[word]
+			var candidates := row & (right if word&1 else left) & ~((row>>1)|(row<<1))
+			if not candidates:
+				continue
+			candidates = _isolated(signs,word,dz,candidates)
+			if not candidates:
+				continue
+			if not loading:
+				candidates &= ~_isolated(prior,word,dz,candidates)
+			while candidates:
+				var bit := candidates & -candidates
+				candidates ^= bit
+				var x := roundi(log(bit)*LOG2)+(word&1)*WORD
+				var y := (word-plane)>>1
+				var id := x+y*stride_y+z*stride_z
+				var cell := Vector3i(x,y,z)
+				if not loading:
+					dust_changes.append(cell)
+				var take := minf(values[id],free-extra)
+				if take > .00000008:
+					values[id] -= take
+					extra += take
+				if values[id] < .5:
+					signs[word] &= ~bit
+				if values[id] > .0:
+					loose[id] = cell
+	if loose.is_empty():
+		_solid = PackedInt64Array()
+	else:
+		_solid = signs.duplicate()
+		for cell: Vector3i in loose.values():
+			var word := cell.z*dz+cell.y*2+cell.x/WORD
+			_solid[word] &= ~(1<<(cell.x%WORD))
+	return extra
+
 func contains(position: Vector3) -> bool:
 	if cleared:
 		return false
@@ -294,7 +426,19 @@ func contains(position: Vector3) -> bool:
 	i += stride_z
 	var high := lerpf(lerpf(values[i], values[i + 1], r.x),
 		lerpf(values[i + stride_y], values[i + stride_y + 1], r.x), r.y)
-	return lerpf(low, high, r.z) >= 0.5
+	if lerpf(low, high, r.z) < .5:
+		return false
+	if _solid.is_empty():
+		return true
+	# У рыхлой крупинки ни одна из восьми соседних ячеек не содержит
+	# твёрдой точки. Интерполяция самой массы здесь вводила бы в заблуждение.
+	var first := cell.y*2+cell.z*dimensions.y*2
+	for x in range(cell.x,cell.x+2):
+		var word := first+x/WORD
+		var next := word+dimensions.y*2
+		if (_solid[word]|_solid[word+2]|_solid[next]|_solid[next+2]) & (1<<(x%WORD)):
+			return true
+	return false
 
 func next_target() -> Vector3:
 	if cleared:
@@ -302,6 +446,8 @@ func next_target() -> Vector3:
 	while _cursor < signs.size() and signs[_cursor] == 0:
 		_cursor += 1
 	if _cursor == signs.size():
+		if not loose.is_empty():
+			return origin + Vector3(loose[loose.keys().min()])*STEP
 		return Vector3.ZERO
 	var word := signs[_cursor]
 	var x := (_cursor & 1) * WORD + roundi(log(word & -word) * LOG2)
@@ -356,8 +502,9 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	var size := end - start + Vector3i.ONE
 	if size.x <= 0 or size.y <= 0 or size.z <= 0:
 		return 0.0
+	var prior := signs.duplicate()
 	if intact.is_empty():
-		intact = signs.duplicate()
+		intact = prior
 	var budget := capacity / SAMPLE_MASS
 	var sample_count := size.x * size.y * size.z
 	var can_overflow := capacity < left_kg and sample_count > budget
@@ -371,7 +518,6 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	var outer_radius := min_radius
 	var estimated := accelerated and can_overflow and sample_count > 18000
 	var backup_values := PackedFloat32Array()
-	var backup_signs := PackedInt64Array()
 	if estimated:
 		# Sparse quadrature only narrows the search. If the true answer lies
 		# outside the bracket, discard the speculative writes and solve exactly.
@@ -383,7 +529,6 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 		outer_radius = minf(min_radius, estimate + margin)
 		if inner_radius > 0.5:
 			backup_values = values.duplicate()
-			backup_signs = signs.duplicate()
 		extent = extent_axes * ((outer_radius + 0.5) / min_radius)
 		start = Vector3i((center - extent).ceil()).max(start)
 		end = Vector3i((center + extent).floor()).min(end)
@@ -455,7 +600,7 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 				var dx := x - middle
 				var dist := sqrt(maxf(0.0, dx * dx * qxx + yz2)) * min_radius
 				var after := maxf(0.0, 0.5 + dist - outer_radius)
-				if before - after < 0.00000008:
+				if before - after < 0.00000008 and (after > .0 or not loose.has(i)):
 					continue
 				shell += before - after
 				if can_overflow:
@@ -475,7 +620,7 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	if estimated and (interior > budget or (removed < budget and outer_radius < min_radius)):
 		if not backup_values.is_empty():
 			values = backup_values
-			signs = backup_signs
+			signs = prior.duplicate()
 		return _subtract(position, radii, capacity, direction, not widened, true)
 	if removed <= 0.0:
 		return 0.0
@@ -486,7 +631,7 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 			cutoff = _clip_radius(starts, losses, min_radius, budget - interior)
 			if estimated and cutoff < inner_radius and not backup_values.is_empty():
 				values = backup_values
-				signs = backup_signs
+				signs = prior.duplicate()
 				return _subtract(position, radii, capacity, direction, not widened, true)
 			removed = budget
 			scale = cutoff / min_radius
@@ -511,6 +656,8 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	dirty_extent = extent
 	dirty_low = start - Vector3i.ONE
 	dirty_high = end + Vector3i.ONE
+	dust_changes.clear()
+	removed += _collect_dust(prior,dirty_low,dirty_high,maxf(.0,budget-removed))
 	var kg := minf(capacity, minf(left_kg, removed * SAMPLE_MASS))
 	left_kg = maxf(0.0, left_kg - kg)
 	modified = true
@@ -520,6 +667,8 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 		left_kg = 0.0
 		values.clear()
 		signs.clear()
+		loose.clear()
+		_solid = PackedInt64Array()
 		intact = PackedInt64Array()
 		_empty_spans.clear()
 	return kg
@@ -609,7 +758,7 @@ func _clip_radius(starts: PackedFloat64Array, losses: PackedFloat64Array,
 func _no_surface() -> bool:
 	while _cursor < signs.size() and signs[_cursor] == 0:
 		_cursor += 1
-	return _cursor == signs.size()
+	return _cursor == signs.size() and loose.is_empty()
 
 ## Workers read an immutable snapshot, leaving the live density editable.
 func mesh_copy() -> RefCounted:
@@ -620,5 +769,7 @@ func mesh_copy() -> RefCounted:
 	view.stride_z = stride_z
 	view.values = values.duplicate()
 	view.signs = signs.duplicate()
+	view._solid = _solid
+	view.loose = loose.duplicate()
 	view.intact = intact
 	return view

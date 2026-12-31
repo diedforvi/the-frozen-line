@@ -128,6 +128,12 @@ void fragment() {
 	rough_normal *= sign(dot(rough_normal,NORMAL));
 	float bend_m = (dot(dx,dFdx(NORMAL))+dot(dy,dFdy(NORMAL)))/max(.0000001,dot(dx,dx)+dot(dy,dy));
 	float hollow = smoothstep(.18,2.1,-bend_m)*broken;
+	// Выпуклая тонкая кромка в пределах вытянутой руки ловит свет
+	// даже на фоне снега. Сплошная стенка и дно лунки остаются матовыми.
+	// У старых снимков без карты сколов ориентируемся на саму кривизну.
+	float sharp = max(smoothstep(.03,.46,broken),.75*smoothstep(6.7,14.,bend_m));
+	float rim = smoothstep(1.9,7.3,bend_m)*sharp*(1.-smoothstep(2.3,5.5,distance_m));
+	float glint = smoothstep(.78,.998,.5+.5*cos(TIME*2.3+dot(q,vec3(4.7,2.3,3.8))+.62*grain));
 	vec3 bump = slope*(.236+.094*broken)+small_slope*(.135+.165*crush);
 	bump += facet*near*(.016+.137*broken);
 	bump += vec3(-.133,.182,-.159)*(shock.a-.5)*broken*near;
@@ -175,6 +181,8 @@ void fragment() {
 	tint *= 1.-dark*.73;
 	tint *= 1.-hollow*.293;
 	transmission *= 1.-hollow*.128;
+	tint = mix(tint,pigment*vec3(.18,.36,.48)+vec3(.009,.027,.049),.79*rim);
+	transmission *= 1.-.72*rim;
 	tint *= mix(vec3(.67,.74,.836),vec3(1.),smoothstep(.0,.291,p.y));
 	if (monolith) {
 		float wall = min(3.71-abs(p.x),7.24-abs(p.z));
@@ -195,7 +203,8 @@ void fragment() {
 
 	ALBEDO = tint*(1.-transmission);
 	BACKLIGHT = tint*.136*(1.-hoar);
-	EMISSION = behind*transmission+tint*(glow+flake*.018);
+	EMISSION = behind*transmission+tint*(glow+flake*.018)
+		+vec3(.64,.92,1.)*rim*(.017+glint*(.183+.38*fresnel+.13*flake));
 	ROUGHNESS = clamp(satin+.122*rind.y+.1*grain+.427*hoar-.074*inside,.143,.875);
 	SPECULAR = .392;
 	NORMAL = adjusted;

@@ -268,6 +268,29 @@ func _grab() -> void:
 	_step(85)
 	_ok(Session.weight(v.stock)==0. and run.d.swift.total==payload+100. and run.d.swift.trips==2,"пустой рюкзак и остаток")
 
+	# Щепотка льда при ручной добыче не должна останавливать работу захвата.
+	_give(v.stock,5,13.25)
+	_give(run.d.bag,1,7.25)
+	_step()
+	_ok(run.d.bag[1]==7.25 and run.d.swift.stock[1]==0.,"порог рюкзака сохранён")
+	_ok(Session.weight(v.stock)==0. and run.d.swift.stock[5]==13.25,"независимая разгрузка кузова при неполном рюкзаке")
+	_reload()
+	_step(42)
+	_ok(run.d.swift.trips==3 and run.d.bag[1]==7.25,"после загрузки в пути рюкзак остался у игрока")
+	_give(run.vehicle(1).stock,3,7.5)
+	_buy("swift_speed")
+	_buy("swift_early")
+	run.d.swift.threshold=.5
+	_give(run.d.bag,1,payload*.5-7.25)
+	_step()
+	_ok(run.d.swift.stock[1]==payload*.5 and run.d.swift.stock[3]==7.5,"при достижении порога сначала рюкзак, затем кузов")
+	_step(46)
+	_ok(run.d.swift.trips==3 and run.d.swift.phase=="blocked" and absf(Session.weight(run.d.swift.stock)-13.75)<.0001,"в приёмнике кончилось место")
+	_reload()
+	_ok(run.improve("tank"),"расширение бункера")
+	_step(42)
+	_ok(run.d.swift.trips==4 and Session.weight(run.d.bag)<.000001 and Session.weight(run.d.swift.stock)<.000001,"четыре доставки с учётом дозагрузки")
+
 func _dock() -> void:
 	_fresh("Переносная плавильня")
 	_buy("swift_grab")

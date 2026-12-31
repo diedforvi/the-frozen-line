@@ -44,7 +44,7 @@ func _run() -> void:
 			_check(not section.has_node("Ориентиры/"+old),"Нет старой детали "+old)
 		_check(site.signal_post.lampset[0].visible and not site.signal_post.lampset[1].visible,"Красный")
 		course.open("tower")
-		_check(course.state.plate and course.card.body.contains(Course.TAGS[seal]),"Маркировка водомера")
+		_check(course.state.plate and course.card.body.contains(Course.FIGURES[seal]) and not course.card.body.contains(Course.TAGS[seal]),"Маркировка водомера")
 		var wrong:=(seal+1)%3
 		course.open("box%d"%wrong)
 		course.reply("take_box")
@@ -53,6 +53,7 @@ func _run() -> void:
 		_lids(-1)
 		course.open("box%d"%seal)
 		course.reply("take_box")
+		_check(not course.state.part and course.reply("unseal"),"проверили адрес")
 		_check(course.state.part,"Катушка найдена")
 		_tick(.251)
 		var step:float=yard.post.lids[seal].rotation.z
@@ -73,6 +74,10 @@ func _run() -> void:
 		_check(course.state.grid and yard.key.contacts[0].visible and yard.key.contacts[1].visible,"Контакты под током")
 		_check(yard.key.needle.rotation.x>.5 and yard.tower.windows.visible,"Вольтметр и окна")
 		course.open("key")
+		_check(not course.reply("signal"),"ключ заблокирован")
+		course.reply("call")
+		for digit in course.message():course.reply("pulse"+digit)
+		course.reply("confirm_key")
 		course.reply("signal")
 		Restoration.refresh(section,0,run.d.restored)
 		_tick(.48)

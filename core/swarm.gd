@@ -4,7 +4,7 @@ extends RefCounted
 const Session=preload("res://core/session.gd")
 const Fleet=preload("res://fleet/layout.gd")
 const EPS=.0001
-const GARAGE=-100
+const GARAGE=Session.MOBILE_SLOT
 const FORMATION=[Vector3(1.05,1.76,1.21),Vector3(1.14,2.18,-1.23),Vector3(2.42,2.81,.06)]
 const LANES=[8.55,7.36,9.74]
 var run
@@ -138,10 +138,12 @@ func send(where:Vector3,manual:bool=true) -> bool:
 		if manual: run.notify("Для погрузки выйдите из вагона")
 		return false
 	var bag:=Session.weight(run.d.bag)
-	var full:bool=bag>=run.value("bag")-.002
-	if not manual and bag>=EPS and bag<run.value("bag")*_threshold()-.002: return false
-	var source:=_source(where,false) if full or bag<EPS else {}
-	if bag<EPS and source.is_empty(): return false
+	# Датчик относится к рюкзаку. Пока игрок накапливает свою порцию,
+	# свободная капсула может обслуживать припаркованный рядом кузов.
+	var collect_bag:bool=bag>=EPS and (manual or bag>=run.value("bag")*_threshold()-.002)
+	var reserved_bag:float=bag if collect_bag else .0
+	var source:=_source(where,false) if reserved_bag<capacity()-EPS else {}
+	if not collect_bag and source.is_empty(): return false
 	var all:=units()
 	var index:=-1
 	for i in all.size():
@@ -153,14 +155,14 @@ func send(where:Vector3,manual:bool=true) -> bool:
 	if index<0:
 		if manual: run.notify("«Стриж» ещё в пути")
 		return false
-	var kg:=bag+(Session.weight(source.stock) if not source.is_empty() else 0.)
+	var kg:=reserved_bag+(Session.weight(source.stock) if not source.is_empty() else 0.)
 	var dst:=_choose(where,minf(capacity(),kg),index)
 	if dst.is_empty():
 		if manual: run.notify("«Стриж»  ·  нет приёмника в пределах %d м" % roundi(range_m()),"warn")
 		return false
 	if dst.has("vehicle") and not source.is_empty(): source=_source(where,true)
 	var a:Dictionary=all[index]
-	var amount:=Session.move_stock(run.d.bag,a.stock,capacity())
+	var amount:=Session.move_stock(run.d.bag,a.stock,capacity()) if collect_bag else .0
 	if not source.is_empty() and capacity()-amount>=EPS:
 		amount+=Session.move_stock(source.stock,a.stock,capacity()-amount)
 	if amount<EPS: return false
@@ -252,6 +254,7 @@ func _fly(a:Dictionary,index:int,where:Vector3,dt:float) -> void:
 		head.trips+=1
 		if index>0: a.trips+=1
 		run.d.trips+=1
+		Session.Notes.add(run.d,"drone",kg)
 		if head.trips==1: run.notify("«Стриж» доставил "+Session.C.mass(kg)+"  ·  выручка при следующем рейсе","good")
 
 func tick(where:Vector3,dt:float) -> void:

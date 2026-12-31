@@ -1,0 +1,24 @@
+{
+	"frames": 540,
+	"profile": "pictures3",
+	"resolution": "(1280, 800)",
+	"results": [],
+	"samples": [],
+	"setup": {
+		"capital": 91445023.0,
+		"contacts": 82,
+		"drones": 3,
+		"equipment": 23,
+		"hand": 5662.2164150102,
+		"max_error": 0.00000000334330252371728,
+		"remote": 26644.0844344114,
+		"robots": 9,
+		"swarm": 7,
+		"truck": 152000.0,
+		"vehicles": 3,
+		"wing": [
+			2,
+			2
+		]
+	}
+}

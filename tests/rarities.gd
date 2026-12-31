@@ -91,6 +91,11 @@ func _command(index:int,button:int,signum:int):
 		bench_clicks+=1
 	else:ui._action("panel_turn",[button,signum])
 
+func prize_balance()->int:
+	# На общей трассе может в ту же секунду закончиться проход у другого вагона.
+	# Кристаллы за него и за маяк учитываем отдельно от выдачи за прибор.
+	return session.d.crystals-session.d.cleared-5*session.d.beacons.size()
+
 func visit_rare(index:int) -> void:
 	var base:=Vector3(0.,0.,-20.*index)
 	scene.open_menu("map")
@@ -139,9 +144,9 @@ func visit_rare(index:int) -> void:
 	expect(R.solved(index,state),"задача не решена "+str(state))
 	expect(session.d.discoveries.has(index),"не получена находка")
 	await _shot("solved_%03d"%(index+1))
-	var before:int=session.d.crystals
+	var before:int=prize_balance()
 	ui._action("panel_turn",[0,1])
-	expect(session.d.crystals==before,"повторная награда")
+	expect(prize_balance()==before,"повторная награда")
 	scene.close_menu()
 	expect(scene.save_game() and scene.begin(true),"чтение")
 	player=scene.player
@@ -151,7 +156,7 @@ func visit_rare(index:int) -> void:
 	_press("interact")
 	await _advance(6)
 	ui._action("panel_turn",[0,1])
-	expect(session.d.crystals==before,"повторная награда после загрузки")
+	expect(prize_balance()==before,"повторная награда после загрузки")
 	scene.close_menu()
 	await _walk_inside(base+Vector3(0.,0.,5.8))
 	await _walk_inside(base+Vector3(3.43,0.,5.8))

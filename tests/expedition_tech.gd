@@ -10,6 +10,18 @@ const SHOP=[
 	["power","width","swift_extra","boots","tank","tempo"],
 	["bag","melt","yield","swift_range","width","power","tempo","tank"]
 ]
+# Одни и те же деньги можно оставить на ротор. До него у компактной
+# бригады только два дрона и одна антенна. Проверяем и одиночную доставку.
+const LEAN=[
+	[],[],["bag","field_bag","melt"],
+	["boots","tempo","hold","swift"],
+	["auto","swift_speed","melt","width"],
+	["bag","power","yield","swift_early","swift_range"],
+	["swift_speed","width","tempo","boots","tank"],
+	["swift_sort","bag","power","melt","field_bag"],
+	["swift_extra","yield","tempo","width","boots","tank"],
+	["bag","melt","width","power","tempo","tank"]
+]
 const P=preload("res://core/projects.gd")
 var operations:=[]
 var waits:=0.
@@ -90,6 +102,11 @@ func _fly_with() -> void:
 func _step_to(next:int) -> void:
 	var price:int=C.TOOLS[next][1]
 	var plan:Array=SHOP[next].duplicate()
+	if tag.begins_with("techLean") or tag.begins_with("techOne"):
+		plan=LEAN[next].duplicate()
+		if tag.begins_with("techOne"):
+			plan.erase("swift_extra")
+			plan.erase("swift_sort")
 	var paid:=0
 	var before:=_now()
 	var visits:=moved

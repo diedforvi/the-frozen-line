@@ -2,6 +2,7 @@ extends SceneTree
 
 const Hull = preload("res://fleet/tools/vehicles.gd")
 const Arm = preload("res://fleet/tools/implement.gd")
+const Pilot = preload("res://fleet/tools/conductor.gd")
 const AO = preload("res://train/tools/occlusion.gd")
 const PATH := "res://fleet/models/"
 
@@ -17,6 +18,19 @@ func store(id: String, mesh: ArrayMesh, shade := true):
 		print(id, "  треугольников ", count, ", габариты ", mesh.get_aabb().size.snapped(Vector3.ONE * 0.01))
 
 func _initialize():
+	store("guide",Pilot.new().panel())
+	store("compass",Pilot.new().compass(),false)
+	store("cruise",Pilot.new().speed_face(),false)
+	store("mount",Pilot.new().lamp_mount())
+	store("spot",Pilot.new().lamp())
+	store("optics",Pilot.new().optics())
+	store("plow",Pilot.new().plow())
+	if not OS.get_cmdline_user_args().has("--pilot"):
+		_base()
+	_index()
+	quit()
+
+func _base():
 	for id in 6:
 		store("hull%d" % id, Hull.new().build(id))
 	store("wheel", Hull.new().wheel())
@@ -33,6 +47,8 @@ func _initialize():
 	store("level", Arm.new().level(), false)
 	store("beacon", Arm.new().beacon(), false)
 	store("pile", Arm.new().pile(), false)
+
+func _index():
 	var files := DirAccess.get_files_at(PATH)
 	files.sort()
 	var file := FileAccess.open("res://fleet/templates.gd", FileAccess.WRITE)
@@ -43,4 +59,3 @@ func _initialize():
 		if name.ends_with(".res"):
 			file.store_line('\t"%s": preload("res://fleet/models/%s"),' % [name.get_basename(), name])
 	file.store_line("}")
-	quit()

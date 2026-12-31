@@ -11,7 +11,7 @@ func exercise() -> void:
 	root.add_child(model)
 	model.setup(282,2,3.,{},false)
 	var job := Builder.new(282,3.,{},model._span)
-	job.prepare()
+	job.prepare_sync()
 	var resources := {}
 	for mode in ["Trimesh","Faces","Reuse"]:
 		var group := Node3D.new()

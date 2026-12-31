@@ -46,8 +46,8 @@ func label_mark(p:Vector3,n:int,metal:bool=false) -> void:
 		face(q+FRONT*.015,.116,.003,Color("811e1b"),26)
 	_mark_shape(q+FRONT*.021,n,Color("ffda90") if metal else Color("ffdca0"))
 	var letter:=INK
-	caption(Course.TAGS[n],p+Vector3(-.008,.053,.125),.097,-PI*.5,letter,13.)
-	caption(Course.SYMBOLS[n],p+Vector3(-.008,-.064,.125),.043,-PI*.5,letter,7.)
+	caption("24 В" if metal else Course.TAGS[n],p+Vector3(-.008,.053,.125),.097,-PI*.5,letter,13.)
+	caption("ОБМОТКА" if metal else Course.SYMBOLS[n],p+Vector3(-.008,-.064,.125),.043,-PI*.5,letter,7.)
 	g.box(p+Vector3(-.005,-.014,.125),Vector3(.002,.003,.263),BRASS)
 
 func _mark_shape(p:Vector3,n:int,col:Color) -> void:

@@ -242,6 +242,9 @@ func read_stamp() -> void:
 	await via(TOWER_ROUTE)
 	if failed!="":return
 	await visit("tower","stamp")
+	expect(not _local().card.body.contains("Р-42") and not _local().card.body.contains("К-17") and not _local().card.body.contains("Т-09"),"тайна номера")
+	await reply("papers")
+	await mark("sheet")
 	await reply("leave")
 	expect(_local().knows() and not _local().pouch(),"узнали по башне")
 	await checkpoint("label_loaded")
@@ -271,6 +274,11 @@ func check_box(index:int,correct:bool) -> void:
 	if failed!="":return
 	await visit(id,"parcel"+str(index))
 	await reply("take_box")
+	if correct:
+		expect(not _local().state.part,"бирка ещё не выдаёт предмет")
+		await mark("label")
+		await reply("unseal")
+		expect(not _local().reply("unseal"),"повторное получение недоступно")
 	expect(_local().state.part==correct,"сверка пломбы")
 	await mark("chosen" if correct else "neighbour")
 	await reply("leave")
@@ -282,10 +290,34 @@ func check_box(index:int,correct:bool) -> void:
 
 func find_coil() -> void:
 	if not expect(_local().knows(),"есть накладная или клеймо"):return
-	var seal:int=_local().state.seal
-	print("Клеймо ",seal)
-	await check_box((seal+1)%3,false)
-	await check_box(seal,true)
+	_press("map")
+	await _advance(8)
+	await click("station_tab",1)
+	await click("station_entry",1)
+	var local=_local()
+	var expected:=-1
+	# Сопоставляем текст реально полученной улики со строками ведомости.
+	for row in local.notes(1):
+		for n in 3:
+			if row[1].contains(Course.FIGURES[n]):expected=n
+	if not expect(expected>=0 and local.destination(1)=="" and local.short_goal().is_empty(),"есть рисунок, точной метки нет"):return
+	await mark("manifest")
+	var neighbour:=(expected+1)%3
+	await click("station_stamp",neighbour)
+	expect(not local.state.part and local.state.crossed.has(neighbour),"ошибка без пробежки к другому ящику")
+	await mark("comparison")
+	await click("station_stamp",expected)
+	expect(local.state.guess==expected and local.short_goal().is_empty(),"совпадение не включает метку")
+	await mark("match")
+	if early:
+		await click("station_point",null)
+		expect(local.destination(1)=="box%d"%expected and not local.short_goal().is_empty(),"путь к выбранному ящику")
+		await mark("mapped")
+	_press("map")
+	await _advance(6)
+	if early:await checkpoint("seal_paused")
+	# Только один реальный ящик даже при неверной первой гипотезе.
+	await check_box(expected,true)
 	await checkpoint("parcel_loaded")
 
 func enter_shop() -> void:
@@ -307,6 +339,13 @@ func visit_timur(fit:bool) -> void:
 	await _walk(Plan.at(16.524,.0,-10.217))
 	await visit("timur","mechanic")
 	if fit:
+		await reply("tower_story")
+		await mark("mittens")
+		await reply("mittens")
+		expect(not _local().reply("parts"),"не спрашиваем о поиске с предметом")
+		await mark("today")
+		await reply("waits")
+		await reply("again")
 		await reply("parts")
 		await reply("leave")
 		await _walk(Plan.at(17.869,0.,-11.19))
@@ -314,6 +353,10 @@ func visit_timur(fit:bool) -> void:
 		await reply("fit")
 		expect(_local().state.coil,"катушка установлена")
 		await checkpoint("drive")
+		await _walk(Plan.at(16.524,.0,-10.217))
+		await visit("timur","installed")
+		expect(not _local().reply("parts"),"установленную катушку не предлагают искать")
+		await reply("leave")
 	else:await reply("leave")
 	await exit_shop()
 
@@ -449,6 +492,44 @@ func test_signal() -> void:
 	await key_position()
 	if failed!="":return
 	await visit("key","lever")
+	expect(not _local().reply("signal"),"нет пробы в обход контактов")
+	await reply("call")
+	await _advance(180)
+	var bits:=""
+	var reverse:=-1
+	var rule:=false
+	for row in _local().notes(2):
+		if row[0]=="Вызов из зала":
+			for value in ["короткий","длинный"]:expect(row[1].contains(value),"оба вида контакта на ленте")
+			for word in row[1].replace("Порядок вспышек — ","").replace(".","").split(" · "):
+				bits+=("0" if word=="короткий" else "1")
+		if row[1].contains("одна глубокая риска"):reverse=0
+		if row[1].contains("две глубокие риски"):reverse=2
+		if row[0]=="Поля журнала · Тимур":rule=row[1].contains("первый") and row[1].contains("последний")
+	if not expect(bits.length()==3 and reverse>=0 and rule,"две записи и три импульса"):return
+	expect(_local().assistance(2)==0,"задача без подсказок")
+	var documents:Dictionary=_local().state.sources.duplicate(true)
+	await reply("see_notes")
+	await mark("evidence")
+	await reply("notes_key")
+	await mark("sender")
+	for digit in bits:await reply("pulse"+digit)
+	await reply("confirm_key")
+	expect(not _local().state.verified and _local().state.input==bits,"прямой повтор не подходит, лента осталась")
+	await mark("second")
+	await reply("leave")
+	await checkpoint("contact")
+	await visit("key")
+	expect(_local().state.input==bits and _local().state.sources==documents,"сохранены исходные записи и неудачная попытка")
+	await reply("clear_key")
+	bits=bits.left(reverse)+("0" if bits[reverse]=="1" else "1")+bits.substr(reverse+1)
+	for digit in bits:await reply("pulse"+digit)
+	await mark("reply")
+	await reply("confirm_key")
+	expect(not _local().fixed() and _local().state.verified,"рукоятка отдельно")
+	await reply("leave")
+	await checkpoint("key_ready")
+	await visit("key")
 	await reply("signal")
 	gained+=2
 	await _advance(105)
@@ -486,6 +567,12 @@ func visit_jig() -> void:
 	if failed!="":return
 	await enter_shop()
 	await _walk(Plan.at(17.569,0.,-10.481))
+	if "wait" in OS.get_cmdline_user_args():
+		await look_at_key("bench")
+		for j in 700:
+			await _advance(3)
+			if not expect(not player.cross.is_empty() and player.cross.collider.get_meta("point","")=="bench","верстак постоянно доступен 35 секунд"):return
+		await checkpoint("held_sight")
 	var initial:Vector3=player.miner.head(1,0,false)
 	var motor:Vector3=player.miner.head(6,0,false)
 	var previous:=all_mass()

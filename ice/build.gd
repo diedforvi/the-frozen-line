@@ -14,6 +14,8 @@ var field_type: Script = IceField
 var meshes: Array = []
 var _grid: Vector3i
 var _slots: Array = []
+var _group := -1
+var _sections: Array = []
 var _lock := Mutex.new()
 var _canceled := false
 
@@ -23,24 +25,50 @@ func _init(car: int, depth: float, state: Dictionary, block_size: Vector3i) -> v
 	snapshot = state
 	span = block_size
 
-func prepare() -> void:
+## Для нетронутого поля сразу запускаем четыре продольных участка.
+## У далёкого робота уже есть готовое поле. Сжатое сохранение и монолит
+## восстанавливаются штатным методом setup в отдельной задаче.
+func start() -> int:
+	if field != null:
+		_start_blocks()
+	elif field_type == IceField and not snapshot.has("field") and not snapshot.get("cleared",false):
+		field = IceField.new()
+		_group = field.begin_fresh(index,thickness,_sections,canceled)
+	else:
+		return WorkerThreadPool.add_task(_restore,false,"Ice %d" % index)
+	return -1
+
+func _restore() -> void:
 	if canceled():
 		return
-	if field == null:
-		field = field_type.new()
-		field.setup(index, thickness, snapshot, canceled)
-	if field.cleared or canceled():
-		return
-	var chunks := (field.dimensions - Vector3i.ONE * 2) / span + Vector3i.ONE
-	for z in chunks.z:
-		for y in chunks.y:
-			for x in chunks.x:
-				if canceled():
-					return
-				var block := Vector3i(x, y, z)
-				var arrays := Surface.extract(field, block, span)
-				if not arrays.is_empty():
-					_publish(block,arrays)
+	field = field_type.new()
+	field.setup(index, thickness, snapshot, canceled)
+	if not field.cleared and not canceled():
+		_start_blocks()
+
+func _start_blocks(immediate: bool = false) -> void:
+	_grid = (field.dimensions - Vector3i.ONE * 2) / span + Vector3i.ONE
+	var count := _grid.x * _grid.y * _grid.z
+	if immediate:
+		_slots.resize(count)
+	# Рабочие потоки читают одно готовое поле. При движении отдаём
+	# каждый блок по мере готовности, уступая приоритет ударам игрока.
+	_group = WorkerThreadPool.add_group_task(_make_block, count, 4 if immediate else 3,
+		immediate, "Ice mesh %d" % index)
+
+## Только главный поток и только после возврата задачи _restore.
+## Пока новый комплект не нужен немедленно, опрос не ждёт рабочих потоков.
+func finish_blocks(wait: bool) -> bool:
+	while _group != -1:
+		if not wait and not WorkerThreadPool.is_group_task_completed(_group):
+			return false
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+		if not _sections.is_empty() and not canceled():
+			field.join_sections(_sections,false)
+			_sections.clear()
+			_start_blocks()
+	return true
 
 ## При телепортации игрока в новый вагон нет времени на обычную предзагрузку.
 ## Каждый рабочий поток пишет в собственный элемент, размер массива фиксирован.
@@ -50,21 +78,23 @@ func prepare_sync() -> void:
 		field.setup(index, thickness, snapshot, Callable(), true)
 	if field.cleared:
 		return
-	_grid = (field.dimensions - Vector3i.ONE * 2) / span + Vector3i.ONE
-	var count := _grid.x * _grid.y * _grid.z
-	_slots.resize(count)
-	var task := WorkerThreadPool.add_group_task(_make_block, count, 4, true, "Ice arrival %d" % index)
-	WorkerThreadPool.wait_for_group_task_completion(task)
+	_start_blocks(true)
+	finish_blocks(true)
 	for pair in _slots:
 		if pair != null:
 			meshes.append(pair)
 	_slots.clear()
 
 func _make_block(i: int) -> void:
+	if _slots.is_empty() and canceled():
+		return
 	var block := Vector3i(i % _grid.x, (i / _grid.x) % _grid.y, i / (_grid.x * _grid.y))
 	var arrays := Surface.extract(field, block, span)
 	if not arrays.is_empty():
-		_slots[i] = [block, arrays, faces_for(arrays)]
+		if _slots.is_empty():
+			_publish(block, arrays)
+		else:
+			_slots[i] = [block, arrays, faces_for(arrays)]
 
 func prepare_changes(blocks: Array) -> void:
 	for block: Vector3i in blocks:

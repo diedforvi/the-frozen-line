@@ -1,0 +1,10 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M4 (Apple9)
+
+01_plain  {  }  {  }  {  }
+02_blade  { "i": 8, "label": "Рычаг", "point": (-0.26, 1.95, -167.05), "dist": 6.47149562835693 }  {  }  {  }
+03_prism  { "i": 8, "label": "Рычаг", "point": (-0.26, 1.95, -167.05), "dist": 6.47149562835693 }  { "i": 8, "label": "Полярный", "point": (0.0, 2.8, -160.0), "dist": 5.11118316650391, "price": 3.8 }  { "left": 23708.3382234699, "revenue": 90091.6852491855 }
+04_vertical  { "i": 8, "label": "Рычаг", "point": (-0.26, 1.95, -167.05), "dist": 6.47149562835693 }  { "i": 8, "label": "Полярный", "point": (0.0, 2.8, -160.0), "dist": 5.11118316650391, "price": 3.8 }  { "left": 23699.2338697077, "revenue": 90057.0887048893 }
+05_return  { "i": 8, "label": "Рычаг", "point": (-0.26, 1.95, -167.05), "dist": 6.47149562835693 }  { "i": 8, "label": "Полярный", "point": (0.0, 2.8, -160.0), "dist": 5.11118316650391, "price": 3.8 }  { "left": 23699.2338697077, "revenue": 90057.0887048893 }
+06_first  { "i": 0, "label": "Сумка", "point": (1.631, 2.58, 3.442), "dist": 3.45161771774292 }  {  }  { "left": 10579.7303153027, "revenue": 10579.7303153027 }
+OPTICS checks=1489 failures=0 screenshots=6 loads=2

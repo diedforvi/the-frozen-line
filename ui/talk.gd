@@ -1,13 +1,7 @@
-extends "res://ui/records.gd"
-## Разговор использует тот же слой, что остальные меню. И время, и
-## производственные цепочки останавливаются на весь срок чтения.
-const Local=preload("res://station/course.gd")
-const VERMILION=Color("#9a4131")
-const LEAD=Color("#494338")
-const STAMP=Color("#71592b")
+extends "res://ui/station.gd"
 var choice:=-1
-var return_ticket:=false
-var scroll_focus:=-1
+var line_time:=-1.
+var line_pos:=-1
 
 func _talk_key(k:int) -> bool:
 	var rows:Array=game.route.local.card.get("rows",[])
@@ -28,6 +22,8 @@ func _answer(code:String) -> void:
 	if page!="dialogue":return
 	var course=game.route.local
 	if not course.reply(code):return
+	line_time=.0 if course.card.get("play",false) else -1.
+	line_pos=-1
 	buttons.clear()
 	choice=-1
 	if course.card.is_empty():
@@ -52,42 +48,67 @@ func _talk_panel() -> void:
 				words=""
 			words+=(" " if words!="" else "")+word
 		line_count+=1
-	var height:=230.+31.*line_count+cnt*67.
+	var gap:=clampf((size.y-252.-31.*line_count)/maxi(cnt,1),54.,67.)
+	var height:=230.+31.*line_count+cnt*gap
 	var y:=roundf((size.y-height)*.5)
 	var dy:=y+142.
-	panel(0.,0.,size.x,size.y,Color("#120e081e"),0)
+	panel(0.,0.,size.x,size.y,Color("#08151014"),0)
+	if page_data.extra=="parcel":_bill(x,local)
+	if page_data.extra=="plate":_postmark(x,local.state.seal,true)
+	if page_data.extra=="line":_receiver_panel(x,local)
+	if page_data.extra=="manifest":_manifest(Vector2((x-541.)*.5,center.y-283.),local,false)
 	if page_data.extra=="log":_air_book(x,local)
-	if page_data.extra.begins_with("box"):_postmark(x,int(page_data.extra.right(1)),local)
+	if page_data.extra.begins_with("box"):_postmark(x,int(page_data.extra.right(1)))
 	panel(x+1.,y+10.,w,height,SHADOW,19)
-	panel(x,y,w,height,Color("#211f1cfb"),19,Color("#857154"))
+	panel(x,y,w,height,Color("#1b302efb"),19,BOUNDARY)
 	draw_texture_rect(big_glow,Rect2(x+2.,y+2.,w-4.,height-4.),false)
 	var a:=x+pad
 	# Латунный знак станции. Медная полоска слева отмечает реплику.
 	hatch(a,y+31.,3,AMBER,4.,14.)
 	txt(a+37.,y+45.,String(page_data.kicker).to_upper(),15,BRASS,heavy,inside-93.)
-	small_icon(Rect2(x+w-66.,y+17.,45.,45.),"close","back",null,true,PANEL)
+	small_icon(Rect2(x+w-66.,y+17.,45.,45.),"close","back",null,true,CONTROL)
 	txt(a,y+92.,page_data.name,31,PAPER,title,inside)
-	rule(a,y+114.,inside,Color("#766955"))
+	rule(a,y+114.,inside,LINE)
 	lines(a,dy+11.,page_data.body,inside,font_size,PAPER,31.)
 	var ry:=dy+line_count*31.+18.
 	for i in cnt:
 		var row:Array=page_data.rows[i]
-		var r:=Rect2(a,ry+i*67.,inside,57.)
+		var r:=Rect2(a,ry+i*gap,inside,gap-10.)
 		var h:=clickable(r,"answer",row[1])
 		var pick:=choice==i
 		var focused:=pick or h
-		var accent:bool=i==0 and cnt>1 and row[1] not in ["leave","listen","again"]
-		var bg:=Color("#4f4230") if focused else (Color("#3b352b") if accent else Color("#2d2b28"))
-		slab(r,bg,9,BRASS if focused else (PATINA if accent else LINE))
-		var bg_button:=BRASS if focused else (AMBER if accent else OVER)
-		panel(a+13.,r.position.y+13.,32.,31.,bg_button,7)
-		middle(a+14.,r.position.y+34.,30.,str(i+1),17,INK if focused or accent else PAPER,heavy)
-		txt(a+60.,r.position.y+36.,row[0],19,PAPER if focused or row[1]!="leave" else SILVER,heavy,inside-103.)
+		var accent:bool=i==0 and cnt>1 and row[1] not in ["leave","listen","again","pulse0","fox_sold","post_give"]
+		var bg:=FOCUS_BG if focused else (SELECTED if accent else CONTROL)
+		slab(r,bg,9,EDGE if focused or accent else LINE)
+		var bg_button:=AMBER if focused or accent else OVER
+		var cy:=r.get_center().y
+		panel(a+13.,cy-15.,32.,31.,bg_button,7)
+		middle(a+14.,cy+6.,30.,str(i+1),17,INK if focused or accent else PAPER,heavy)
+		txt(a+60.,cy+7.,row[0],19,PAPER if focused or row[1]!="leave" else SILVER,heavy,inside-103.)
 		if row[1]!="leave":
-			icon("arrow",r.position+Vector2(inside-25.,28.),BRASS if accent or focused else DIM)
+			icon("arrow",Vector2(a+inside-25.,cy),BRASS if accent or focused else DIM)
 	rule(a,y+height-55.,inside)
 	txt(a,y+height-22.,"↑  ↓    Выбор     ·     Ввод    Ответить",15,SUB,heavy,302.)
 	right(a+312.,y+height-22.,inside-312.,prefs.label("menu")+"    Закрыть",15,SUB,heavy)
+
+func _bill(edge:float,local)->void:
+	var job:=S.Post.letter(run.d,local.parcel_id)
+	if job.is_empty():return
+	var w:=minf(496.,edge-105.)
+	var x:=roundf((edge-w)*.5)
+	var y:=center.y-217.
+	_paper(x,y,w,434.,false)
+	var a:=x+32.
+	hatch(a,y+23.,7,PATINA)
+	right(x+131.,y+40.,w-163.,"СЕВЕРНАЯ ПОЧТА",16,LEAD,heavy)
+	_object_icon(-2,Rect2(x+w*.5-68.,y+57.,136.,136.))
+	rule(a,y+206.,w-64.,Color("#93795780"))
+	middle(a,y+246.,w-64.,"СТАНЦИЯ     /     ИНЕЙ",16,VERMILION,heavy)
+	middle(a,y+295.,w-64.,S.Post.NAMES[job.to],25,INK,title)
+	middle(a,y+331.,w-64.,S.Post.LOCATIONS[job.to].capitalize(),18,PATINA,heavy)
+	rule(a,y+367.,w-64.,Color("#93795780"))
+	txt(a,y+405.,"ИЗ-ПОД СНЕГА    ·    № %03d"%(job.index+1),15,LEAD,heavy)
+	right(x+w-175.,y+405.,143.,"Пломба цела",15,VERMILION,heavy)
 
 func _air_book(edge:float,local) -> void:
 	var w:=minf(594.,edge-108.)
@@ -121,134 +142,68 @@ func _air_book(edge:float,local) -> void:
 		middle(x+w-123.,y+435.,77.,"№ 001",17,VERMILION,title)
 	txt(b,y+466.,"Ответ записать по местному времени",16,inkcopy,heavy,w-198.)
 
-func _postmark(edge:float,num:int,local) -> void:
+func _postmark(edge:float,num:int,plate:bool=false) -> void:
 	var w:=minf(455.,edge-108.)
 	var b:=roundf((edge-w)*.5)
 	var y:=center.y-168.
 	_paper(b,y,w,336.,false)
 	var at:=Vector2(b+w*.5,y+115.)
-	draw_circle(at,83.,VERMILION,true,-1.,true)
-	draw_arc(at,76.,.0,TAU,56,ENAMEL,2.,true)
-	_rubber_stamp(at,num,ENAMEL)
-	middle(b+12.,y+248.,w-24.,Local.TAGS[num]+"     •     "+Local.SYMBOLS[num],26,INK,title)
+	_stamp_face(at,num,83.,plate)
+	middle(b+12.,y+248.,w-24.,"Обмотка    /    24 В" if plate else Local.TAGS[num]+"     •     "+Local.SYMBOLS[num],26,INK,title)
 	rule(b+38.,y+267.,w-76.,Color("#946c4180"))
 	var word:="ПОЧТОВЫЙ  ДВОР    •    ИНЕЙ"
-	if local.knows():word="ПЛОМБА  МАСТЕРСКОЙ" if num==local.state.seal else "ДЛЯ  ДРУГОГО  ПОСТА"
+	if plate:word="ОТТИСК С ВОДОМЕРА"
 	middle(b+24.,y+307.,w-48.,word,17,LEAD,heavy)
 
-func _rubber_stamp(at:Vector2,num:int,color:Color) -> void:
-	if num==0:
-		for i in 3:
-			var v:=at+Vector2(0.,-53.+23.*i)
-			var q:=30.+i*8.
-			draw_colored_polygon(PackedVector2Array([v,v+Vector2(-q,39.),v+Vector2(q,39.)]),color)
-		draw_rect(Rect2(at+Vector2(-7.,31.),Vector2(14.,21.)),color)
-	elif num==1:
-		var poly:=PackedVector2Array()
-		for j in 10:poly.append(at+Vector2.UP.rotated(TAU*j/10.)*(54. if j%2==0 else 23.))
-		draw_colored_polygon(poly,color)
+
+func _line_tick(dt:float)->void:
+	if line_time<0.:return
+	if page!="dialogue" or not game.route or game.route.local.card.get("extra","")!="line":
+		line_time=-1.
+		return
+	line_time+=dt
+	var beat:=floori(line_time/.835)
+	if beat>=3:
+		line_time=-1.
+		return
+	if line_pos!=beat:
+		line_pos=beat
+		run.sound.emit("tap"+game.route.local.message()[beat])
+
+func _contact(x:float,y:float,key:String,on:bool)->void:
+	var x0:=x+57.
+	var tint:=AMBER if on else BRASS
+	panel(x,y,114.,79.,INK,8,tint if on else LINE)
+	if key.is_empty():
+		draw_circle(Vector2(x0,y+37.),5.,DIM,true,-1.,true)
 	else:
-		draw_arc(at,45.,0.,TAU,40,color,8.,true)
-		for j in 8:draw_line(at,at+Vector2.UP.rotated(j*TAU/8.)*42.,color,6.,true)
-		draw_circle(at,12.,color,true,-1.,true)
-		draw_circle(at,5.,VERMILION,true,-1.,true)
+		var w:=23. if key=="0" else 71.
+		if on:panel(x0-w*.5-5.,y+15.,w+10.,21.,Color("#915d33"),11)
+		panel(x0-w*.5,y+20.,w,11.,tint,5)
+		middle(x+7.,y+61.,100.,Local.STROKES[int(key)],16,PAPER,heavy)
 
-func _map() -> void:
-	var local=game.route.local
-	var names:=["Железная дорога","Иней   ·   %d / 5"%local.flags().count(true)]
-	if run.d.won:names.append("Ледовый полигон")
-	_tabs(names,2 if group==1 else (1 if group==2 else 0),"station_tab")
-	if group==1 and run.d.won:_quarry()
-	elif group==2:_station_page(local)
-	else:_rail_view()
-
-func _station_page(local) -> void:
-	var x:=bx
-	var y:=by
-	_paper(x,y,541.,566.)
-	txt(x+29.,y+48.,"Иней",31,INK,title)
-	right(x+188.,y+47.,316.,"ПУТЬ  01     /     ВАГОН  № 001",15,STAMP,heavy)
-	var c:=Vector2(x+52.,y+396.)
-	var scale:=9.21
-	var mark:String=local.destination(local.state.selected)
-	var places:Dictionary={"power":Vector2(0.,2.8),"board":Vector2(16.24,.0),"bench":Vector2(27.7,-9.3),
-		"key":Vector2(12.,-8.51),"yard":Vector2(36.8,9.1),"tower":Vector2(32.,-30.12),"box0":Vector2(13.13,6.56),
-		"box1":Vector2(32.4,2.1),"box2":Vector2(16.2,-22.24)}
-	# Схема ориентирована одинаково с картой состава, первый вагон внизу.
-	var stroke:=Color("#857858")
-	for n in 43:
-		draw_line(c+Vector2(-16.,103.-n*9.72),c+Vector2(15.,103.-n*9.72),stroke,2.)
-	for dx in [-7.,7.]:draw_line(c+Vector2(dx,106.),c+Vector2(dx,-302.),LEAD,2.7,true)
-	var roads:=[
-		[[1.5,5.8],[8.,6.5],[11.,.8],[16.,.8],[21.,-1.42],[24.,-2.6],[27.7,-9.3]],
-		[[11.,.8],[11.3,-7.2],[19.,-7.2],[24.,-2.6],[30.,.5],[32.4,2.1],[33.,7.],[36.8,9.1]],
-		[[11.,-7.2],[12.5,-11.],[20.,-14.2],[23.,-21.],[24.,-25.],[29.,-30.],[32.,-30.]],
-		[[20.,-14.2],[16.4,-20.3],[16.2,-22.2],[14.,-22.6]],
-		[[11.,.8],[13.,6.6],[16.,9.4],[24.,6.2],[24.,-2.6]]]
-	for row in roads:
-		for j in range(1,row.size()):
-			var a:=c+Vector2(row[j-1][0],row[j-1][1])*scale
-			var b:=c+Vector2(row[j][0],row[j][1])*scale
-			draw_dashed_line(a,b,stroke,3.,5.,true,true)
-	for j in range(2):
-		var v:=c+Vector2(0.,-20.*scale*j)
-		panel(v.x-16.,v.y-75.,32.,153.,LEAD,5)
-		for k in 5:panel(v.x-9.,v.y-64.+k*29.,18.,11.,FOG if not S.Power.on(run.d,j) else AMBER,2)
-		txt(v.x+26.,v.y-62.,"00"+str(j+1),14,LEAD,heavy)
-	for k in places:
-		var v:Vector2=c+places[k]*scale
-		var active:bool=mark==k or (mark=="log" and k=="board") or (mark=="port" and k=="power")
-		if active:
-			draw_circle(v,37.,Color("#af3a1929"),true,-1.,true)
-			draw_arc(v,35.,.0,TAU,48,VERMILION,2.,true)
-		if k=="power":continue
-		if k.begins_with("box"):
-			panel(v.x-8.,v.y-8.,16.,16.,VERMILION if active else STAMP,2)
-			txt(v.x+13.,v.y+5.,Local.TAGS[int(k.right(1))],14,LEAD,heavy,62.)
-		elif k=="key":
-			draw_circle(v,9.,VERMILION,true,-1.,true)
-			draw_circle(v,5.,LIGHT if local.fixed() else AMBER,true,-1.,true)
-			txt(v.x-15.,v.y-17.,"Семафор",15,LEAD,heavy)
-		elif k=="tower":
-			draw_circle(v,23.,VERMILION,true,-1.,true)
-			draw_circle(v,16.,INK,false,3.,true)
-			right(v.x-173.,v.y+5.,134.,"Водомер",17,INK,heavy)
-		else:
-			var shade:=VERMILION if k=="board" else Color("#4c584a")
-			var u:=.0 if k=="board" else (1.134 if k=="bench" else -.218)
-			var box:=PackedVector2Array()
-			for pt in [Vector2(-27.,-26.),Vector2(27.,-26.),Vector2(27.,26.),Vector2(-27.,26.)]:box.append(v+pt.rotated(-u))
-			draw_colored_polygon(box,shade)
-			draw_line(v+Vector2(-23.,0.).rotated(-u),v+Vector2(23.,0.).rotated(-u),FOG,2.,true)
-			if k=="bench":middle(v.x-95.,v.y-45.,190.,"Мастерская",17,INK,heavy)
-			if k=="board":txt(v.x+42.,v.y-11.,"Вокзал",17,INK,heavy)
-			if k=="yard":middle(v.x-92.,v.y+55.,184.,"Дом обходчика",16,INK,heavy)
-	var at:Vector3=run.d.player
-	if at.x>=-3.1 and at.x<44. and at.z>=-34.4 and at.z<14.:
-		var me:=c+Vector2(at.x,at.z)*scale
-		draw_circle(me,10.,INK,true,-1.,true)
-		draw_circle(me,7.,Color("#ffb44c"),true,-1.,true)
-		arrow(me+Vector2.UP.rotated(-game.player.yaw)*16.,-game.player.yaw-PI*.5,INK)
-	txt(x+30.,y+541.,"К  ЛОКОМОТИВУ     ↑",14,STAMP,heavy)
-	btn(x,y+581.,541.,55.,"К вагону № 001","move",0,"focus")
-	var xx:=x+558.
-	var flags:Array=local.flags()
-	for j in flags.size():
-		var a:=y+j*112.
-		var has:bool=flags[j]
-		var current:bool=local.state.selected==j
-		var col:=LIGHT if has else (AMBER if current else BRASS)
-		panel(xx,a,728.,102.,Color("#383329") if current else PANEL,11,col if current else LINE)
-		if has:icon("ok",Vector2(xx+29.,a+31.),LIGHT)
-		else:txt(xx+17.,a+37.,"%02d"%(j+1),17,col,title)
-		txt(xx+58.,a+36.,Local.TITLES[j],21,PAPER,title,449.)
-		lines(xx+58.,a+66.,local.status(j),481.,17,SUB,22.)
-		if has:middle(xx+545.,a+58.,168.,"Готово",18,LIGHT,heavy)
-		else:btn(xx+549.,a+27.,162.,48.,"Снять метку" if current else "Отметить","station_mark",j,"selected" if current else "",17)
-	panel(xx,y+565.,728.,71.,DARK,11)
-	var note:="Мастерская откроет бесплатную правку кромки после проверки семафора."
-	if local.fixed():note="На верстаке у Тимура можно сменить профиль. Сейчас — "+Local.JIG[local.state.jig].to_lower()+" кромка."
-	elif local.state.coil and local.state.grid:note="Проверьте рычаг у семафора. Тимур ждёт вас с готовым станком."
-	elif local.state.grid and not local.state.coil:note="Тимур работает во дворе. Из зала к нему ведёт вторая дверь."
-	lines(xx+22.,y+594.,note,689.,17,BRASS,22.,heavy)
-
+func _receiver_panel(edge:float,local)->void:
+	var w:=minf(502.,edge-70.)
+	var x:=(edge-w)*.5
+	var y:=center.y-211.
+	var line:String=local.message()
+	panel(x,y,w,422.,EDGE,18,AMBER)
+	panel(x+11.,y+11.,w-22.,400.,PANEL,14,DARK)
+	for i in [x+25.,x+w-25.]:
+		for j in [y+25.,y+397.]:
+			draw_circle(Vector2(i,j),5.,STAMP)
+			draw_line(Vector2(i-3.,j+3.),Vector2(i+3.,j-3.),INK,1.,true)
+	panel(x+40.,y+30.,w-80.,49.,FOG,5)
+	middle(x+53.,y+62.,w-106.,"ИНЕЙ    /    ПОСТ   01",18,INK,title)
+	txt(x+49.,y+121.,"ИЗ ЗАЛА",16,BRASS,heavy)
+	var show_light:=line_time>=.0 and fmod(line_time,.835)<(.215 if line[maxi(0,line_pos)]=="0" else .551)
+	var t:=Vector2(x+w-56.,y+116.)
+	draw_circle(t,14.,LEAD,true,-1.,true)
+	draw_circle(t,10.,AMBER if show_light and prefs.opts.motion else STAMP,true,-1.,true)
+	txt(x+49.,y+262.,"ОТВЕТ",16,BRASS,heavy)
+	if local.state.verified:right(x+202.,y+262.,w-256.,"ПРИНЯТ",16,LIGHT,heavy)
+	for k in 3:
+		var pos:=x+w*.5-189.+132.*k
+		_contact(pos,y+137.,line[k],show_light and line_pos==k and prefs.opts.motion)
+		_contact(pos,y+278.,local.state.input[k] if k<local.state.input.length() else "",false)
+	middle(x+31.,y+392.,w-62.,"Лента вызова и ваш ответ" if not local.state.verified else "Проверка местной линии",16,SILVER,heavy)

@@ -1,0 +1,134 @@
+{
+ "levels": {
+  "auto": 1,
+  "bag": 4,
+  "boots": 2,
+  "cargo": 3,
+  "drill": 0,
+  "hold": 1,
+  "jump": 2,
+  "line": 0,
+  "melt": 6,
+  "power": 2,
+  "robot": 0,
+  "speed": 2,
+  "tank": 3,
+  "tempo": 3,
+  "transfer": 0,
+  "width": 2,
+  "yield": 4
+ },
+ "mods": {
+  "cutter": true,
+  "geyser": true
+ },
+ "payments": [
+  [
+   "yield",
+   740
+  ],
+  [
+   "width",
+   720
+  ],
+  [
+   "power",
+   950
+  ],
+  [
+   "boots",
+   1200
+  ],
+  [
+   "tank",
+   550
+  ],
+  [
+   "tempo",
+   1450
+  ],
+  [
+   "bag",
+   13800
+  ],
+  [
+   "jump",
+   1900
+  ],
+  [
+   "melt",
+   18600
+  ],
+  [
+   "tank",
+   2390
+  ]
+ ],
+ "shared": {
+  "auto": 1,
+  "bag": 4,
+  "boots": 2,
+  "cargo": 0,
+  "drill": 0,
+  "hold": 1,
+  "jump": 2,
+  "line": 0,
+  "melt": 4,
+  "power": 2,
+  "robot": 0,
+  "speed": 0,
+  "tank": 3,
+  "tempo": 3,
+  "transfer": 0,
+  "width": 2,
+  "yield": 1
+ },
+ "start": {
+  "aiming": 0.0,
+  "auto_kg": 0.0,
+  "bag": 0.0,
+  "capacity": 2703.0,
+  "clicks": 0,
+  "earned": 219241.944743593,
+  "elapsed": 2028.39999999848,
+  "frames": 0,
+  "hits": 887,
+  "metres": 0.0,
+  "mined": 159219.0,
+  "money": 774.944743595304,
+  "player": "(6.864092, -0.001795, -423.6724)",
+  "seconds": 0.0,
+  "skipped": 0,
+  "sold": 159219.0,
+  "stock": 0.0,
+  "tool": 7,
+  "travel": 0.0,
+  "trips": 182,
+  "wait": 0.0,
+  "water": 0.0
+ },
+ "common": {
+  "aiming": 15.7000000001715,
+  "auto_kg": 0.0,
+  "bag": 0.0,
+  "capacity": 3100.0,
+  "clicks": 43,
+  "earned": 262321.24947438,
+  "elapsed": 2137.53333333294,
+  "frames": 10270,
+  "hits": 929,
+  "metres": 259.53779485781,
+  "mined": 191731.0,
+  "money": 1554.2494743834,
+  "player": "(6.800683, -0.00189, -483.53)",
+  "seconds": 4.644,
+  "skipped": 8,
+  "sold": 191731.000000002,
+  "stock": 0.0,
+  "tool": 7,
+  "travel": 59.4500000006174,
+  "trips": 193,
+  "wait": 10.3500000000936,
+  "water": 0.0
+ }
+}

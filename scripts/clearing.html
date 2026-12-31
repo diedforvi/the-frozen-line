@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Замёрзший поезд · Расчистка 1.2.3</title>
+<style>
+:root{color-scheme:dark;--paper:#f6f1dc;--sub:#adc0b6;--sea:#8edad7;--mint:#9aefbd;--honey:#fac47d;--rule:#345149;--pine:#152b25;--coal:#0d1d19;font-family:system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}body{margin:0 auto;width:min(1240px,94%);background:var(--coal);color:var(--paper);font:17px/1.53 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}a{color:inherit;text-underline-offset:4px}p{margin:.5em 0;max-width:79ch}h1,h2,h3{line-height:1.04;letter-spacing:-.043em;font-weight:710;margin:0}h1{font-size:clamp(42px,6.5vw,86px)}h2{font-size:clamp(28px,4.2vw,50px);margin:10px 0 18px}h3{font-size:23px;margin-bottom:12px}nav,section,footer{margin:0 auto}nav,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}nav,footer{padding:21px 0;color:var(--sub);font-size:15px}nav strong,small{font:650 13px/1.4 system-ui;letter-spacing:.13em;text-transform:uppercase;color:var(--honey)}nav a{text-decoration:none}nav a:hover,summary:hover{color:var(--mint)}header{display:grid;grid-template-columns:1fr;isolation:isolate;border-radius:20px;overflow:hidden}header>*{grid-area:1/1}header div{padding:clamp(22px,6vw,68px);align-self:center;z-index:1;max-width:690px}header div p{max-width:43ch}header img{height:clamp(365px,40vw,500px);object-position:70% 55%}header:after{grid-area:1/1;content:"";background:linear-gradient(90deg,rgba(8,19,17,.97),rgba(8,19,17,.78) 34%,rgba(8,19,17,.1) 93%)}section{padding:clamp(28px,5vw,58px) 0;border-bottom:1px solid var(--rule)}
+img{display:block;width:100%;height:auto;object-fit:cover}figure{padding:0;margin:0;min-width:0}figure>img,figure>div{border:1px solid var(--rule);border-radius:14px;overflow:hidden}figcaption,.muted,summary{font-size:15px;line-height:1.48;color:var(--sub);margin-top:11px}summary{cursor:pointer;color:var(--mint);font-size:17px}strong{font-weight:680}button,select{font:inherit;color:inherit;background:var(--pine);border:1px solid var(--rule);cursor:pointer;padding:9px 16px;border-radius:9px;font-size:16px}button:hover,select:hover{border-color:var(--mint)}button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--honey);outline-offset:3px}button[aria-pressed=true]{background:var(--mint);color:var(--coal);border-color:var(--mint);font-weight:660}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:24px}.wide{grid-template-columns:1.55fr 1fr}.side{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px}.curtain{position:relative;--edge:40%}.curtain>img+img{position:absolute;inset:0;clip-path:inset(0 0 0 var(--edge))}.curtain:after{content:"";width:2px;box-shadow:0 0 6px #000b;background:white;position:absolute;left:var(--edge);top:0;bottom:0;pointer-events:none}.slide{display:flex;gap:15px;align-items:center;font-size:15px;font-weight:620;letter-spacing:.03em;margin-top:12px}input{width:100%;min-height:25px;accent-color:var(--mint);cursor:ew-resize}.card{padding:clamp(16px,2.4vw,31px);border:1px solid var(--rule);background:var(--pine);border-radius:14px}label{color:var(--sub);font-weight:540}select{max-width:100%;color:var(--paper);background:var(--coal);margin-top:7px;display:block;width:100%;padding-right:32px}.numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:17px 0 12px}.numbers div{min-width:0}.numbers b{font-size:clamp(17px,2vw,25px);display:block;white-space:nowrap;letter-spacing:-.03em}.numbers span{color:var(--sub);font-size:14px}.numbers b:first-of-type{color:var(--paper)}.rail{display:flex;border-radius:3px;overflow:hidden;gap:0;height:18px;margin:14px 0 6px}.rail>div{background:var(--mint)}.rail .stop{background:#66897f}.rail .comb{background:var(--honey)}.delta{font-size:21px;letter-spacing:-.015em;color:var(--mint);margin:20px 0 6px;font-weight:610}.chart{display:grid;gap:7px;width:100%;margin-top:16px}.record{display:grid;grid-template-columns:clamp(168px,30%,253px) minmax(30px,1fr) 78px;align-items:center;gap:15px;font-size:15px}.record strong{text-align:right}.record span:nth-child(2){height:13px;border-radius:3px;min-width:2px;background:#568579}.record.top span:nth-child(2){background:var(--honey)}.record.top{color:var(--honey)}.scroll{overflow:auto}table{width:100%;text-align:right;font-size:15px;border-spacing:0;border-collapse:collapse;white-space:nowrap}td,th{padding:12px 9px;border-bottom:1px solid var(--rule)}th{color:var(--sub);font-weight:600}th:nth-child(2),td:nth-child(2){text-align:left}td:first-child{color:var(--honey)}.controls{display:flex;gap:7px;flex-wrap:wrap;margin:23px 0 14px}.legend{font-size:14px;color:var(--sub)}.railkey:before{content:"";display:inline-block;width:11px;height:11px;vertical-align:-1px;margin-right:6px;border-radius:2px;background:var(--mint)}.railkey+.railkey:before{background:var(--honey)}.railkey+.railkey+.railkey:before{background:#66897f}.railkey{margin-right:15px;white-space:nowrap}
+@media(max-width:820px){body{font-size:16px}.pair{grid-template-columns:1fr;gap:18px}nav div{display:none!important}.record{grid-template-columns:138px 1fr 66px;font-size:14px;gap:9px}.numbers{grid-template-columns:1fr 1fr 1fr}.numbers b{font-size:17px}header:after{background:#081611a8}header img{height:100%;min-height:360px}.wide{grid-template-columns:1fr}.chart{gap:12px}}
+@media(max-width:480px){.numbers{grid-template-columns:1fr 1fr}select{font-size:15px}button{font-size:15px;padding:8px 11px}.card{padding:13px}.record{grid-template-columns:125px 1fr 53px}.delta{font-size:18px}.legend{line-height:1.8}}
+</style></head>
+<body id="top">
+<nav><strong>Полярная стрела  &nbsp; / &nbsp; 1.2.3</strong><div class="row"><a href="#edge">Трап</a><a href="#driver">Кабина</a><a href="#trips">Маршруты</a><a href="#section">Участки</a><a href="#shop">Депо</a></div></nav>
+<header><img alt="Вид из кабины шнекохода у моста" src="picture:bridge"><div><small>Полевые испытания &nbsp; · &nbsp; 500 вагонов</small><h1>За рулём<br>и у рычага</h1><p>Когда стоит выйти из кабины, где лучше держать ход и что даст следующий инструмент. Снимки из игры и сравнение поездок с одной точки.</p></div></header>
+<section id="edge"><small>01 &nbsp; / &nbsp; Почтовый вагон</small><h2>Что держит ступени</h2>
+<div class="pair wide"><figure><div class="curtain"><img alt="До обновления видна точка у шпалы" src="picture:before"><img alt="После обновления виден сам выступ" src="picture:edge"></div><label class="slide">1.2.2 <input aria-label="Граница сравнения у шпалы" value="23" type="range"> 1.2.3</label></figure>
+<div class="side"><h3>19,8 мм над снегом</h3><p>После 45 попаданий лёд прячется на фоне шпалы. Подвиньте разделитель. В новой версии подсвечен край, с которым столкнётся трап. В прицеле цвет меняется на мятный.</p><p>Следующий удар снял 661 г. Лёд поступил в рюкзак, ступени выехали, на счёт пришло 25 ₽. После загрузки второй премии нет.</p><p class="muted">Повтор действий из разбора 1.2.2. Число ударов зависит от прицеливания.</p></div></div>
+<div class="pair"><figure><img alt="Выход трапа в игровом мире" loading="lazy" src="picture:deployed"><figcaption>Освободился ход ступеней. Проём ещё нужно расчистить до плеч и выше.</figcaption></figure>
+<figure><img alt="Свет в почтовом вагоне" loading="lazy" src="picture:mail"><figcaption>Щиток уже даёт свет и разгрузку. Вверху видны «Почта работает» и точное число полностью очищенных вагонов.</figcaption></figure></div></section>
+<section id="driver"><small>02 &nbsp; / &nbsp; Белая долина</small><h2>Тонны и свободные вагоны</h2>
+<p>Один «Вихрь» после № 138. Слева внизу — лёд на крыше, ближнем и дальнем бортах. Белые деления означают остатки, красная черта показывает машину.</p>
+<div class="pair wide"><figure><div class="curtain"><img alt="Кабина до обновления" loading="lazy" src="picture:before-cab"><img alt="Индикатор при полном ходе" loading="lazy" src="picture:quick"></div><label class="slide">1.2.2 <input aria-label="Граница сравнения приборов" value="10" type="range"> 1.2.3</label></figure>
+<div class="side"><h3>Сравните три действия</h3><div class="controls" id="drives"><button data-mode="run">Полный ход</button><button data-mode="stop">Остановка</button><button data-mode="gear">Малый ход</button></div><div id="output" aria-live="polite"></div></div></div>
+<figure style="margin-top:22px"><img id="choicePic" loading="lazy" alt="Результат выбранного прохода" src="picture:slow"><img id="hold" loading="lazy" hidden style="display:none" alt="" src="picture:clear"><figcaption id="vehicleNote"></figcaption></figure></section>
+<section id="trips"><small>03 &nbsp; / &nbsp; Восемь путей текущей сборки</small><h2>Что купить после «Луча»</h2>
+<p>Выберите две стратегии. Считаем активные такты от старта с детской лопаткой до возврата в свободную игру. Первые 2 028,4 с общие. Затем во всех вариантах оплачены одинаковые десять модулей.</p>
+<div class="pair"><div class="card"><label>Маршрут А<select id="a"></select></label><div id="left"></div></div><div class="card"><label>Маршрут Б<select id="b"></select></label><div id="right"></div></div>
+<p class="legend"><span class="railkey">Пуск рамы</span><span class="railkey">Гребёнка</span><span class="railkey">Обычная работа</span></p>
+<div class="delta" aria-live="polite" id="delta"></div>
+<p class="muted">Цветная полоса показывает выбранный способ пройти каждый вагон. На отрезке рамы машина может добрать конец участка. «Чисто» начисляется только один раз. Влияние на баланс включает покупку инструментов, плавку и остаток в рюкзаке.</p>
+<details><summary>Все варианты, в том числе три повтора на 1.2.2</summary><div class="scroll"><table><thead><tr><th>Версия</th><th>Порядок</th><th>Сдач</th><th>Загрузок</th><th>Время</th><th>Осталось ₽</th></tr></thead><tbody id="whole"></tbody></table></div></details></section>
+
+<section id="section"><small>04 &nbsp; / &nbsp; Из одной точки</small><h2>Где стоит выйти</h2>
+<p>Во всех вариантах очищен один и тот же отрезок. Время заканчивается у следующего вагона после остановки. Разгон, торможение, выход, расчистка рычага, второй привод и возвращение в кабину входят в замер.</p>
+<div class="controls" id="buttons"><button data-stop="77">№ 077–086</button><button data-stop="139">№ 139–151</button><button data-stop="176">№ 176–185</button></div>
+<div class="pair"><div class="side"><h3 id="caption"></h3><div id="chart" class="chart"></div><p id="verdict" aria-live="polite"></p><p class="muted">Короткая полоса означает меньше активного времени. Золотом отмечен лучший результат из проверенных.</p></div>
+<figure><img id="track" alt="Участок у пульта" loading="lazy" src="picture:levers"><img style="display:none" id="forward" loading="lazy" alt="" src="picture:work"><img style="display:none" id="rack" loading="lazy" alt="" src="picture:junction"><figcaption id="tracknote"></figcaption></figure></div>
+<details><summary>Посмотреть, где на линии менялся способ работы</summary>
+<p>На маршруте с покупкой обоих инструментов по пути 195 вагонов пришлись на 15 таких участков. Ещё 305 проехал обычным способом. Из них 202 после «Вихря» заняли не более двух секунд работы на месте каждый.</p>
+<div class="scroll"><table><thead><tr><th>Вагоны</th><th>Устройство</th><th>Чисто</th><th>Добыто, т</th><th>Время, с</th></tr></thead><tbody id="lines"></tbody></table></div></details>
+</section>
+<section><small>05 &nbsp; / &nbsp; Без подсказок</small><h2>Пропущенный поворот в тоннеле</h2>
+<p>В этих поездках я выбирал кнопки по кадрам и подавал их в игру короткими командами. На мосту хватило двух поправок вправо. В тоннеле при выключенных подсказках после первого прохода остались четыре вагона. Включил прибор, сдал назад и сверился с картой.</p>
+<div class="pair"><figure><img alt="Лёд за бортом в конце первого прохода" loading="lazy" src="picture:missed"><figcaption>Счётчик остановился на 328. Виден лёд сразу на трёх полосах.</figcaption></figure>
+<figure><img alt="После возвращения частично занятым остаётся № 332" loading="lazy" src="picture:turn"><figcaption>После обратного хода остался крайний вагон. На повторном проходе набралось 332/500. Одна премия за каждый из двенадцати вагонов.</figcaption></figure></div>
+<p class="muted">Такие проверки выявляют ошибки чтения приборов. Паузы для осмотра кадров исключены из времени, поэтому скорость реакции живого игрока здесь оценить нельзя.</p></section>
+<section id="shop"><small>06 &nbsp; / &nbsp; Депо и помощь техники</small><h2>Попробовать перед покупкой</h2>
+<div class="pair"><figure><img alt="Образец после пробного удара" loading="lazy" src="picture:stand"><figcaption>На стенде можно сменить сорт и сравнить оба приёма со своим инструментом. Результат ограничивает только образец. Вместимость рюкзака показана отдельно.</figcaption></figure>
+<figure><img alt="Советы по рейсам" loading="lazy" src="picture:advice"><figcaption>Откройте «По рейсам» в улучшениях. Здесь на пути к скребку восемь раз наполнялся рюкзак. Есть совет, как обойтись без покупки.</figcaption></figure></div>
+<div class="pair"><figure><img alt="Оранжерея и пробная смена" loading="lazy" src="picture:trial"><figcaption>У оранжереи № 053 можно отправить машину на № 054–056 без допуска. При повторном знакомстве с линией остаётся смысл получить постоянное управление на мосту.</figcaption></figure>
+<figure><img alt="Продольный срез с крыши" loading="lazy" src="picture:roofwork"><figcaption>«Тайфун» отгружает срез с крыши прямо в машину. В проверке с полным рюкзаком «Борей» принял 2 349,9 кг. Бортовая печь дала 5 851,27 ₽ за воду.</figcaption></figure></div>
+</section>
+<section><small>07 &nbsp; / &nbsp; Кабина № 500</small><h2>Первый рейс</h2>
+<div class="pair wide"><figure><img alt="Вагоны идут мимо выходного поста" loading="lazy" src="picture:train"></figure>
+<div class="side"><h3>500 вагонов свободны</h3><p>Поверните ключ в локомотиве. После первого движения появится сводка, затем можно вернуться к составу или заказать ледяной монолит.</p>
+<p class="muted">На маршруте с обоими приводами 107 вагонов закончила рама, 393 — машина под управлением игрока. Старая статистика без указания способа попадает в «Ранее».</p></div></div>
+<details><summary>Что измерялось</summary><p>Данные Godot 4.8, отдельные сохранения. Физика работает с частотой 60 шагов в секунду. Оплату, свободное место и выемки считает игра. Переходы по меню и часть условий сравнения задаёт сценарий. Основные маршруты используют известные точки и задания. Прогон с нуля на экспортированных данных, проверка станции, проверка всех инструментов и короткие поездки по кадрам — отдельные испытания. Для пятисот вагонов учтено активное время, без пауз, загрузок и демонстрации поезда. Домашние партии и настройки игрока не использовались для сравнений.</p></details>
+</section>
+<footer>Замёрзший поезд · 1.2.3 · Локальный отчёт <a href="#top">Наверх ↑</a></footer>
+<script>
+const data=__MEASURES__;
+const get=id=>document.getElementById(id);
+const fmt=(n,d=0)=>Number(n).toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sec=n=>[Math.floor(Math.round(n)/3600),Math.floor(Math.round(n)/60)%60,Math.round(n)%60].map((x,i)=>i?String(x).padStart(2,'0'):x).join(':');
+const num=n=>String(n).padStart(3,'0');
+const tbody=(id,lines)=>get(id).innerHTML=lines.map(r=>'<tr>'+r.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('');
+const metrics=tuples=>'<div class="numbers">'+tuples.map(([value,name])=>'<div><b>'+value+'</b><span>'+name+'</span></div>').join('')+'</div>';
+function choose(group,key,fn,first){
+ const btns=Array.from(get(group).querySelectorAll('button'));
+ function show(id){btns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===id)));fn(id)}
+ btns.forEach(b=>b.addEventListener('click',()=>show(b.dataset[key])));
+ show(first)
+}
+document.querySelectorAll('input[type=range]').forEach(input=>{
+ const cb=()=>input.closest('figure').querySelector('.curtain').style.setProperty('--edge',input.value+'%');
+ cb();input.addEventListener('input',cb)
+});
+const pictures={run:document.querySelector('img[alt="Индикатор при полном ходе"]').src,stop:get('hold').src,gear:get('choicePic').src};
+choose('drives','mode',mode=>{
+ const pick=data['cab-123'].rows.find(v=>v.mode===mode && ['итог','готово'].includes(v.step));
+ get('output').innerHTML=metrics([[fmt(pick.kg/1000,1)+' т','добыто'],[fmt(pick.secs,2)+' с','в движении и работе'],['+'+(pick.cleared-138),'вагонов']])+'<p>На счёт поступило <strong>'+fmt(pick.money,2)+' ₽</strong>. Пройдено '+fmt(pick.metres,1)+' м.</p>';
+ get('choicePic').src=pictures[mode];
+ get('vehicleNote').textContent={run:'Быстрый проход даёт большую выручку. У края крыши и за дальним бортом остался лёд.',stop:'Остановка у № 139. Из общего времени 2,08 с заняла сама расчистка.',gear:'С удержанием Пробела за близкую дистанцию завершено 15 вагонов. Это отдельный режим, машина не рулит за вас.'}[mode]
+},'gear');
+const fresh=data.routes.filter(r=>r.v==='1.2.3');
+for(const id of ['a','b']){
+ get(id).innerHTML=fresh.map(r=>'<option value="'+r.branch+'">'+r.title+'</option>').join('');
+ get(id).onchange=compare
+}
+get('a').value='cab';get('b').value='work';
+function details(id,name){
+ const d=fresh.find(v=>v.branch===get(id).value);
+ let rail='<div class="rail" aria-hidden="true">';
+ if(d.methods.comb===0)rail+='<div class="stop" style="width:100%"></div>';
+ else{
+  let pos=1;
+  for(const s of data.lines){
+   const kind=s.type==='Гребёнка'?'comb':(d.methods.frame?'frame':'stop');
+   rail+='<div class="stop" style="width:'+((s.from-pos)/5)+'%"></div><div class="'+kind+'" style="width:'+((s.to+1-s.from)/5)+'%"></div>';
+   pos=s.to+1;
+  }
+  rail+='<div class="stop" style="width:'+((501-pos)/5)+'%"></div>'
+ }
+ get(name).innerHTML=metrics([[sec(d.time),'время'],[fmt(d.money/1e6,2)+' млн','рублей осталось'],[d.trips,'сдач'],[fmt(d.mass/1000,1)+' т','добыто'],[d.hits,'попаданий'],[d.vortex+'/500','покупка «Вихря»']])+rail+'</div><p class="muted">'+(500-d.methods.stop)+' вагонов на специальных участках. После «Вихря» коротких остановок до 2 с — '+d.short+'.</p>';
+ return d
+}
+function compare(){
+ const a=details('a','left'),b=details('b','right');
+ const money=b.money-a.money, diff=b.time-a.time;
+ get('delta').textContent=diff===0?'Выбраны одинаковые маршруты.':'Маршрут Б '+(diff>0?'дольше':'быстрее')+' на '+sec(Math.abs(diff))+'. На финише '+(money>0?'больше':'меньше')+' на '+fmt(Math.abs(money))+' ₽.'
+}
+compare();
+tbody('whole',data.routes.map(v=>[v.v,v.title,v.trips,v.loads,sec(v.time),fmt(v.money)]));
+tbody('lines',data.lines.map(v=>[num(v.from)+'–'+num(v.to),v.type,v.paid,fmt(v.kg/1000,1),fmt(v.elapsed,2)]));
+const gallery={'77':get('track').src,'139':get('forward').src,'176':get('rack').src};
+const names={stops:'Остановка у каждого',fast:'Точное торможение',gear:'Малый ход',7:'Рама с «Лучом»',8:'Рама с «Эхом»',9:'Рама с «Тайфуном»',both:'Два привода',teeth:'По гребёнке'};
+choose('buttons','stop',key=>{
+ const rows=data.segments.filter(s=>s.start===Number(key)&&s.mode!=='reverse');
+ if(key==='176')rows.push({mode:'teeth',time:data.eyeBridge.time});
+ rows.sort((a,b)=>a.time-b.time);
+ const max=rows[rows.length-1].time;
+ get('chart').innerHTML=rows.map((r,i)=>'<div class="record '+(i===0?'top':'')+'"><span>'+names[r.mode]+'</span><span style="width:'+r.time/max*100+'%"></span><strong>'+fmt(r.time,2)+' с</strong></div>').join('');
+ get('caption').textContent={'77':'Хвойный бор','139':'Белая долина','176':'Высокий мост'}[key];
+ get('verdict').textContent={'77':'Короткий участок. Уверенный водитель выигрывает доли секунды у пары приводов. Можно просто ехать.','139':'«Эхо» в одиночку достаёт до конца. Добавив «Тайфун», можно закончить проход на скорости движения машины.','176':'Повернуть можно, ориентируясь по самой рейке. В проверке без подруливания остались пять из десяти вагонов.'}[key];
+ get('track').src=gallery[key];
+ get('tracknote').textContent={'77':'На снимке показан такой же пульт у № 139. Повторное нажатие с другим инструментом подключает второй привод.','139':'Рама двигается по путевой магистрали. Можно ехать следом или отвлечься на находку.','176':'Повороты выбраны по кадрам. На мосту заезд закончился у следующего вагона. Время на просмотр кадров исключено.'}[key];
+},'139');
+</script></body></html>

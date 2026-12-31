@@ -19,8 +19,13 @@ var point:StaticBody3D
 var diodes:MeshInstance3D
 var pulse:MeshInstance3D
 var active:=false
+var mail_light:MeshInstance3D
+var mail_flap:Label3D
 var button:MeshInstance3D
 var package
+var desk
+var side_post
+const Desk=preload("res://world/desk.gd")
 
 func install(session,k:int) -> void:
 	run=session
@@ -30,11 +35,20 @@ func install(session,k:int) -> void:
 		package=preload("res://world/dispatch_bag.gd").new()
 		add_child(package)
 		package.install(run,k)
+	if k in [1,2,3]:
+		side_post=preload("res://world/side_post.gd").new()
+		add_child(side_post)
+		side_post.install(run,k)
 	if C.car(k)==0:_post()
 	if S.Rarities.LOTS.has(k):button=Exhibits.inside(self,k)
+	if k in S.Jobs.SITES:
+		desk=Desk.new()
+		add_child(desk)
+		desk.install(run,k)
 	refresh()
 
 func _post() -> void:
+	if index==0:_post_sign()
 	var box:=Node3D.new()
 	add_child(box)
 	box.position=SLOT
@@ -73,17 +87,47 @@ func _post() -> void:
 	point=G.collider(box,Vector3(0.,-.048,.069),Vector3(.94,.545,.153),"mailport",index)
 	point.collision_layer=0
 
+# С обратной стороны притолоки. Табло видно через расчищенный проём
+# со стороны плавильни. Створка и настоящий лёд его закрывают.
+func _post_sign()->void:
+	var head:=Node3D.new()
+	add_child(head)
+	head.position=Vector3(1.386,3.148,5.8)
+	head.rotation.y=PI*.5
+	var mount:=G.new()
+	mount.box(Vector3.ZERO,Vector3(1.26,.224,.065),CARBON)
+	mount.box(Vector3(0.,0.,.031),Vector3(1.22,.19,.014),Color("#264034"))
+	for s in [-1,1]:
+		mount.box(Vector3(0.,s*.097,.04),Vector3(1.23,.012,.014),TRIM)
+		mount.box(Vector3(s*.604,0.,.04),Vector3(.012,.19,.013),TRIM)
+		mount.box(Vector3(s*.49,.151,0.),Vector3(.041,.10,.045),METAL)
+	mount.node(head)
+	var g:=G.new()
+	var a:=Vector3(-.403,.0,.051)
+	for s in [-1,1]:
+		g.box(a+Vector3(.0,s*.059,0.),Vector3(.204,.009,.009),Color("#fff6c1"))
+		g.box(a+Vector3(s*.099,.0,0.),Vector3(.009,.119,.009),Color("#fff6c1"))
+		g.tube(a+Vector3(s*.101,.057,.0),a+Vector3(0.,-.015,.0),.006,.006,Color("#fff6c1"))
+	mail_light=g.node(head,G.material(true),false)
+	mail_flap=G.caption(head,"ПРИЁМ ЛЬДА",Vector3(.129,.002,.048),.086,.0,Color("#ffe6a5"))
+	mail_flap.visibility_range_end=22.
+
 func refresh() -> void:
+	if desk:desk.refresh()
 	if button:
 		button.visible=state.get("powered",false) and not run.d.discoveries.has(index)
 	if not point:return
 	active=state.get("powered",false)
 	diodes.visible=active
+	if mail_light:
+		mail_light.visible=active
+		mail_flap.visible=active
 	point.collision_layer=8 if active else 0
 	label.modulate=Color("#ffd885") if active else Color("#716960")
 	tick()
 
 func tick() -> void:
+	if side_post:side_post.tick()
 	if package and package.visible:package.tick()
 	if not point:return
 	var age:float=run.d.elapsed-state.get("pulse",-10.)

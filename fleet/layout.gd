@@ -39,6 +39,14 @@ const STOWED := [
 ]
 const OFFSET_TOW := -1.174
 
+## Габариты по осям мира при развороте. По ним двое механиков могут
+## безопасно разъехаться, даже если на стоянке машина развёрнута наискось.
+static func footprint(v:Dictionary) -> Vector3:
+	var size:Vector3 = BODY_SIZE[v.kind]
+	var s := absf(sin(v.rot))
+	var c := absf(cos(v.rot))
+	return Vector3(size.x*c+size.z*s,size.y,size.z*c+size.x*s)
+
 static func grip(id: int, side: float) -> Vector3:
 	var delta: Vector3
 	if id == SLED:

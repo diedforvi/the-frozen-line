@@ -1,0 +1,195 @@
+{
+	"cash": 31931911.1098167,
+	"checks": 526,
+	"clicks": 0,
+	"completed": [
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7
+	],
+	"dockets": {
+		"0": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"1": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"5": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"31": {
+			"done": true,
+			"gauge": 11,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"109": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"126": {
+			"done": true,
+			"gauge": 2,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"179": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"202": {
+			"done": true,
+			"gauge": 0,
+			"marks": "0110",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"218": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"221": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"257": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				4,
+				2
+			]
+		},
+		"284": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"329": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				2,
+				5
+			]
+		},
+		"395": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"423": {
+			"done": true,
+			"gauge": 5,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		},
+		"447": {
+			"done": true,
+			"gauge": 0,
+			"marks": "",
+			"note": "",
+			"pair": [
+				1,
+				1
+			]
+		}
+	},
+	"error": "",
+	"fees": 12503050.0,
+	"gems": 12,
+	"loads": 18,
+	"metres": 210.755142005102,
+	"permits": {
+		"atlas": true,
+		"chute": true,
+		"deck": true,
+		"echo": true,
+		"governor": true,
+		"lights": true,
+		"shift": true,
+		"tea": true
+	},
+	"ramp": 25.0,
+	"start_balance": 44434936.1098167,
+	"steps": 7185
+}

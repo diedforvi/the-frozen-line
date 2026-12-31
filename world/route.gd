@@ -9,6 +9,11 @@ const SkyLight=preload("res://world/atmosphere.gd")
 
 const Course=preload("res://station/course.gd")
 var local
+const Rails=preload("res://core/rail_frame.gd")
+const CombTrack=preload("res://world/comb_track.gd")
+const Gantry=preload("res://world/gantry.gd")
+var rails
+var winch=Gantry.new()
 var train:=Node3D.new()
 var land=Landscape.new()
 var air=SkyLight.new()
@@ -28,8 +33,11 @@ var last_load_usec:=0
 
 func setup(session) -> void:
 	run=session
+	rails=Rails.new(session)
+	add_child(winch)
 	local=Course.new(session)
 	land.local=local
+	land.powder.attach(session)
 	add_child(air)
 	add_child(land)
 	add_child(train)
@@ -38,6 +46,7 @@ func settings(level:int,snow:bool) -> void:
 	air.settings(level,snow)
 	radius=[6,9,12][level]
 	land.radius=[2,3,4][level]
+	land.powder.detail=level
 	current=-999
 	land.origin=-999
 
@@ -51,9 +60,12 @@ func sync(pos:Vector3,delta:float,force:bool=false) -> void:
 	air.follow(pos,delta,run.d.clock,run.d.weather,C.zone(index)==6 or inside)
 	land.decoration.weather(air.daylight,air.wind,air.draw_snow and not inside)
 	land.tick(pos,air.daylight<.52,force)
+	land.powder.tick(pos,delta)
+	winch.update(rails,pos,air.daylight)
 	if land.station:land.station.tick(delta,pos,air.daylight)
 	for node in services.values():
 		if node.package and node.index==index:node.package.update(fields[index])
+		if node.side_post and absi(node.index-index)<=1:node.side_post.update(fields[node.index])
 		node.tick()
 	if index!=current or force:
 		current=index
@@ -121,6 +133,11 @@ func _car(i:int,detail:bool) -> void:
 	car.setup(i,C.car(i),run.car_data(i),detail)
 	cars[i]=car
 	Exhibits.decorate(car,i)
+	if Rails.owner(i)>=0:winch.track(car,i,detail)
+	elif CombTrack.Tooth.zone(i)>=0:
+		car.set_meta("comb_clear",run.clear_fraction(i)>=1.)
+		CombTrack.decorate(car,i,detail)
+	_lamps(i)
 	services.erase(i)
 	if detail:
 		var service=Service.new()
@@ -128,8 +145,17 @@ func _car(i:int,detail:bool) -> void:
 		service.install(run,i)
 		services[i]=service
 
+func _lamps(i:int)->void:
+	var enabled:bool=run.d.get("permits",{}).get("lights",false) and run.d.cars.get(i,{}).get("powered",false)
+	Service.Desk.garland(cars[i],enabled)
+
+func sync_lamps()->void:
+	for i in cars:_lamps(i)
+
 func refresh_car(i:int) -> void:
-	if cars.has(i):cars[i].refresh()
+	if cars.has(i):
+		cars[i].refresh()
+		_lamps(i)
 	if services.has(i):services[i].refresh()
 
 func _promote(i:int) -> void:
@@ -196,18 +222,23 @@ func retire_worker(i:int) -> void:
 func mine(i:int,pos:Vector3,radius3:Vector3,cap:float,source:String,normal:Vector3=Vector3.UP,direction:Vector3=Vector3.RIGHT) -> float:
 	if cap<=0.0001 or run.clear_fraction(i)>=1.: return 0.
 	var ice=field_for_worker(i)
+	var before:float=ice.remaining_kg()
 	var amount:float=ice.dig(pos,radius3,cap,direction)
 	if amount>0.:
 		run.charge(run.ice_kind(i),amount,source)
 		if i==-1: run.d.quarry.kg+=amount
-		run.progress(i,ice.progress())
+		land.powder.uncover(i,pos,radius3,ice.is_clear())
+		# Остаточная изморозь вне фактической выемки остаётся на вагоне
+		# и не попадает ни в груз, ни в оплату. Сорт задаётся номером.
+		if i>=0 and ice.is_clear():run.car_data(i).rime_kg=maxf(.0,before-amount)
+		run.progress(i,ice.progress(),source)
 		if run.d.cars.get(i,{}).get("open",false):
 			var was_blocked:=ramp_blocked(i)
 			check_ramp(i)
 			if was_blocked and not ramp_blocked(i) and absi(i-current)<=1:
 				if not run.Waybill.first_ramp(run,i):run.notify("Трап свободен","good")
 				run.sound.emit("switch")
-		if source!="bot": ice.shards(pos,normal,amount)
+		if source not in ["bot","line"]: ice.shards(pos,normal,amount)
 		if ice.is_clear():
 			refresh_car(i)
 			retire_worker(i)

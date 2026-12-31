@@ -38,7 +38,7 @@ static func extract_region(field: IceField, lowest: Vector3i, highest: Vector3i,
 	var bdy := size.x
 	var bdz := size.x * size.y
 	links.resize(bdz * size.z)
-	var signs := field.signs
+	var signs := field.solid_words()
 	var intact := field.intact
 	var has_breakage := renderable and not intact.is_empty()
 	var mask_z := field.dimensions.y * 2

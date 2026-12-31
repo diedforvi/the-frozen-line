@@ -42,6 +42,7 @@ func _run() -> void:
 	course.open("tower")
 	course.open("box1")
 	course.reply("take_box")
+	course.reply("unseal")
 	course.open("bench")
 	course.reply("fit")
 	run.car_data(0).powered=true
@@ -51,6 +52,9 @@ func _run() -> void:
 	await _pose("open",Vector3(31.023,1.617,2.34),Vector3(32.61,1.376,2.05))
 	await _pose("ready",Vector3(11.53,1.617,-9.219),Course.NODES.key)
 	course.open("key")
+	course.reply("call")
+	for digit in course.message():course.reply("pulse"+digit)
+	course.reply("confirm_key")
 	course.reply("signal")
 	for i in 20:_step(.075)
 	_green()

@@ -1,27 +1,72 @@
 extends Control
 
 ## Векторный набор интерфейса. Координаты в логическом холсте, не в пикселях экрана.
-const INK=Color("#1e1e1d")
-const DARK=Color("#141413")
-const PANEL=Color("#2b2b29")
-const OVER=Color("#49453d")
-const LINE=Color("#514e46")
-const PAPER=Color("#f9f6ec")
-const SUB=Color("#c8c3b9")
-const BRASS=Color("#edcf94")
-const LIGHT=Color("#a6dca5")
-const AMBER=Color("#f2ad54")
-const FIRE=Color("#d57542")
-const WARN=Color("#f69974")
-const DIM=Color("#a39e94")
-const ENAMEL=Color("#f3ede0")
-const PATINA=Color("#61533e")
-const SNOW=Color("#f5f1e4")
-const COMET=Color("#ea955f")
-const FOG=Color("#d8cbb1")
-const VARNISH=Color("#171717")
-const SILVER=Color("#e1dbd0")
-const SHADOW=Color("#04040366")
+# «Хвоя» · общие цвета меню и диалогов.
+const INK=Color("#142423")
+const DARK=Color("#0b1717")
+const PANEL=Color("#1b302e")
+const CONTROL=Color("#243b37")
+const OVER=Color("#344e47")
+const LINE=Color("#43625c")
+const PAPER=Color("#f2f8f3")
+const SUB=Color("#b5cbc5")
+const SILVER=Color("#d1e0db")
+const DIM=Color("#9ab4ab")
+const AMBER=Color("#ffb572")
+const BRASS=Color("#a1e5c7")
+const LIGHT=Color("#99e2a8")
+const SELECTED=Color("#254d41")
+const EDGE=Color("#578772")
+const FOCUS_BG=Color("#214e43")
+const ACCENT=Color("#70d3a6")
+const BOUNDARY=Color("#77958a")
+const RAIL=Color("#53796b")
+const LOCKED=Color("#203a33")
+const SHINE=Color("#a7f3d9")
+const VARNISH=Color("#0d1e1b")
+const FIRE=Color("#dc7745")
+const WARN=Color("#ffa082")
+const PATINA=Color("#3e5247")
+const ENAMEL=Color("#f2ede1")
+const SNOW=Color("#f2f8f3")
+const COMET=Color("#fb995c")
+const FOG=Color("#d4d7c9")
+const SHADOW=Color("#03090666")
+
+# «Сигнал» · отдельная палитра поверх игрового мира. Не зависит от
+# положения игрока, времени суток или того, что попало в прицел.
+class Road:
+	const DARK=Color("#101114")
+	const INK=Color("#1a1b20")
+	const PANEL=Color("#22252b")
+	const CONTROL=Color("#2c3036")
+	const OVER=Color("#3a3f46")
+	const LINE=Color("#4c505a")
+	const PAPER=Color("#f6f7f8")
+	const SUB=Color("#bec3cd")
+	const SILVER=Color("#d8dce2")
+	const DIM=Color("#999fae")
+	const AMBER=Color("#ff796a")
+	const BRASS=Color("#fff9f6")
+	const LIGHT=Color("#8dd6b6")
+	const SELECTED=Color("#502629")
+	const EDGE=Color("#823b38")
+	const FOCUS_BG=Color("#81382f")
+	const ACCENT=Color("#ff695b")
+	const BOUNDARY=Color("#808793")
+	const RAIL=Color("#585e69")
+	const LOCKED=Color("#24252b")
+	const SHINE=Color("#f98878")
+	const VARNISH=Color("#15161a")
+	const WARN=Color("#ffa287")
+	const FIRE=Color("#ff695b")
+	const COMET=Color("#ff796a")
+	const SNOW=Color("#f6f7f8")
+	const PATINA=Color("#4c505a")
+	const ENAMEL=Color("#fff9f6")
+	const FOG=Color("#bec3cd")
+	const SHADOW=Color("#04030666")
+
 var body:=FontVariation.new()
 var heavy:=FontVariation.new()
 var title:=FontVariation.new()
@@ -118,22 +163,22 @@ func clickable(r:Rect2,act:String,data:Variant=null) -> bool:
 func btn(x:float,y:float,w:float,h:float,text:String,act:String,data:Variant=null,style:String="",sz:int=18) -> void:
 	var r:=Rect2(x,y,w,h)
 	var hover:=clickable(r,act,data) if style!="muted" else false
-	var bg:=OVER if hover else PANEL
+	var bg:=OVER if hover else CONTROL
 	var fg:=PAPER
 	var edge:=LINE
 	if style=="focus" or style=="amber":
-		bg=AMBER if style=="amber" else BRASS
-		if hover: bg=bg.lightened(.23)
+		bg=BRASS if style=="amber" else ACCENT
+		if hover: bg=SHINE
 		fg=INK
 		edge=Color.TRANSPARENT
 	elif style=="selected":
-		bg=Color("#55432b")
+		bg=SELECTED
 		edge=BRASS
 		fg=BRASS
 	elif style=="muted":
-		fg=Color("#aba9a4")
-		bg=Color("#343432")
-		edge=Color("#464541")
+		fg=DIM
+		bg=LOCKED
+		edge=LINE
 	elif style=="quiet":
 		edge=Color.TRANSPARENT
 		bg=OVER if hover else Color.TRANSPARENT
@@ -152,7 +197,7 @@ func pill(x:float,y:float,words:String,tone:Color=BRASS) -> float:
 
 func keycap(x:float,y:float,key:String) -> float:
 	var w:=maxf(28.,length(key,15,heavy)+15.)
-	panel(x,y,w,27.,Color("#faf7ee"),6)
+	panel(x,y,w,27.,PAPER,6)
 	middle(x,y+19,w,key,15,INK,heavy)
 	return w+9.
 
@@ -276,7 +321,7 @@ func texture_fit(tex:Texture2D,r:Rect2,tint:Color=Color.WHITE,shadow:bool=false)
 	d*=minf(r.size.x/d.x,r.size.y/d.y)
 	var p:=r.get_center()-d*.5
 	if shadow:
-		draw_texture_rect(tex,Rect2(p+Vector2(2.,5.),d),false,Color("#120f0b40"))
+		draw_texture_rect(tex,Rect2(p+Vector2(2.,5.),d),false,Color("#03120e40"))
 	draw_texture_rect(tex,Rect2(p,d),false,tint)
 
 func tile(menu:String,id:int,r:Rect2,tint:Color=Color.WHITE,shadow:bool=true) -> void:
@@ -301,7 +346,7 @@ func decimal(v:float,places:int=2) -> String:
 
 func badge(x:float,y:float,key:String,dark:bool=false) -> float:
 	var w:=maxf(29.,length(key,15,heavy)+16.)
-	panel(x,y,w,26.,Color("#353534") if dark else Color("#4f4b43"),6)
+	panel(x,y,w,26.,INK if dark else OVER,6)
 	middle(x,y+18.,w,key,15,PAPER,heavy)
 	return w
 
@@ -318,3 +363,13 @@ func ice_chip(at:Vector2,tone:Color,scale_factor:float=1.) -> void:
 	draw_colored_polygon(PackedVector2Array([m,c,d]),tone)
 	draw_colored_polygon(PackedVector2Array([m,d,e]),tone.darkened(.42))
 	draw_polyline(PackedVector2Array([a,b,c,d,e,m,c,b]),Color(tone.lightened(.63),.87),1.3,true)
+
+func _relic_image(id:int,rect:Rect2,known:bool) -> void:
+	var key:="relic"+str(id)
+	if not tiles.has(key):
+		var path:="res://ui/relics/%d.png"%id
+		if not ResourceLoader.exists(path):
+			icon("lock",rect.get_center(),DIM)
+			return
+		tiles[key]=load(path)
+	texture_fit(tiles[key],rect,Color.WHITE if known else Color("#00000092"),known)

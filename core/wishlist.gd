@@ -1,10 +1,12 @@
 extends RefCounted
 const C=preload("res://core/catalog.gd")
+const Jobs=preload("res://core/work_orders.gd")
 const Research=preload("res://core/projects.gd")
 const Tech=preload("res://core/rail_tech.gd")
 
 static func ready(r,w:Dictionary) -> bool:
 	if w.is_empty():return false
+	if w.page=="orders":return Jobs.eligible(r,w.key)==""
 	if w.get("crystal",false):return r.d.crystals>=w.cost
 	if w.page=="upgrades" and not r.requirements_met(w.key):return false
 	if 1 not in r.d.tools and not (w.page=="tools" and w.key==1):return false
@@ -12,6 +14,7 @@ static func ready(r,w:Dictionary) -> bool:
 
 static func finished(r,w:Dictionary) -> bool:
 	match w.page:
+		"orders":return r.d.orders.get(w.key,{}).get("owned",false)
 		"upgrades":return r.tier(w.key)>=w.level
 		"tools":return w.key in r.d.tools
 		"vehicles":return not r.vehicle(w.key).is_empty()
@@ -29,7 +32,11 @@ static func toggle(r,page:String,key:Variant) -> void:
 	var level:int=r.d.next_id
 	var cost:=0
 	var label:=""
-	if page=="upgrades":
+	if page=="orders":
+		if key<0 or key>=Jobs.TASKS.size() or not r.d.orders.get(key,{}).get("finished",false):return
+		label=Jobs.TASKS[key].option
+		cost=Jobs.TASKS[key].price
+	elif page=="upgrades":
 		level=r.tier(key)+1
 		cost=r.quote(key)
 		if cost<0:return

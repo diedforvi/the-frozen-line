@@ -28,9 +28,12 @@ var _cast := PhysicsRayQueryParameters3D.new()
 static var _chip: ArrayMesh
 static var _mist: QuadMesh
 
-func launch(normal: Vector3,amount: float,tint: Color) -> void:
+static func chip_mesh() -> ArrayMesh:
 	if _chip==null:
 		_chip = _make_chip()
+	return _chip
+
+func launch(normal: Vector3,amount: float,tint: Color) -> void:
 	if normal.is_zero_approx():
 		normal = Vector3.UP
 	var tangent := normal.cross(Vector3.UP if absf(normal.y)<.98 else Vector3.RIGHT).normalized()
@@ -47,7 +50,7 @@ func launch(normal: Vector3,amount: float,tint: Color) -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
 	multimesh.use_custom_data = true
-	multimesh.mesh = _chip
+	multimesh.mesh = chip_mesh()
 	multimesh.instance_count = count
 	for i in count:
 		var angle := phase+SPIRAL*i+randf_range(-.198,.198)
@@ -72,6 +75,17 @@ func launch(normal: Vector3,amount: float,tint: Color) -> void:
 		multimesh.set_instance_custom_data(i,Color(randf(),randf(),randf(),1.))
 		_render(i)
 	_spray(normal,tangent,vertical,phase,force,width)
+
+## Несколько мелких частиц уже созданной группы осыпаются с оторвавшейся
+## кромки, которая может находиться в стороне от центра попадания.
+func shed(offset: Vector3, group: int) -> void:
+	for j in 3:
+		var i := positions.size()-1-group*3-j
+		positions[i] = offset+positions[i]*.125
+		speeds[i] *= .14
+		speeds[i].y = .07+.085*j
+		spins[i] *= .55
+		_render(i)
 
 func _spray(normal: Vector3,tangent: Vector3,vertical: Vector3,phase: float,force: float,width: float) -> void:
 	if _mist==null:

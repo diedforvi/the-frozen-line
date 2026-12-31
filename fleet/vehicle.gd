@@ -5,6 +5,7 @@ const F = preload("res://fleet/layout.gd")
 const Templates = preload("res://fleet/templates.gd")
 const Drive = preload("res://fleet/running_gear.gd")
 const Arm = preload("res://fleet/arm.gd")
+const Conductor = preload("res://fleet/conductor.gd")
 const Spray = preload("res://fleet/spray.gd")
 const Coat = preload("res://train/paint.gdshader")
 const Glass = preload("res://fleet/windshield.gdshader")
@@ -46,6 +47,8 @@ var _aim := Vector3.ZERO
 var _impact := Vector3.ZERO
 var _mass := 0.0
 var _spray:Spray
+var guide:Conductor
+var _dial_end := 180.
 
 func eye() -> Vector3:
 	return F.EYE[kind]
@@ -58,6 +61,8 @@ func setup(id: int):
 		_root.free()
 		_gear = null
 		_arm = null
+		guide = null
+		_dial_end = 180.
 		_spray=null
 		_steam = null
 		_rotating = null
@@ -105,6 +110,18 @@ func set_driver(active: bool, daylight := 1.0):
 	_manual_driver = true
 	_driver_state(active, daylight)
 
+func sync_pilot(dt:float,mask:int,number:int,speed:float,aim:Vector3,edge:float):
+	if mask == 0 and not guide: return
+	if not guide:
+		guide = Conductor.new()
+		_root.add_child(guide)
+		guide.setup(kind,_paint)
+	_dial_end = 270. if mask & Conductor.CRUISE else 180.
+	guide.tick(dt,mask,number,speed,aim,edge)
+
+func portal(span:Vector2):
+	if _arm: _arm.portal(span)
+
 ## Упреждающее наведение на текущий кадр. При отсутствии луча стрела убирается.
 func aim_at(point:Vector3):
 	if _arm and point.is_finite() and point.length_squared()<15.*15.:
@@ -138,7 +155,13 @@ func tick(dt: float, speed: float, working: bool, load_ratio: float, target := V
 			_arm.mark(_impact)
 			var impact:=to_global(_impact)
 			var direction:=Vector3.RIGHT*signf(global_position.x)
-			_spray.trigger(impact,direction,_mass,kind==F.VORTEX,.019+.09*(1.-_arm._spread))
+			# У портала центр выемки на крыше, струя мелкой крошки выходит
+			# также из вертикальной гребёнки перед боковым окном водителя.
+			var gantry := _arm._portal.x>.0 and absf(impact.x)<.12
+			if gantry:
+				impact.x = direction.x*_arm._portal.x
+				impact.y = clampf(_arm._portal.y*.52,1.8,4.)
+			_spray.trigger(impact,direction,_mass,kind==F.VORTEX or gantry,.019+.09*(1.-_arm._spread))
 			_mass=.0
 		_arm.tick(dt, working, target,_aim,speed)
 		_aim=Vector3.ZERO
@@ -147,7 +170,7 @@ func tick(dt: float, speed: float, working: bool, load_ratio: float, target := V
 	if _gear and absf(speed) > 0.001:
 		_gear.tick(speed * dt)
 	if _needle:
-		_needle.rotation.z = lerpf(PI * 0.73, -PI * 0.73, minf(1.0, absf(speed) * 3.6 / 180.0))
+		_needle.rotation.z = lerpf(PI * 0.73, -PI * 0.73, minf(1.0, absf(speed) * 3.6 / _dial_end))
 		var kmh := roundi(absf(speed) * 3.6)
 		if kmh != _speed:
 			_speed = kmh

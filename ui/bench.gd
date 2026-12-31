@@ -16,7 +16,7 @@ func _bench() -> void:
 	var v:Array=board.state
 	var done:bool=run.d.discoveries.has(id)
 	right(bx+714.,ly+113.,547.,"Секция № %03d   /   %s   /   %s"%( [id+1,C.NAMES[C.zone(id)],"В работе" if not done else "Восстановлено"] ),17,LIGHT if done else SILVER,heavy)
-	slab(Rect2(x,y,795.,620.),DARK,16,Color("#665841"),2)
+	slab(Rect2(x,y,795.,620.),DARK,16,RAIL,2)
 	for dx in [22.,773.]:
 		for dy in [22.,598.]:
 			var p:=Vector2(x+dx,y+dy)
@@ -79,10 +79,10 @@ func _gauge(x:float,y:float,id:int,v:Array,done:bool) -> void:
 	else:
 		for k in range(16):
 			var a:=frame.position+Vector2(32.+40.*k,13.)
-			draw_line(a,a+Vector2(0.,282.),Color("#494338"),1.,true)
+			draw_line(a,a+Vector2(0.,282.),LINE,1.,true)
 		for k in range(7):
 			var a:=frame.position+Vector2(17.,35.+40.*k)
-			draw_line(a,a+Vector2(631.,0.),Color("#494338"),1.,true)
+			draw_line(a,a+Vector2(631.,0.),LINE,1.,true)
 		for j in range(2):
 			var values:Array=([3,1,2] if id==6 else [3,2,3]) if j==0 else v
 			var tone:=BRASS if j==0 else CHALK

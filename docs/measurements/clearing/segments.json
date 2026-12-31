@@ -1,0 +1,362 @@
+[
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "stops",
+  "time": 25.866666666996,
+  "kg": 92664.0857571941,
+  "rub": 190794.127199302,
+  "halts": 10,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 10,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.49245965480804e-09,
+  "loads": 1
+ },
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "fast",
+  "time": 16.3500000002082,
+  "kg": 92664.0857571941,
+  "rub": 190794.127199302,
+  "halts": 2,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 10,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.25962901115417e-09,
+  "loads": 1
+ },
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "gear",
+  "time": 20.8833333335992,
+  "kg": 92664.0857571941,
+  "rub": 190794.127199302,
+  "halts": 0,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 10,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.72529029846191e-09,
+  "loads": 1
+ },
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "7",
+  "time": 24.1833333336413,
+  "kg": 92918.8510768414,
+  "rub": 191068.01318174,
+  "halts": 4,
+  "frame_kg": 59009.066576299,
+  "finished": {
+   "bot": 0,
+   "line": 6,
+   "machine": 4,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.72529029846191e-09,
+  "loads": 1
+ },
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "8",
+  "time": 17.750000000226,
+  "kg": 92861.6453331839,
+  "rub": 189248.034004655,
+  "halts": 0,
+  "frame_kg": 92861.6453331844,
+  "finished": {
+   "bot": 0,
+   "line": 10,
+   "machine": 0,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.25962901115417e-09,
+  "loads": 1
+ },
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "9",
+  "time": 24.1833333336413,
+  "kg": 92918.8510768414,
+  "rub": 191068.01318174,
+  "halts": 4,
+  "frame_kg": 59009.066576299,
+  "finished": {
+   "bot": 0,
+   "line": 6,
+   "machine": 4,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.25962901115417e-09,
+  "loads": 1
+ },
+ {
+  "start": 77,
+  "end": 86,
+  "mode": "both",
+  "time": 16.6166666668782,
+  "kg": 92861.6453331839,
+  "rub": 190914.245371825,
+  "halts": 0,
+  "frame_kg": 92861.6453331844,
+  "finished": {
+   "bot": 0,
+   "line": 10,
+   "machine": 0,
+   "past": 76,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 3.25962901115417e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "stops",
+  "time": 39.3166666660945,
+  "kg": 469584.524938291,
+  "rub": 1229136.18387939,
+  "halts": 13,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 13,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "fast",
+  "time": 27.4166666662677,
+  "kg": 469584.524938291,
+  "rub": 1229136.18387939,
+  "halts": 7,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 13,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "gear",
+  "time": 29.0166666662444,
+  "kg": 469584.524938291,
+  "rub": 1229136.18387941,
+  "halts": 1,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 13,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "7",
+  "time": 32.1999999995314,
+  "kg": 470741.123516777,
+  "rub": 1220350.89882235,
+  "halts": 6,
+  "frame_kg": 337230.271908835,
+  "finished": {
+   "bot": 0,
+   "line": 8,
+   "machine": 5,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "8",
+  "time": 21.649999999685,
+  "kg": 470809.078150741,
+  "rub": 1185965.82185994,
+  "halts": 0,
+  "frame_kg": 465577.836145369,
+  "finished": {
+   "bot": 0,
+   "line": 13,
+   "machine": 0,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "9",
+  "time": 30.1499999995613,
+  "kg": 470741.123516841,
+  "rub": 1209244.98510653,
+  "halts": 5,
+  "frame_kg": 335281.865993777,
+  "finished": {
+   "bot": 0,
+   "line": 8,
+   "machine": 5,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "both",
+  "time": 19.3166666663856,
+  "kg": 470809.078150741,
+  "rub": 1203085.02181474,
+  "halts": 0,
+  "frame_kg": 465577.836145369,
+  "finished": {
+   "bot": 0,
+   "line": 13,
+   "machine": 0,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 139,
+  "end": 151,
+  "mode": "reverse",
+  "time": 19.3166666663856,
+  "kg": 470809.078150726,
+  "rub": 1209414.19214544,
+  "halts": 0,
+  "frame_kg": 466688.216905141,
+  "finished": {
+   "bot": 0,
+   "line": 13,
+   "machine": 0,
+   "past": 138,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 4.42378222942352e-09,
+  "loads": 1
+ },
+ {
+  "start": 176,
+  "end": 185,
+  "mode": "stops",
+  "time": 29.0666666662437,
+  "kg": 250661.600431568,
+  "rub": 706072.674841405,
+  "halts": 10,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 10,
+   "past": 175,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 9.31322574615479e-09,
+  "loads": 1
+ },
+ {
+  "start": 176,
+  "end": 185,
+  "mode": "fast",
+  "time": 19.7833333330454,
+  "kg": 250661.600431568,
+  "rub": 706072.674841412,
+  "halts": 4,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 10,
+   "past": 175,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 8.84756445884705e-09,
+  "loads": 1
+ },
+ {
+  "start": 176,
+  "end": 185,
+  "mode": "gear",
+  "time": 21.8166666663492,
+  "kg": 250661.600431568,
+  "rub": 706072.674841416,
+  "halts": 0,
+  "frame_kg": 0.0,
+  "finished": {
+   "bot": 0,
+   "line": 0,
+   "machine": 10,
+   "past": 175,
+   "player": 0,
+   "shift": 0
+  },
+  "error_kg": 1.00117176771164e-08,
+  "loads": 1
+ }
+]

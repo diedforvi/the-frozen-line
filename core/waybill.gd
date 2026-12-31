@@ -38,10 +38,10 @@ static func collect(run,i:int) -> bool:
 	if not present(run,i) or run.clear_fraction(i)<=0.:return false
 	var lot:Array=LOTS[i]
 	run.d.delivered[i]=true
-	run.earn(lot[1])
+	run.earn(lot[1],lot[0],"bag",i)
 	run.d.crystals+=lot[2]
 	var bonus:String="  ·  +%d крист."%lot[2] if lot[2]>0 else "  ·  +8 кг к рюкзаку"
-	run.notify(lot[0]+"   +"+C.money(lot[1])+bonus,"good")
+	run.possession.emit(-1 if i==0 else -2,lot[0],"+"+C.money(lot[1])+bonus)
 	run.sound.emit("loot")
 	run.changed.emit()
 	return true
@@ -49,6 +49,6 @@ static func collect(run,i:int) -> bool:
 static func first_ramp(run,i:int) -> bool:
 	if i!=0 or run.d.get("first_ramp",false) or run.clear_fraction(i)<=0.:return false
 	run.d.first_ramp=true
-	run.earn(25.)
-	run.notify("Трап № 001 восстановлен   +25 ₽","good")
+	run.earn(25.,"Восстановление трапа","ramp",i)
+	run.notify("Трап № 001 восстановлен","good")
 	return true

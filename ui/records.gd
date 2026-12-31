@@ -1,9 +1,11 @@
-extends "res://ui/bench.gd"
+extends "res://ui/personal.gd"
 ## Рюкзак, путевая карта и журнал. Вкладки одного уровня остаются на месте.
 var selected_zone:=0
 var marker:=0
+var shift_selection:=-1
 var q_shape:=0
 var q_kind:=2
+const RailComb=preload("res://core/comb.gd")
 const Quarry=preload("res://ice/quarry.gd")
 const FORM_TEXT=[
 	"Почти отвесный склон. Устройте лестницу к вершине или наметьте проход вдоль земли.",
@@ -13,11 +15,11 @@ const FORM_TEXT=[
 	"Кольцо льда вокруг впадины. Пробейте выход из середины или спуститесь с края."
 ]
 
-func _tabs(entries:Array,index:int,action:String="group") -> void:
+func _tabs(entries:Array,index:int,action:String="group",ids:Array=[]) -> void:
 	var space:=0.
 	var widths:=[]
 	for name_text in entries:
-		var w:=length(name_text,17,heavy)+46.
+		var w:=length(name_text,17,heavy)+(29. if action=="help_page" else 46.)
 		widths.append(w)
 		space+=w+9.
 	var x:=lx+1308.-space
@@ -25,13 +27,20 @@ func _tabs(entries:Array,index:int,action:String="group") -> void:
 	for j in entries.size():
 		var w:float=widths[j]
 		var r:=Rect2(x,y,w,44.)
-		var h:=clickable(r,action,j)
-		if j==index or h: slab(r,Color("#534837") if j==index else PANEL,8)
+		var h:=clickable(r,action,ids[j] if j<ids.size() else j)
+		if j==index or h: slab(r,SELECTED if j==index else PANEL,8)
 		middle(x+7.,y+28.,w-14.,entries[j],17,BRASS if j==index else (PAPER if h else SUB),heavy)
 		x+=w+9.
 
 func _pack() -> void:
-	_tabs(["Лёд и груз","Инструменты","Сорта льда"],group)
+	var listed:=_entries().size()
+	_tabs(["Лёд и груз","Вещи"+("  ·  %d"%listed if listed else ""),"Инструменты","Сорта льда","Счёт"],[0,4,1,2,3].find(group),"group",[0,4,1,2,3])
+	if group==4:
+		_belongings()
+		return
+	if group==3:
+		_statement()
+		return
 	if group==1:
 		for i in range(10):
 			var x:=bx+i%5*260.
@@ -43,7 +52,7 @@ func _pack() -> void:
 			slab(r,OVER if over else PANEL,12,AMBER if using_now else Color.TRANSPARENT,2)
 			badge(x+14.,yy+14.,str((i+1)%10),true)
 			if have: icon("ok",Vector2(x+216.,yy+28.),LIGHT)
-			tile("tools",i,Rect2(x+28.,yy+20.,191.,133.),Color.WHITE if have else Color("#c9c4b5aa"))
+			tile("tools",i,Rect2(x+28.,yy+20.,191.,133.),Color.WHITE if have else Color("#b5cbc5cc"))
 			middle(x+10.,yy+192.,227.,C.TOOLS[i][0],18,PAPER,heavy)
 			var verb:="В руках" if using_now else ("Взять" if have else "Смотреть  ·  "+C.money(C.TOOLS[i][1]))
 			btn(x+14.,yy+218.,219.,49.,verb,"equip" if have else "inspect",i,"muted" if using_now else ("focus" if have else ""),16)
@@ -174,7 +183,7 @@ func _rail_view() -> void:
 		var over:=clickable(area,"zone",j)
 		var visited:bool=run.d.visited.has(j)
 		var tone:=AMBER if j==tz else (BRASS if visited else DIM)
-		if over: draw_circle(p,24.,Color("#fff5d819"),true,-1.,true)
+		if over: draw_circle(p,24.,Color("#a7f3d928"),true,-1.,true)
 		draw_circle(p,16.,DARK,true,-1.,true)
 		draw_circle(p,12.,tone,false,2.4,true)
 		if run.d.beacons.has(j): emblem(p,8.,AMBER)
@@ -195,44 +204,131 @@ func _rail_view() -> void:
 		var cell:=Rect2(x+24.+k%12*width,y+107.+floorf(k/12.)*stride,width-5.,stride-4.)
 		var over:=clickable(cell,"map_aim",i)
 		var part:float=run.d.progress.get(i,0.)
-		var bg:=Color("#395741") if part>=1. else (Color("#5b5040") if part>0. else INK)
+		var bg:=Color("#2e624c") if part>=1. else (Color("#485745") if part>0. else INK)
 		slab(cell,OVER if over else bg,5,AMBER if marker==i else (BRASS if i==here else Color.TRANSPARENT),2)
 		middle(cell.position.x+2.,cell.get_center().y+5.,cell.size.x-4.,"%03d" % (i+1),15,AMBER if marker==i else (SILVER if i<=run.d.best else SUB),heavy)
 		if Cabinet.can_see(run.d,i):emblem(cell.end-Vector2(7.5,8.),4.7,LIGHT if run.d.discoveries.has(i) else BRASS)
+		if i in S.Jobs.SITES and S.Jobs.known(run.d,C.zone(i)):
+			var pin:=cell.position+Vector2(7.,cell.size.y*.61)
+			var tone:=LIGHT if S.Jobs.has_site(run.d,i) else AMBER
+			draw_polyline(PackedVector2Array([pin+Vector2.UP*4.,pin+Vector2.RIGHT*3.,pin+Vector2.DOWN*4.,pin+Vector2.LEFT*3.,pin+Vector2.UP*4.]),tone,1.5,true)
+		if S.Jobs.active(run.d,"atlas") and S.Waybill.present(run,i):
+			var dot:=cell.position+Vector2(cell.size.x-9.,cell.size.y*.65)
+			panel(dot.x-3.,dot.y-2.,7.,6.,BRASS,1)
+		var band:=RailComb.zone(i)
+		if band>=0:
+			_teeth(cell.position+Vector2(cell.size.x*.5,4.5),LIGHT if part<1. else Color(LIGHT,.57))
+		if i in TrackHead.POSTS:
+			var dot:=cell.position+Vector2(cell.size.x-10.,5.)
+			draw_line(dot+Vector2(0.,6.),dot,AMBER,2.)
+			draw_line(dot,dot+Vector2(7.,.0),AMBER,2.)
+			draw_line(dot+Vector2(7.,.0),dot+Vector2(7.,6.),AMBER,2.)
 		if S.Power.on(run.d,i): draw_circle(cell.position+Vector2(6.,6.),2.9,Color("#ffd489"),true,-1.,true)
 		if part>0. and part<1.: bar(cell.position.x+7.,cell.end.y-5.,cell.size.x-14.,part,BRASS,2.)
 		if over:
 			hint_rect=cell
 			hover_note=Cabinet.name_for(run.d,i)+"   ·   "+C.ICE[C.sort_id(i)]+"   ·   "+decimal(part*100.,1)+"%"
+			if i in TrackHead.POSTS:hover_note+="   ·   Путевая рама"
+			if band>=0:hover_note+="   ·   Гребёнка"
+			if i in S.Jobs.SITES and S.Jobs.known(run.d,C.zone(i)):hover_note+="   ·   "+S.Jobs.SITES[i][0]
+			if S.Jobs.active(run.d,"atlas") and S.Waybill.present(run,i):hover_note+="   ·   "+S.Waybill.LOTS[i][0]
 	rule(x+23.,y+404.,783.)
-	var data:=[["Вы здесь",BRASS],["Выбрано",AMBER],["Свободно",LIGHT],["Свет",Color("#ffd489")]]
+	var data:=[["Вы здесь",BRASS],["Выбрано",AMBER],["Свободно",LIGHT],["Свет",Color("#ffd489")],["Наряд",AMBER],["Особый",BRASS],["Рама",AMBER]]
+	if tz>=C.zone(175):data.append(["Гребёнка",LIGHT])
 	var tx:=x+24.
 	for item in data:
 		if item[0]=="Свет":draw_circle(Vector2(tx+8.,y+432.),4.,item[1],true,-1.,true)
+		elif item[0]=="Наряд":
+			var c:=Vector2(tx+8.,y+432.)
+			draw_polyline(PackedVector2Array([c+Vector2.UP*6.,c+Vector2.RIGHT*4.,c+Vector2.DOWN*6.,c+Vector2.LEFT*4.,c+Vector2.UP*6.]),item[1],1.7,true)
+		elif item[0]=="Гребёнка":_teeth(Vector2(tx+9.,y+429.),LIGHT)
+		elif item[0]=="Рама":
+			var u:=Vector2(tx+1.,y+436.)
+			_path(u,[[0,0],[0,-10],[14,-10],[14,0]],AMBER,2.1)
+		elif item[0]=="Особый":emblem(Vector2(tx+8.,y+432.),7.,BRASS)
 		else:panel(tx,y+424.,16.,16.,Color.TRANSPARENT,3,item[1])
 		txt(tx+25.,y+438.,item[0],15,SUB,heavy)
-		tx+=length(item[0],15,heavy)+60.
-	right(x+565.,y+439.,240.,"Свет в %d / 500"%run.d.lit,15,SUB,heavy)
+		tx+=length(item[0],15,heavy)+(33. if data.size()>7 else 40.)
+	if tx<x+693.:right(x+641.,y+439.,164.,"Свет %d / 500"%run.d.lit,15,SUB,heavy)
 	x+=848.
 	panel(x,y,439.,470.,PANEL,13)
 	small_icon(Rect2(x+18.,y+18.,45.,42.),"prev","map_aim",maxi(marker-1,0),marker>0,INK)
 	small_icon(Rect2(x+375.,y+18.,45.,42.),"next","map_aim",mini(499,marker+1),marker<499,INK)
 	middle(x+72.,y+46.,294.,"Вагон № %03d"%(marker+1),22,PAPER,title)
 	var kind:=C.sort_id(marker)
-	ice_chip(Vector2(x+65.,y+122.),Color.hex(C.TINT[kind]),2.04)
-	txt(x+117.,y+111.,Cabinet.name_for(run.d,marker),22,PAPER,heavy,295.)
-	txt(x+117.,y+147.,C.ICE[kind]+"  ·  "+decimal(marker*.02)+" км",17,SILVER,heavy,292.)
+	var sample:Dictionary=_trial()
+	var lane:=RailComb.zone(marker)
+	var ongoing:Dictionary=run.d.rail_frame
+	if not ongoing.is_empty() and group!=3 and marker in [here,ongoing.base,ongoing.base+ongoing.dir*ongoing.step,ongoing.base+ongoing.dir*TrackHead.reach(ongoing.base,ongoing.mode)]:
+		var last:int=ongoing.base+ongoing.dir*TrackHead.reach(ongoing.base,ongoing.mode)
+		txt(x+25.,y+86.,"Путевая рама   ·   № %03d → %03d"%[ongoing.base+1,last+1],18,LIGHT,heavy,391.)
+		txt(x+25.,y+113.,TrackHead.STOPS[ongoing.phase]+"   ·   "+C.mass(ongoing.kg),15,SILVER,heavy,391.)
+		if marker==ongoing.base:
+			btn(x+24.,y+128.,181.,44.,"К концу № %03d"%(last+1),"map_aim",last,"",16)
+		else:btn(x+24.,y+128.,181.,44.,"К пульту № %03d"%(ongoing.base+1),"map_aim",ongoing.base,"",16)
+		btn(x+217.,y+128.,198.,44.,"Остановить раму","stop_frame",ongoing.base,"danger",16)
+	elif sample.get("visible",false) and marker in [52,here,sample.target] and group!=3:
+		_trial_card(x,y,sample)
+	elif marker in TrackHead.POSTS and group!=3:
+		var reach_max:=TrackHead.reach(marker,8)
+		txt(x+24.,y+92.,"Путевая рама   ·   %03d — %03d"%[marker+1-reach_max,marker+1+reach_max],20,LIGHT,heavy)
+		lines(x+24.,y+120.,"Оставьте «Борей» или «Вихрь» у рычагов. «Эхо» удлинит ход, «Тайфун» ускорит. Оба можно подключить к одному рычагу.",391.,16,SILVER,21.)
+	elif lane>=0 and group!=3 and not Cabinet.can_see(run.d,marker) and marker not in S.Jobs.SITES:
+		var section:Array=RailComb.LANES[lane]
+		txt(x+24.,y+91.,"Гребёнка   ·   № %03d — %03d"%[section[0]+1,section[1]+1],20,LIGHT,heavy)
+		lines(x+24.,y+120.,"Ведите «Борей» или «Вихрь» вдоль зубцов. Держите %s и %s. Подруливайте так, чтобы белая метка шла по полосе."%[prefs.label("jump"),prefs.label("secondary")],391.,16,SILVER,21.)
+	else:
+		ice_chip(Vector2(x+65.,y+122.),Color.hex(C.TINT[kind]),2.04)
+		txt(x+117.,y+111.,Cabinet.name_for(run.d,marker),22,PAPER,heavy,295.)
+		txt(x+117.,y+147.,C.ICE[kind]+"  ·  "+decimal(marker*.02)+" км",17,SILVER,heavy,292.)
 	var pct:float=run.d.progress.get(marker,0.)*100.
 	txt(x+24.,y+200.,"Расчищено" if not Cabinet.can_see(run.d,marker) else ("Особый вагон   ·   Готово" if run.d.discoveries.has(marker) else "Особый вагон"),17,LIGHT if run.d.discoveries.has(marker) else BRASS)
 	right(x+260.,y+200.,152.,decimal(pct,1)+"%",18,BRASS,heavy)
 	bar(x+24.,y+216.,391.,pct*.01)
+	if group==3 and S.Jobs.active(run.d,"shift"):
+		_shift_control(x,y)
+		return
 	var can:bool=game.can_travel(marker)
 	btn(x+24.,y+248.,151.,50.,"Отметить","mark",null,"",17)
-	btn(x+186.,y+248.,229.,50.,"Перейти" if can else "Нужна разведка","move",marker,"focus" if can else "muted",17)
-	txt(x+24.,y+335.,"Быстрый переход",16,SUB,heavy)
+	btn(x+186.,y+248.,229.,50.,("Выйти и перейти" if run.d.riding>=0 else "Перейти") if can else "Нужна разведка","move",marker,("focus" if run.d.riding<0 else "") if can else "muted",17)
+	if run.d.riding>=0 and run.enabled("pilot"):
+		var Pilot=game.fleet.pilot
+		var distance:=absf(run.d.player.z+C.STEP*marker)
+		var dist:=("%d м"%roundi(distance) if distance<995. else decimal(distance/1000.,2)+" км")
+		txt(x+24.,y+328.,"Проводник   ·   "+dist,17,BRASS,heavy)
+		if Pilot.active():
+			btn(x+262.,y+308.,153.,32.,"Прервать рейс","pilot_stop",null,"danger",15)
+		else:right(x+220.,y+327.,195.,"Из кабины",15,SUB)
+		btn(x+24.,y+348.,391.,50.,"Ехать к вагону № %03d"%(marker+1),"pilot_go",[marker,false],"focus",18)
+		if run.d.riding>=3:
+			var auto:bool=run.enabled("pilot_blade")
+			var full:bool=run.intake_space(run.vehicle(run.d.riding))<.001
+			var label:String="Расчищать до № %03d"%(marker+1) if auto else "Нужен автозахват"
+			if auto and full:label="Сначала разгрузите кузов"
+			btn(x+24.,y+408.,235.,43.,label,"pilot_go",[marker,true],"" if auto and not full else "muted",15)
+			btn(x+267.,y+408.,148.,43.,"К льду" if run.d.cleared<C.COUNT else "Локомотив","pilot_next",null,"",15)
+		else:
+			btn(x+24.,y+408.,391.,43.,"Первый во льду" if run.d.cleared<C.COUNT else "Локомотив","pilot_next",null,"",16)
+		return
+	if marker in S.Jobs.SITES and S.Jobs.known(run.d,C.zone(marker)):
+		btn(x+24.,y+307.,391.,38.,"Наряд   ·   "+S.Jobs.TASKS[C.zone(marker)].name,"order_page",C.zone(marker),"",15)
+	else:txt(x+24.,y+335.,"Быстрый переход",16,SUB,heavy)
 	btn(x+24.,y+355.,183.,43.,"К станции","move",0,"",16)
 	btn(x+219.,y+355.,196.,43.,"К дальнему","move",run.d.best,"",16)
 	btn(x+24.,y+409.,391.,42.,"Первый во льду" if run.d.cleared<C.COUNT else "К локомотиву","next_ice",null,"",16)
+
+func _teeth(center_at:Vector2,tone:Color)->void:
+	draw_line(center_at+Vector2(-9.,.0),center_at+Vector2(9.,.0),tone,1.85)
+	for tooth in [-8.,-3.,3.,8.]:
+		draw_line(center_at+Vector2(tooth,0.),center_at+Vector2(tooth,4.),tone,1.8)
+
+func _trial_card(x:float,y:float,sample:Dictionary)->void:
+	var title_line:="Оранжерея   /   № 054–056"
+	if sample.active:title_line="Пробная смена    ·    %d / 3    ·    № %03d"%[sample.count,sample.step+1]
+	txt(x+25.,y+86.,title_line,18,LIGHT,heavy,391.)
+	txt(x+25.,y+113.,sample.hint,15,SILVER,heavy,391.)
+	var style:="danger" if sample.active else ("focus" if sample.ready else "muted")
+	btn(x+24.,y+128.,391.,44.,sample.label,"trial_cancel" if sample.active else "trial_go",null,style,17)
 
 func _stats() -> void:
 	var t:int=int(run.d.elapsed)
@@ -240,7 +336,7 @@ func _stats() -> void:
 		["Время на линии","%02d ч %02d мин" % [t/3600,t/60%60]],
 		["Состав",decimal(run.d.train*.2)+"%"],["Свободные вагоны","%d / 500" % run.d.cleared],
 		["Добыто льда",C.mass(run.d.mined)],["Вручную",C.mass(run.d.manual)],
-		["Автоматизация",C.mass(run.d.auto_kg)],["Вода продана","%d л" % floori(run.d.sold)],
+		["Роботы",C.mass(run.d.auto_kg)],["Вода продана","%d л" % floori(run.d.sold)],
 		["Весь доход",C.money(run.d.earned)],["Попадания",str(run.d.hits)],["Выгрузки",str(run.d.trips)],
 		["Маяки","%d / 8" % run.d.beacons.size()],["Находки","%d / 32" % run.d.relics.size()]]
 	var keys:=["clock","train","ok","other","tools","factory","water","coin","tools","pack","pin","crystal"]
@@ -257,15 +353,27 @@ func _stats() -> void:
 	_paper(x,y,824.,220.,false)
 	txt(x+30.,y+50.,"Сводка с линии",25,INK,title)
 	txt(x+30.,y+93.,"%s    •    %02d:%02d    •    %s" % [C.NAMES[C.zone(C.index_at(run.d.player.z))],floori(time),floori(time*60.)%60,WEATHER[run.d.weather]],20,PATINA,heavy)
-	txt(x+30.,y+145.,"Техника %d     •     Установки %d     •     Роботы %d" % [run.d.vehicles.size(),run.d.stations.size(),game.logistics.working_count],17,INK,heavy)
-	txt(x+30.,y+181.,"Доставлено «Стрижом»  ·  "+C.mass(run.d.swift.total),17,INK,heavy)
-	var id:int=0 if run.d.vehicles.is_empty() else run.d.vehicles.back().kind
-	tile("vehicles",id,Rect2(x+493.,y+22.,301.,175.))
+	var by_driver:float=maxf(.0,run.d.mined-run.d.manual-run.d.auto_kg-run.d.shift_kg-run.d.rail_kg)
+	txt(x+30.,y+130.,"Из кабины   ·   "+C.mass(by_driver)+"     /     Вторая смена   ·   "+C.mass(run.d.shift_kg),16,INK,heavy,470.)
+	txt(x+30.,y+161.,"Техника %d     •     Установки %d     •     Роботы %d" % [run.d.vehicles.size(),run.d.stations.size(),game.logistics.working_count],16,INK,heavy,470.)
+	txt(x+30.,y+192.,"«Стриж»   "+C.mass(run.d.swift.total)+"   /   Рамы   "+C.mass(run.d.rail_kg)+("   /   Зубцы   "+C.mass(run.d.comb_kg) if run.d.comb_kg>.0 else ""),16,INK,heavy,470.)
+	_finish_sheet(x+522.,y+17.,272.,INK,PATINA)
 	x+=842.
 	panel(x,y,445.,220.,PANEL,13)
 	txt(x+24.,y+45.,"Дежурный по станции",21,PAPER,heavy)
 	btn(x+24.,y+71.,397.,54.,"Сохранить игру","save",null,"focus")
 	btn(x+24.,y+140.,397.,54.,"Отдохнуть до утра","rest")
+
+func _finish_sheet(x:float,y:float,w:float,tone:Color,accent:Color)->void:
+	txt(x,y+21.,"Кто закончил вагон",17,tone,heavy,w)
+	var counts:Dictionary=run.finishers()
+	var yy:=y+50.
+	for key in S.FINISHERS:
+		if counts[key]==0 and key in ["past","line"] and not (key=="line" and counts.past==0):continue
+		txt(x,yy,S.FINISHERS[key],16,tone)
+		right(x+w-65.,yy,64.,str(counts[key]),16,tone,heavy)
+		bar(x,yy+7.,w,counts[key]/maxf(1.,run.d.cleared),accent,3.,Color(tone,.15))
+		yy+=26.
 
 func _monolith(shape:int,rect:Rect2,tone:Color) -> void:
 	var key:="stone"+str(shape)
@@ -286,10 +394,10 @@ func _quarry() -> void:
 	var x:=bx
 	var y:=by
 	var tone:=Color.hex(C.TINT[q_kind])
-	panel(x,y,687.,458.,Color("#191917"),16,LINE)
+	panel(x,y,687.,458.,DARK,16,LINE)
 	draw_texture_rect(big_glow,Rect2(x,y,687.,458.),false)
 	for j in 17:
-		for k in 10: draw_circle(Vector2(x+24.+40.*j,y+38.+40.*k),.95,Color("#cead7f47"))
+		for k in 10: draw_circle(Vector2(x+24.+40.*j,y+38.+40.*k),.95,Color("#a7f3d937"))
 	txt(x+23.,y+39.,"СТАНЦИЯ  ИНЕЙ    /    ПОЛИГОН",15,BRASS,heavy)
 	right(x+342.,y+39.,320.,"ПОСТАВКА  %03d"% (q.count+1),15,PAPER,heavy)
 	_monolith(q_shape,Rect2(x+37.,y+47.,613.,352.),tone)
@@ -330,3 +438,34 @@ func _quarry() -> void:
 		lines(x,y+431.,"Новая глыба появится за первым вагоном. Добытый лёд можно продать. Расчистка поезда останется на 100%.",524.,18,SILVER,26.)
 	btn(x,y+535.,528.,58.,"Вернуться на полигон" if q.active else "Заказать бесплатно и перейти","q_order",null,"focus")
 
+
+func _shift_control(x:float,y:float)->void:
+	var pilot=game.fleet.pilot
+	if pilot.shift_active():
+		var state:Dictionary=pilot.shift_status()
+		var i:int=state.kind
+		txt(x+24.,y+262.,C.VEHICLES[i][0]+"    ·    № %03d"%(state.current+1),19,PAPER,heavy,387.)
+		txt(x+24.,y+297.,"До № %03d    ·    "%(state.target+1)+str(state.phase),17,BRASS,heavy,384.)
+		txt(x+24.,y+333.,"В кузове    "+C.mass(state.cargo)+"  /  "+C.mass(state.capacity),16,SUB,heavy)
+		lines(x+24.,y+361.,state.hint,390.,15,SILVER,19.)
+		btn(x+24.,y+406.,196.,43.,"Где машина","map_aim",state.current,"",16)
+		btn(x+230.,y+406.,185.,43.,"Отменить заказ","shift_cancel",null,"danger",15)
+		return
+	var vehicles:Array=pilot.shift_choices()
+	if vehicles.is_empty():
+		lines(x+24.,y+268.,"Оставьте свободную «Рысь», «Борей» или «Вихрь» у начала работы и выберите здесь последний вагон.",379.,18,PAPER,26.)
+		btn(x+24.,y+399.,391.,48.,"К машинам","tab","vehicles","",16)
+		return
+	if shift_selection not in vehicles:shift_selection=vehicles[0]
+	var v:Dictionary=run.vehicle(shift_selection)
+	var from:int=C.index_at(v.pos.z)
+	for k in range(3,6):
+		var name_text:String=["Рысь","Борей","Вихрь"][k-3]
+		btn(x+24.+(k-3)*134.,y+241.,124.,39.,name_text,"shift_pick",k,"muted" if k not in vehicles else ("selected" if k==shift_selection else ""),16)
+	var text:="С № %03d по № %03d"%[from+1,marker+1]
+	txt(x+24.,y+310.,text,18,BRASS,heavy)
+	right(x+247.,y+310.,166.,C.mass(run.room(v))+" места",15,SILVER,heavy)
+	lines(x+24.,y+342.,"Машина работает самостоятельно. Сядьте в кабину, чтобы перехватить управление.",383.,16,SUB,23.)
+	var ready:bool=run.enabled("pilot_blade") and run.room(v)>.001
+	var act:="Назначить на расчистку" if ready else ("Включите автозахват" if not run.enabled("pilot_blade") else "Освободите кузов")
+	btn(x+24.,y+399.,391.,48.,act,"shift_go",[shift_selection,marker],"focus" if ready else "muted",17)

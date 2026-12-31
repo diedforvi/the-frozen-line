@@ -24,6 +24,13 @@ const ICE_START=[.024156,.027688,.024438,.026031,.024500,.024969]
 const ICE_PITCH=[1.02,.92,1.12,1.28,.79,1.43]
 const ICE_GAIN=[-1.,.5,-1.,-2.,-.5,0.]
 const CUES={
+	"winch_cast":["winch_cast",1.,-9.],"winch_bite":["winch_bite",1.,-7.5],
+	"winch_magnet":["winch_magnet",1.,-9.],"winch_hammer":["winch_hammer",1.,-9.5],
+	"winch_drive":["winch_drive",.94,-14.5],"winch_fast":["winch_drive",1.17,-15.],
+	"winch_rapid":["winch_drive",1.44,-15.6],"winch_lock":["winch_lock",1.,-8.5],
+	"winch_release":["winch_release",1.,-12.5],"winch_step":["winch_step",1.,-9.],
+	"winch_sling":["winch_sling",1.,-9.5],
+	"tap0":["lever",1.82,-8.],"tap1":["lever",.68,-7.],
 	"station":["doorbell",1.,-6.4],"radio":["receiver",1.,-7.5],
 	"buy":["chime",1.18,-10.],"sale":["chime",1.53,-14.],"done":["sonic",1.32,-3.],"loot":["chime",.90,-8.],
 	"door":["door",1.,-3.],"close":["lock",1.,-3.],"secret":["door",.79,-7.],"horn":["horn",1.,-6.],
@@ -162,7 +169,8 @@ func _vapour() -> AudioStreamWAV:
 
 func _fetch(id:String) -> AudioStream:
 	if not bank.has(id):
-		bank[id]=load("res://audio/"+id+".wav")
+		if id.begins_with("winch_"):bank[id]=load("res://hands/baked/"+id+".res")
+		else:bank[id]=load("res://audio/"+id+".wav")
 	return bank[id]
 
 func _start_track(id:int) -> void:

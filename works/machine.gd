@@ -8,6 +8,7 @@ const Coating = preload("res://works/coating.gdshader")
 const Drive = preload("res://works/drive.gd")
 const Steam = preload("res://works/steam.gdshader")
 const Extra = preload("res://works/modules.gd")
+const Foundry = preload("res://works/foundry/assembly.gd")
 const Project = preload("res://core/projects.gd")
 const Wear = preload("res://hands/baked/wear.res")
 const CLEARANCE_GROUP=&"station_airspace"
@@ -37,9 +38,28 @@ var _mod_levels:=Vector2i(-1,-1)
 var _incoming:=false
 var _extra_models:Array[MeshInstance3D]=[null,null]
 var _valves:Array[MeshInstance3D]=[]
+var _foundry_levels := Vector4i.ZERO
+var _crystal := false
+var _foundry
+
+## Уровни базовых покупок общие для всех плавилен, а каскад котлов
+## зависит от подключения каждой станции. Вызывать и в окне предпросмотра.
+func sync_foundry(run) -> void:
+	if kind!=0 or not _hull: return
+	var kit:=Vector4i(run.tier("melt"),run.tier("tank"),run.tier("yield"),run.tier("auto"))
+	var crystal:bool=run.d.mods.has("filter")
+	if _foundry_levels==kit and _crystal==crystal: return
+	_foundry_levels=kit
+	_crystal=crystal
+	if _foundry: _foundry.refit(kit,crystal,maxi(0,_mod_levels.x))
+
+func sync_foundry_shape(body:StaticBody3D) -> void:
+	if _foundry:
+		_foundry.footprint.follow(body,_foundry,_foundry_levels,_crystal,maxi(0,_mod_levels.x))
 
 func size_box() -> Vector3:
 	var size:Vector3=BOUNDS[kind]
+	if _foundry: size.y=_foundry.height
 	if _mod_levels.x>0 or _mod_levels.y>0:
 		size.y=maxf(size.y,Extra.height(kind,_mod_levels)+.008)
 	return size
@@ -67,7 +87,10 @@ func sync_mods(furnace:int,buffer:int,link:int,pack:int,incoming:=false) -> void
 	if kind==3:
 		var limit:=Project.value("relay_pack",0)/Project.value("relay_pack",levels.y)
 		_body.set_shader_parameter("fractions",Vector4(limit,1.,1.,1.))
-	if kind==0: _relief_valves(levels.x)
+	if kind==0:
+		_relief_valves(levels.x)
+		if _foundry and _foundry.grade!=Foundry.chassis(_foundry_levels,_crystal,levels.x):
+			_foundry.refit(_foundry_levels,_crystal,levels.x)
 
 func _attach(slot:int,level:int) -> void:
 	var piece:=_extra_models[slot]
@@ -108,7 +131,12 @@ func _relief_valves(count:int) -> void:
 		if j<count: _valves[j].position=Extra.vessel(count,j)+Vector3.UP*.963
 
 func setup(id: int) -> void:
+	if _foundry:
+		_foundry.retire()
+		_foundry=null
 	_mod_levels=Vector2i(-1,-1)
+	_foundry_levels=Vector4i.ZERO
+	_crystal=false
 	_incoming=false
 	_relief_valves(0)
 	for slot in 2: _attach(slot,0)
@@ -121,7 +149,7 @@ func setup(id: int) -> void:
 		add_to_group(CLEARANCE_GROUP)
 	elif kind>=3 and is_in_group(CLEARANCE_GROUP):
 		remove_from_group(CLEARANCE_GROUP)
-	if not _models.has(kind):
+	if kind!=0 and not _models.has(kind):
 		var file := "res://works/baked/unit%d.res"%kind
 		if ResourceLoader.exists(file):
 			_models[kind] = load(file)
@@ -132,11 +160,11 @@ func setup(id: int) -> void:
 		_hull = MeshInstance3D.new()
 		_hull.name = "Корпус"
 		add_child(_hull)
-		_body.shader = Coating
-		_body.set_shader_parameter("wear_tex",Wear)
 		_hull.material_override = _body
+	_body.shader = Foundry.SURFACE if kind==0 else Coating
+	_body.set_shader_parameter("wear_tex",Wear)
 	_hull.transform = Transform3D.IDENTITY
-	_hull.mesh = _models[kind]
+	_hull.mesh = Foundry.model("frame",0) if kind==0 else _models[kind]
 	_lift = 1.0
 	_body.set_shader_parameter("lift",_lift)
 	if kind in [3,5]:
@@ -181,6 +209,7 @@ func setup(id: int) -> void:
 	if is_instance_valid(_steam):
 		_steam.visible = kind==0
 		_fire.visible = kind==0
+	if kind==0: _foundry=Foundry.new(self)
 	tick(0.0,true,0.0,false)
 
 func aim_at(world_target: Vector3) -> void:
@@ -219,9 +248,8 @@ func tick(delta: float, active: bool, fill: float, working: bool, water_fraction
 			_body.set_shader_parameter("water_fraction",_water)
 		_steam.visible = active or _power>0
 		_fire.visible = active or _power>0
-		_fire.light_energy = 0.46+_power*(1.07+0.11*sin(_time*7.7))
 		_plume.set_shader_parameter("elapsed",_time)
-		_plume.set_shader_parameter("intensity",0.17+0.83*_power)
+		_foundry.tick(active,_time,_power)
 
 static func _vapour() -> ArrayMesh:
 	if _mist != null:

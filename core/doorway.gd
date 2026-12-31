@@ -9,7 +9,13 @@ const SLOPE:=R.RISE/R.RUN
 const EDGE:=RADIUS*SLOPE/sqrt(1.+SLOPE*SLOPE)
 const LIFT:=RADIUS*(sqrt(1.+SLOPE*SLOPE)-1.)
 const AXIS:=[4.82,R.THRESHOLD+R.RUN+LIFT/SLOPE,R.THRESHOLD+EDGE,R.THRESHOLD+EDGE*.5,R.THRESHOLD,1.02,.68]
+const Guide=preload("res://ice/guide.gd")
+var guide:=Guide.new()
 var query:=PhysicsShapeQueryParameters3D.new()
+var endcap:=SphereShape3D.new()
+var body:CapsuleShape3D
+var other:=Vector3.ZERO
+var _limit:=Vector3.ZERO
 var _key:=-1
 var _rev:=-1.
 var _predicted:={}
@@ -26,6 +32,8 @@ func _init() -> void:
 	var shape:=CapsuleShape3D.new()
 	shape.height=HEIGHT
 	shape.radius=RADIUS
+	body=shape
+	endcap.radius=RADIUS-.002
 	query.shape=shape
 	query.collision_mask=2
 	query.margin=.001
@@ -36,12 +44,23 @@ static func _floor(x:float) -> float:
 	if dx<EDGE:return R.RISE+sqrt(RADIUS*RADIUS-dx*dx)-RADIUS
 	return maxf(0.,(R.RUN-dx)*SLOPE+LIFT)
 
-func _cast(space:PhysicsDirectSpaceState3D,z:float) -> Dictionary:
+## Координаты той же ломаной, по которой Jolt проверяет проход игрока.
+static func guide_path() -> PackedVector4Array:
+	var lines:=PackedVector4Array()
+	var start:=Vector2(AXIS[0],CENTER)
+	for j in range(1,AXIS.size()):
+		var end:=Vector2(AXIS[j],_floor(AXIS[j])+CENTER-.002)
+		lines.append(Vector4(start.x,start.y,end.x,end.y))
+		start=end
+	return lines
+
+func _cast(space:PhysicsDirectSpaceState3D,z:float,add:float=0.) -> Dictionary:
+	query.shape=body if add==0. else endcap
 	# Форма и маска совпадают с персонажем и льдом. У верхней кромки
 	# нижняя полусфера на короткой дуге переходит со ската на порог.
-	var from:=Vector3(AXIS[0],CENTER,z)
+	var from:=Vector3(AXIS[0],CENTER+add,z)
 	for j in range(1,AXIS.size()):
-		var end:=Vector3(AXIS[j],_floor(AXIS[j])+CENTER-.002,z)
+		var end:=Vector3(AXIS[j],_floor(AXIS[j])+CENTER+add-.002,z)
 		query.transform=Transform3D(Basis.IDENTITY,from)
 		query.motion=end-from
 		var pair:=space.cast_motion(query)
@@ -58,6 +77,7 @@ func _cast(space:PhysicsDirectSpaceState3D,z:float) -> Dictionary:
 
 func clear() -> void:
 	point=Vector3.ZERO
+	other=Vector3.ZERO
 	locked=false
 	near=false
 	description=""
@@ -65,6 +85,7 @@ func clear() -> void:
 
 func reset() -> void:
 	clear()
+	guide.hide()
 	_key=-1
 	_contact.clear()
 	_predicted.clear()
@@ -83,7 +104,20 @@ func update(player,i:int,ice) -> void:
 		_rev=progress
 		_key=ice.get_instance_id()
 		_contact={}
-		_predicted=_cast(player.get_world_3d().direct_space_state,column)
+		var space:PhysicsDirectSpaceState3D=player.get_world_3d().direct_space_state
+		_predicted=_cast(space,column)
+		# Ещё до подъёма отмечаем второй выступ, если впереди заняты
+		# сразу две разные высоты. Сферы целиком вписаны в капсулу.
+		_limit=Vector3.ZERO
+		if not _predicted.is_empty():
+			var first:Vector3=_predicted.point
+			for shift in [HEIGHT*.5-RADIUS,-HEIGHT*.5+RADIUS]:
+				var cap:=_cast(space,column,shift)
+				if cap.is_empty():continue
+				var next_point:Vector3=cap.point
+				if absf(next_point.y-first.y)>.75:
+					_limit=next_point
+					break
 	# На ступенях приоритет имеет реальное касание льда, в том числе если
 	# игрок пошёл по краю. При остановке оно остаётся до удара или отхода.
 	if p.x<3.53 and absf(p.z-z)<.6 and p.y<1.38:
@@ -94,7 +128,7 @@ func update(player,i:int,ice) -> void:
 				if is_instance_valid(body) and body.get_meta("ice_id",-1)==i and hit.get_normal().y<.69:
 					var contact:=hit.get_position()
 					if absf(contact.z-z)<.73 and absf(contact.x-p.x)<.36:
-						_contact={"point":contact,"normal":hit.get_normal()}
+						_contact={"point":contact,"normal":hit.get_normal(),"center":p+Vector3.UP*CENTER}
 						break
 	else:_contact={}
 	if not _contact.is_empty() and Vector2(p.x,p.z).distance_to(Vector2(_contact.point.x,_contact.point.z))>.54:_contact={}
@@ -103,6 +137,7 @@ func update(player,i:int,ice) -> void:
 	index=i
 	point=info.point
 	normal=info.normal
+	if _limit!=Vector3.ZERO and absf(_limit.y-point.y)>.75:other=_limit
 	near=p.x<2.72 and absf(p.z-z)<.68
 	var side:=point.z-z
 	if point.y>_floor(point.x)+1.55:description="Лёд над головой"

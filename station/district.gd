@@ -6,6 +6,7 @@ const Course=preload("res://station/course.gd")
 const G=preload("res://world/geometry.gd")
 const Places=preload("res://landmarks/restoration.gd")
 const Plan=Course.Plan
+var mementos=preload("res://station/mementos.gd").new()
 var yard=preload("res://station/paths.gd").new()
 var works=Node3D.new()
 var machine=preload("res://station/rooms.gd").new()
@@ -35,6 +36,8 @@ func install(local) -> void:
 	shop.install(works,true,state)
 	machine.install(works,course,true)
 	rooms.install(self,course)
+	add_child(mementos)
+	mementos.sync(run.d.personal,works)
 	add_child(depot)
 	depot.install(course)
 	yard.install(self,course)
@@ -67,6 +70,7 @@ func tick(dt:float,p:Vector3,day:float) -> void:
 	indoor=is_inside(p)
 	if p.z< -126. or absf(p.x)>48.:return
 	var dark:=1.-smoothstep(.08,.72,day)
+	mementos.sync(run.d.personal,works)
 	if site.active!=course.fixed():Places.refresh(get_parent(),0,run.d.restored)
 	if site.active:site._process(dt)
 	depot.tick(dt,day)
@@ -76,6 +80,7 @@ func tick(dt:float,p:Vector3,day:float) -> void:
 	residents.vera.tick(dt,p)
 	residents.timur.tick(dt,Plan.local(p))
 	hall.adjust(dt,p,dark,state.grid,run.d.clock,residents.vera.through)
+	mementos.face_window(hall.shutter)
 	shop.adjust(dt,Plan.local(p),dark,course.fixed(),run.d.clock,false)
 
 func restore_clearance(player:CharacterBody3D) -> void:

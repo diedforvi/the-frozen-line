@@ -61,12 +61,12 @@ func _load(ice: Ice,seed_id: int) -> void:
 	var old := ice.get_state() if ice._configured else {}
 	ice.setup_quarry(-1,seed_id,seed_id,old,false)
 	check(not ice.is_clear() and ice.progress()==0.,"Прошлая поставка изменила следующую")
-	var n := 0
-	while ice._preview_task!=-1 and n<300:
+	# Срок работы фонового потока измеряется независимо от --fixed-fps.
+	var deadline := Time.get_ticks_msec()+5000
+	while ice._preview_task!=-1 and Time.get_ticks_msec()<deadline:
 		await process_frame
-		n += 1
-	check(n<300 and ice._proxy.mesh!=null,"Не построен дальний силуэт")
-	check(ice._proxy.mesh.get_aabb().size.z<17.3,"Дальний силуэт повторяет вагон")
+	check(ice._preview_task==-1 and ice._proxy.mesh!=null,"Не построен дальний силуэт")
+	check(ice._proxy.mesh!=null and ice._proxy.mesh.get_aabb().size.z<17.3,"Дальний силуэт повторяет вагон")
 	var begin := Time.get_ticks_usec()
 	if seed_id%2==0:
 		ice.prewarm()

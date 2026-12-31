@@ -92,6 +92,13 @@ var _debris:Dictionary={}
 var _wetness:=.0
 var _dry_rate:=.0
 var _visible := true
+var inspect_item:=false
+var clear_sight:=false
+var work_style:=""
+var sight_cut:=false
+var _side_cut:=.0
+var _side_rest:=.0
+var _carry_low:=.0
 var _mods:=Vector4i.ZERO
 var _aim_on:=false
 var _fittings:Array[MeshInstance3D]=[null,null,null,null,null,null]
@@ -161,6 +168,19 @@ func _add_part(parent: Node, part: MeshInstance3D) -> void:
 	parent.add_child(part)
 	part.material_override = _material
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# Накамерная часть лебёдки и её наконечник в мире получают свет из одной
+# системы координат. Выход каната остаётся на направляющей при смене FOV.
+func winch_part(key:String,parent:Node=null) -> MeshInstance3D:
+	var part:=MeshInstance3D.new()
+	part.mesh=_baked("winch_"+key)
+	_add_part(parent if parent!=null else _vp,part)
+	return part
+
+func winch_socket(local:Vector3,camera:Camera3D) -> Vector3:
+	var d:=.376/maxf(.05,-local.z)
+	var k:=d*tan(deg_to_rad(camera.fov*.5))/tan(deg_to_rad(_camera.fov*.5))
+	return camera.global_transform*Vector3(local.x*k,local.y*k,local.z*d)
 
 func equip(id: int, instant := false) -> void:
 	_pending = clampi(id,0,9)
@@ -382,10 +402,17 @@ func _grip_pose(id: int) -> Transform3D:
 				roll = -0.17
 			8:
 				roll = 0.22
+				if work_style=="echo":
+					roll=-.067
+					spec=[Vector3(.007,.032,.066),Vector3(-.052,.035,-.086),.18,.52,.62]
 			9:
 				roll = .27
 				direction = Vector3(-.208,.195,-.959)
 				spec=[Vector3(-.018,.032,.01),Vector3(-.07,.06,-.12),.154,.643,.68]
+				if work_style=="rotor":
+					roll=-.08
+					direction=Vector3(-.135,.098,-.987)
+					spec=[Vector3(.016,-.025,.054),Vector3(.067,.041,.09),.195,.634,.66]
 	if id == 7:
 		offset = Vector3(0.066,-0.070,0)
 	if id == 8:
@@ -466,12 +493,20 @@ func _grip_pose(id: int) -> Transform3D:
 			var slide:=smoothstep(.4,.58,_phase)*(1.-smoothstep(.69,.88,_phase))
 			back.origin+=(Vector3(-.095,.015,.0) if _alternate else Vector3(.032,-.049,.0))*slide
 		8:
-			back.origin += (Vector3(.045,.004,.079) if _alternate else Vector3(.006,.010,.063))*recoil
+			if _alternate and work_style=="echo":
+				var rebound:=sin((_phase-.4)*TAU*7.7)
+				back.origin+=Vector3(.011*rebound,.0,.108)*recoil
+				back.basis=Basis(Vector3.FORWARD,.067*rebound*recoil)*back.basis
+			else:
+				back.origin += (Vector3(.045,.004,.079) if _alternate else Vector3(.006,.010,.063))*recoil
 			back.basis = Basis(Vector3.RIGHT,.062*recoil)*back.basis
 		9:
 			var milling:=smoothstep(.4,.65,_phase)*(1.-smoothstep(.68,.92,_phase))
 			back.origin+=Vector3(.006*sin(_clock*52.),.004*sin(_clock*57.),.012*absf(sin(_clock*93.)))*buzz
-			if _alternate:
+			if _alternate and work_style=="rotor":
+				back.origin+=Vector3(.035,-.058,-.125)*milling
+				back.basis=Basis(Vector3.RIGHT,-.074*milling)*back.basis
+			elif _alternate:
 				back.origin+=Vector3(-.059,.101,.027)*milling
 				back.basis=Basis(Vector3.RIGHT,.146*milling)*back.basis
 			else:
@@ -530,11 +565,12 @@ func _drive(delta: float) -> void:
 					var normal := (_held.basis*axis).normalized()
 					var right := Vector3.RIGHT.slide(normal).normalized()
 					var plane := Basis(right,normal,right.cross(normal))
-					if _alternate:
+					if _alternate and work_style!="echo":
 						plane = plane.scaled_local(Vector3(1.70,1.0,0.39))
 					t.basis = inverse.basis*plane*(0.45+u*2.15)
 		9:
-			_spin = fmod(_spin-delta*(19. if _alternate else 14.)*active,TAU)
+			var rate:=24. if work_style=="rotor" else (19. if _alternate else 14.)
+			_spin = fmod(_spin-delta*rate*active,TAU)
 			t.basis = Basis(Vector3.RIGHT,_spin)
 	_rotor.transform = t
 
@@ -568,6 +604,23 @@ func pose(delta: float, walk: float, run: bool, look: Vector2, grounded: bool) -
 	relative.origin += control*(bob+carry+Vector3(0.022,-0.041,0.021)*_run)
 	relative.origin += Vector3(0.025,-0.55,0.066)*lower
 	relative.basis = Basis(Vector3.RIGHT, -0.19*_run*control-0.56*lower)*relative.basis
+	# Освобождаем обзор предмета на расстоянии вытянутой руки.
+	# При ударе убираем поправку, чтобы точка касания совпала с прицелом.
+	_carry_low=lerpf(_carry_low,1. if inspect_item else .0,1.-exp(-delta*10.4))
+	var dip:float=_carry_low*control
+	relative.origin+=Vector3(.028,-.138,.004)*dip
+	relative.basis=Basis(Vector3.RIGHT,-.165*dip)*relative.basis
+	# Отводим кисть от отмеченного выступа. На контакте с поверхностью
+	# поправка исчезает вместе с покачиванием.
+	_side_rest=lerpf(_side_rest,1. if clear_sight else .0,1.-exp(-delta*9.))
+	var give_way:=Vector3(.178,-.161,.0) if _current==1 else Vector3(.118,-.105,.0)
+	relative.origin+=give_way*(_side_rest*control)
+	# На крыше раскрываем коридор обзора от края секции до кузова.
+	_side_cut=lerpf(_side_cut,1. if sight_cut and _current==9 else .0,1.-exp(-delta*11.))
+	if _current==9:
+		var carry_cut:=_side_cut*control
+		relative.origin+=Vector3(.159,-.103,.026)*carry_cut
+		relative.basis=Basis(Vector3.RIGHT,-.093*carry_cut)*relative.basis
 	_held.transform = relative
 	_drive(delta)
 	_phase = next_phase

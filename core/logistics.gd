@@ -1,10 +1,13 @@
 extends RefCounted
+const Line=preload("res://core/service_line.gd")
 const C=preload("res://core/catalog.gd")
 const S=preload("res://core/session.gd")
-const BELT_RANGE:=48.
 const ZONES:=[1,3,5,10,20,40]
 
 signal layout_changed
+# Импульс привода виден один раз в момент контакта. Данные груза и
+# положение аппарата сохраняются независимо от частоты отрисовки.
+signal drill_contact(machine_id:int,point:Vector3)
 const Swarm=preload("res://core/swarm.gd")
 const Network=preload("res://core/rail_net.gd")
 var net
@@ -17,10 +20,8 @@ var hose_timer:=0.
 var dig_cursor:=0
 var boiler_gain:=0.
 var belt_gain:=0.
-var last_sold:=0.
 var timer:=0.
 var last_drop:=0.
-var last_notice:=0.
 var working_count:=0
 
 func _init(session,world) -> void:
@@ -30,7 +31,6 @@ func _init(session,world) -> void:
 	net=Network.new(run)
 	layout_changed.connect(net.index)
 	route=world
-	last_sold=run.d.sold
 
 func nearest(point:Vector3,kinds:Array,radius:float=INF,space:bool=false) -> Dictionary:
 	var result:Dictionary={}
@@ -70,29 +70,12 @@ func build(kind:int,point:Vector3) -> bool:
 	return true
 
 func link(src:int,dst:int) -> bool:
-	var a=run.station(src)
-	var b=run.station(dst)
-	if a.is_empty() or b.is_empty() or src==dst or a.kind!=1 or b.kind not in [0,1]:
-		run.notify("Выберите контейнер и другую точку приёма","warn")
+	var problem:String=net.jump_valid(src,dst)
+	if problem!="":
+		run.notify(problem,"warn")
 		return false
-	if a.pos.distance_to(b.pos)>BELT_RANGE or a.pos.x*b.pos.x<0.:
-		run.notify("Одна сторона пути, длина ленты до 48 м","warn")
-		return false
-	# У контейнера один исходящий путь. Не допускаем кольца.
-	var next_id:=dst
-	for k in range(run.d.stations.size()):
-		var end:=next_id
-		for line in run.d.stations:
-			if line.kind!=2: continue
-			if line.from==src:
-				run.notify("На выходе уже стоит лента","warn")
-				return false
-			if line.from==next_id: end=line.to
-		if end==src:
-			run.notify("Кольцевая лента не доставляет груз","warn")
-			return false
-		if end==next_id: break
-		next_id=end
+	var a:Dictionary=net.addresses[src]
+	var b:Dictionary=net.addresses[dst]
 	if not run.buy(C.BUILD[2][1],C.BUILD[2][0]): return false
 	var s=run.new_device(2,a.pos.lerp(b.pos,.5))
 	s.from=src
@@ -117,7 +100,7 @@ func dismantle(id:int) -> void:
 		run.notify("Сначала разгрузите оборудование","warn")
 		return
 	var pay:=floori(C.BUILD[p.kind][1]*.8)
-	run.d.money+=pay
+	run.refund(pay,"Демонтаж · "+C.BUILD[p.kind][0],C.index_at(p.pos.z))
 	if run.d.swift.chosen==id: run.d.swift.chosen=-1
 	run.d.stations.erase(p)
 	run.notify("Демонтаж   +%s" % C.money(pay))
@@ -156,7 +139,8 @@ func set_zone(s:Dictionary,index:int,length:int) -> void:
 	if s.is_empty() or s.kind<3: return
 	var quarry:bool=index==-1 and length==0 and s.kind!=4 and run.d.quarry.active
 	s.zone=-1 if quarry else clampi(index,0,499)
-	s.reach=1 if quarry else clampi(length,1,500-s.zone)
+	s.plan_length=1 if quarry else clampi(length,1,500)
+	s.reach=mini(s.plan_length,500-s.zone)
 	if quarry: s.extend=false
 	s.target=s.zone
 	s.wait=0.
@@ -174,21 +158,48 @@ func cargo(point:Vector3,dist:float=6.) -> Dictionary:
 
 func unload(s:Dictionary,collect:bool=true,near_car:bool=true) -> float:
 	var kg:=0.
-	if s.kind==0 and not s.has("vehicle") and collect: run.sell(s)
-	kg+=S.move_stock(run.d.bag,s.stock,run.room(s))
+	var paid:=-1
+	var full:bool=S.weight(run.d.bag)>=run.value("bag")-.002
+	var incoming:float=S.weight(s.stock) if not s.has("vehicle") and s.kind==0 else .0
+	if s.kind==0 and not s.has("vehicle") and collect and s.bill>0.:
+		run.sell(s)
+		paid=run.d.ledger.back().id
+	kg+=S.move_stock(run.d.bag,s.stock,run.intake_space(s))
+	var carried:=kg
+	if full or carried>.0:S.Notes.dropped(run,carried,full,incoming,S.weight(run.d.bag))
 	if near_car and not s.has("vehicle"):
 		var v:Dictionary=run.vehicle(run.d.riding) if run.d.riding>=0 else cargo(s.pos,8.5)
 		if not v.is_empty() and v.pos.distance_to(s.pos)<9.:
 			kg+=S.move_stock(v.stock,s.stock,run.room(s))
 	if kg>0.:
 		run.d.trips+=1
-		run.notify("Передано  "+C.mass(kg),"good")
+		# Вода в кассе была продана до прибавления этого груза.
+		run.unloading.emit(s,kg,paid)
 		run.sound.emit("switch")
-	elif run.room(s)<=.001:
+		# На последнем шаге достаточно и сдачи своего льда напрямую.
+		# Такая сдача не ставит почтовый штамп в журнале «Инея».
+		if near_car and carried>.0001 and not s.has("vehicle") and s.kind==0:
+			S.Power.graduate(run,true)
+	elif run.intake_space(s)<=.001 and S.weight(run.d.bag)>.001:
 		run.notify("Нет места для льда","warn")
-	elif not s.has("vehicle") and s.kind==0 and S.weight(s.stock)>0.:
-		run.notify("Плавка · осталось "+C.mass(S.weight(s.stock)))
+	elif paid<0 and not s.has("vehicle") and s.kind==0 and S.weight(s.stock)>0.:
+		run.notify("Лёд уже в плавке")
 	return kg
+
+func side_at(point:Vector3)->int:
+	var i:=Line.at(run.d,point)
+	if i<1 or not route or not route.services.has(i):return -1
+	var post=route.services[i].side_post
+	if not post or not post.visible or (i<3 and not post.free):return -1
+	return i
+
+func side_send(point:Vector3)->bool:
+	var i:=side_at(point)
+	if i<1:return false
+	var dst:=port_station(Line.source(run.d,i))
+	if dst.is_empty():return false
+	if unload(dst,true,false)>.0001:run.car_data(i).last_drop=run.d.elapsed
+	return true
 
 func port_at(point:Vector3) -> int:
 	if run.d.riding>=0:return -1
@@ -215,27 +226,22 @@ func post(point:Vector3) -> bool:
 	if amount>.0001:
 		run.car_data(C.index_at(point.z)).shipped=true
 		run.car_data(C.index_at(point.z)).pulse=run.d.elapsed
+		if C.index_at(point.z)==0:S.Power.graduate(run)
 	return true
+
+func post_full(point:Vector3)->bool:
+	if not run.d.get("permits",{}).get("chute",false):return false
+	if S.weight(run.d.bag)<run.value("bag")-.0001:return false
+	var hub:=port_at(point)
+	if hub<0:return false
+	var dest:=port_station(hub)
+	if dest.is_empty() or (run.room(dest)<.0001 and dest.bill<=.0):return false
+	return post(point)
 
 func take(s:Dictionary) -> void:
 	var kg:=S.move_stock(s.stock,run.d.bag,run.value("bag")-S.weight(run.d.bag))
 	if kg>0.: run.notify("В рюкзак  "+C.mass(kg))
 	else: run.notify("Нечего взять или рюкзак полон")
-
-func _line(s:Dictionary,dt:float) -> void:
-	var a=run.station(s.from)
-	var b=run.station(s.to)
-	if a.is_empty() or b.is_empty(): return
-	var rate:float=run.value("line")*dt
-	var distance:float=s.length
-	# Партия проходит всю ленту. Выход заполнен — лента останавливается.
-	if S.weight(s.stock)>.001:
-		s.travel=minf(1.,s.travel+dt*(6.+run.d.levels.line*2.)/distance)
-		if s.travel>=1. and b.active: S.move_stock(s.stock,b.stock,run.room(b))
-	if S.weight(s.stock)<.001 and a.active:
-		s.travel=0.
-		S.move_stock(a.stock,s.stock,maxf(rate,run.value("line")*distance/(6.+run.d.levels.line*2.)))
-	s.busy=S.weight(s.stock)>0. and s.travel<1.
 
 func _fly(s:Dictionary,to:Vector3,dt:float) -> bool:
 	var dir:Vector3=to-s.pos
@@ -244,45 +250,111 @@ func _fly(s:Dictionary,to:Vector3,dt:float) -> bool:
 	return s.pos.distance_to(to)<.06
 
 func _drop(s:Dictionary,dt:float) -> void:
-	var dst:=nearest(s.pos,[0] if s.kind==4 else [1,0],900.,true)
+	if S.weight(s.stock)<=Network.EPS:
+		net.reserve(s,{})
+		s.phase="work"
+		s.spent=0.
+		return
+	var dst:Dictionary=net.best_drop(s)
+	net.reserve(s,dst)
 	if dst.is_empty():
 		s.phase="blocked"
 		return
 	s.phase="unload"
-	var loc:Vector3=dst.pos+Vector3(0.,2.34 if dst.kind==0 else 1.48,1.24)
+	var loc:Vector3=dst.pos+Vector3(0.,(3.92 if dst.has("vehicle") else (2.34 if dst.kind==0 else 1.48)),1.24)
 	if _fly(s,loc,dt):
+		net.reserve(s,{})
 		var total:=S.move_stock(s.stock,dst.stock,run.room(dst))
-		if total>0.: s.trips+=1
-		if S.weight(s.stock)<.001:
+		if total>0.:
+			s.trips+=1
+			s.delivered=s.get("delivered",0.)+total
+		if S.weight(s.stock)<Network.EPS:
 			s.phase="work"
 			s.spent=0.
 			s.wait=.44
 
 func _courier(s:Dictionary,dt:float) -> void:
-	if S.weight(s.stock)>.0001:
+	if S.weight(s.stock)>Network.EPS:
 		_drop(s,dt)
 		return
+	var mask:int=net.accepts(s)
 	var best:Dictionary={}
 	var dist:=INF
 	for a in run.d.stations:
-		if a.kind not in [1,3,5] or S.weight(a.stock)<.01: continue
-		if a.kind!=1 and a.phase not in ["unload","blocked"]: continue
+		if a.kind not in [1,3,5] or not a.active:continue
+		if a.kind!=1 and a.phase not in ["unload","blocked"]:
+			if not run.enabled("relay_shuttle") or a.phase not in ["work","travel"]:continue
+			# Не преследуем добытчика из-за пары крошек, пока он пуст.
+			if S.weight(a.stock)<.01:continue
 		var index:=C.index_at(a.pos.z)
 		if index<s.zone or index>=s.zone+s.reach: continue
 		var gap:float=s.pos.distance_to(a.pos)
-		if gap<dist:
-			best=a
-			dist=gap
+		if gap>=dist or Network.available(a.stock,mask)<=Network.EPS:continue
+		best=a
+		dist=gap
 	if best.is_empty():
 		s.phase="waiting"
+		if run.enabled("relay_return") and s.pos.distance_to(s.anchor)>.06:
+			s.phase="home"
+			_fly(s,s.anchor,dt)
 		return
 	s.phase="collect"
 	if _fly(s,best.pos+Vector3.UP*1.72,dt):
-		S.move_stock(best.stock,s.stock,run.room(s))
+		var work:bool=best.kind!=1 and best.phase in ["work","travel"]
+		var kg:=S.move_stock(best.stock,s.stock,run.room(s),mask)
+		if kg<=Network.EPS:return
+		if work:s.intercepted=s.get("intercepted",0.)+kg
 		s.phase="unload"
-		if best.kind>=3 and S.weight(best.stock)<.001:
-			best.phase="work"
-			best.spent=0.
+		if best.kind>=3:
+			var dest:int=best.get("destination",-1)
+			if dest!=-1:net.inbound[dest]=maxf(0.,net.inbound.get(dest,0.)-kg)
+			if S.weight(best.stock)<Network.EPS and not work:
+				best.destination=-1
+				best.phase="work"
+				best.spent=0.
+
+func _end_zone(s:Dictionary) -> void:
+	if S.weight(s.stock)>Network.EPS:
+		s.phase="unload"
+		return
+	# В бригаде очереди идут одновременно. У последнего вагона
+	# могла остаться невидимая из головы зоны очередь.
+	if s.zone>=0 and run.enabled("relay_team"):
+		for i in range(s.zone,s.zone+s.reach):
+			if run.clear_fraction(i)<1.:
+				s.target=i
+				net.redirect(s)
+				return
+	if s.zone!=-1 and s.get("extend",false) and run.enabled("relay"):
+		var start:int=s.zone+s.reach
+		while start<C.COUNT and run.clear_fraction(start)>=1.:start+=1
+		var length:int=s.get("plan_length",s.reach)
+		if start>=C.COUNT and run.enabled("relay_skip"):
+			# Возврат к ближайшему пропуску с расположением зоны по ходу движения.
+			var earlier:int=s.zone-1
+			while earlier>=0 and run.clear_fraction(earlier)>=1.:earlier-=1
+			if earlier>=0:start=earlier
+		if start<C.COUNT:
+			var radius:float=run.amount("relay_link")-minf(69.,run.amount("relay_link")*.07)
+			var pos:=Vector3(0.,2.,-20.*start)
+			var available:bool=not nearest(pos,[0,1],radius).is_empty()
+			if not available:
+				for v in net.decks():
+					if v.pos.distance_to(pos)<radius:available=true;break
+			if available:
+				set_zone(s,start,length)
+				run.notify("Эстафета  ·  робот № %d перешёл к вагону № %03d" % [s.id,start+1],"good")
+				return
+			run.notify("Вагон № %03d  ·  нужен приёмник ближе %d м"%[start+1,roundi(radius)],"warn")
+	if run.enabled("relay_return") and s.pos.distance_to(s.anchor)>.06:
+		s.phase="home"
+		return
+	_finish(s)
+
+func _finish(s:Dictionary)->void:
+	s.phase="done"
+	s.active=false
+	run.notify("Зона робота № %d свободна" % s.id,"good")
 
 func _drill(s:Dictionary,dt:float,allow_hit:bool) -> bool:
 	s.busy=false
@@ -292,24 +364,14 @@ func _drill(s:Dictionary,dt:float,allow_hit:bool) -> bool:
 	if s.wait>0.:
 		s.wait-=dt
 		return false
+	if s.phase=="home":
+		if not run.enabled("relay_return") or _fly(s,s.anchor,dt):_finish(s)
+		return false
 	while s.target<s.zone+s.reach and run.clear_fraction(s.target)>=1.: s.target+=1
 	if s.target>=s.zone+s.reach:
-		if s.zone!=-1 and s.get("extend",false) and run.d.mods.get("relay",false) and s.target<C.COUNT and S.weight(s.stock)<=.001:
-			var start:int=s.target
-			while start<C.COUNT and run.d.progress.get(start,0.)>=1.: start+=1
-			if start<C.COUNT and not nearest(Vector3(0.,2.,-20.*start),[0,1],831.).is_empty():
-				set_zone(s,start,mini(s.reach,C.COUNT-start))
-				run.notify("Эстафета  ·  робот № %d перешёл к вагону № %03d" % [s.id,start+1],"good")
-				return false
-			if start<C.COUNT: run.notify("Для нового участка нужен приёмник поближе","warn")
-		if S.weight(s.stock)>0.:
-			s.phase="unload"
-		else:
-			s.phase="done"
-			s.active=false
-			run.notify("Зона робота № %d свободна" % s.id,"good")
+		_end_zone(s)
 		return false
-	if not allow_hit: return false
+	net.redirect(s)
 	s.phase="work"
 	var i:int=s.target
 	var approach:=Vector3(7.7 if s.anchor.x>=0 else -7.7,5.6,-20.*i)
@@ -326,17 +388,22 @@ func _drill(s:Dictionary,dt:float,allow_hit:bool) -> bool:
 	if not _fly(s,fly,dt):
 		s.phase="travel"
 		return false
+	if not allow_hit:return false
 	var space:=minf(run.room(s),maxf(0.,ice.total_kg()*.14-s.spent))
 	if space<.005:
 		s.phase="unload"
 		return false
 	var size:float=(1.34 if s.kind==3 else 2.18)*pow(run.value("drill"),.29)
-	var amount:float=route.mine(i,target,Vector3.ONE*size,space,"bot")
+	var radii:=Vector3.ONE*size
+	if s.kind==5 and target.y>=3.9 and run.enabled("relay_roof"):
+		radii.x*=run.amount("relay_roof")
+		radii.z*=sqrt(run.amount("relay_roof"))
+	var amount:float=route.mine(i,target,radii,space,"bot")
 	s.stock[run.ice_kind(i)]+=amount
 	s.spent+=amount
 	s.wait=(1.5 if s.kind==3 else 1.17)/run.value("robot")*(.8 if run.d.discoveries.has(382) else 1.)
 	s.busy=true
-	s.aim=target
+	if amount>0.:drill_contact.emit(s.id,target)
 	if amount>=space-.003 or run.clear_fraction(i)>=1.: s.phase="unload"
 	return true
 
@@ -347,6 +414,11 @@ func tick(delta:float,where:Vector3) -> void:
 	accumulator=0.
 	timer+=dt
 	var n:int=run.d.stations.size()
+	net.index()
+	if run.d.get("permits",{}).get("chute",false) and S.weight(run.d.bag)>=run.value("bag")-.0001:
+		post_full(where)
+	if run.enabled("line_pump"):
+		for v in run.d.vehicles:net.pump(v)
 	var allowance:=2
 	boiler_gain=0.
 	belt_gain=0.
@@ -359,11 +431,13 @@ func tick(delta:float,where:Vector3) -> void:
 			0:
 				s.busy=S.weight(s.stock)>.0001 and s.water<run.value("tank")
 				if s.busy: boiler_gain=maxf(boiler_gain,gain)
-				var factor:float=(1.12 if run.d.discoveries.has(185) else 1.)*(1.25 if S.Power.nearby(run.d,s.pos,4) else 1.)
-				run.melt(s,dt*factor*heat.grid(s,dt,factor))
+				var factor:float=(1.12 if run.d.discoveries.has(185) else 1.)*(1.25 if S.Power.nearby(run.d,s.pos,4) or Line.district_heat(run.d,s.pos) else 1.)
+				var connected:bool=net.feeders.has(s.id)
+				if connected:factor*=run.amount("line_furnace")
+				run.melt(s,dt*factor*heat.grid(s,dt,factor),1.,connected)
 				if s.bill>0. and S.Power.nearby(run.d,s.pos,5):run.sell(s,true)
 			2:
-				_line(s,dt)
+				net.line_tick(s,dt)
 				if s.busy: belt_gain=maxf(belt_gain,gain)
 			3,5:
 				if _drill(s,dt,allowance>0): allowance-=1
@@ -380,12 +454,6 @@ func tick(delta:float,where:Vector3) -> void:
 		var dst:=nearest(where,[0,1],run.value("transfer"),true)
 		if not dst.is_empty():
 			S.move_stock(run.d.bag,dst.stock,run.room(dst))
-	if timer>last_notice+12. and run.value("auto")>0.:
-		if run.d.sold-last_sold>1.:
-			run.notify("Водовоз забрал %s" % C.mass(run.d.sold-last_sold))
-		last_notice=timer
-		last_sold=run.d.sold
-
 
 ## Сменные термокапсулы. Физический груз либо в руках, либо в дроне,
 ## либо в бункере. При отказе приёмника груз остаётся в капсуле.

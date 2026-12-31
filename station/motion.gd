@@ -105,7 +105,24 @@ func _schedule_clerk(p:Vector3) -> void:
 			else:_order([RADIO],"check",3.71,PI*.5)
 		"panel":_order([Vector3(13.86,.05,-2.91),CORNER,TURN,DESK],"log",12.3,PI*.5)
 
-func _schedule_mechanic() -> void:
+func _schedule_mechanic(p:Vector3) -> void:
+	# Посетитель входит сбоку и смотрит на реле между двумя станками.
+	# Тимур остаётся у ближнего станка, не пересекая линию взгляда.
+	# Пространство отсчитывается в локальных осях развёрнутой мастерской.
+	var visitor:=p.x>13.27 and p.x<20.35 and p.z> -13.69 and p.z< -8.16 and p.y<2.7
+	if visitor:
+		var right:bool=who.pos.x>Course.Plan.BENCH.x
+		var dest:=WHEEL if right else MECH
+		var task:="grind" if right and course.fixed() else ("check" if right else "work")
+		var facing:=-.32 if right else -.143
+		if not who.path.is_empty():
+			if who.path.size()!=1 or who.path[0]!=dest:
+				_order([dest],task,4.7,facing)
+		elif who.pos.distance_to(dest)>.025:
+			_order([dest],task,4.7,facing)
+		elif who.timer<=0.:
+			_order([],"check" if who.job==task else task,3.8 if who.job==task else 6.5,facing)
+		return
 	if not who.path.is_empty() or who.timer>0.:return
 	if who.job=="work":
 		who.laps+=1
@@ -171,7 +188,7 @@ func tick(dt:float,p:Vector3) -> void:
 	who.elapsed+=dt
 	if who.path.is_empty():who.timer=maxf(0.,who.timer-dt)
 	if is_clerk:_schedule_clerk(p)
-	else:_schedule_mechanic()
+	else:_schedule_mechanic(p)
 	var at_door:bool=absf(who.pos.z-hall.door_z)<.656 and absf(who.pos.x-hall.door_x)<1.259
 	through=is_clerk and not who.path.is_empty() and at_door
 	if not who.path.is_empty():speed=_follow(dt,p)

@@ -14,6 +14,7 @@ var roll:=0.
 var held:=false
 var manual:=false
 var baking:=false
+var equipment:Array=[]
 
 func _ready() -> void:
 	own_world_3d=true
@@ -40,8 +41,13 @@ func _ready() -> void:
 	add_child(sun)
 	render_target_update_mode=SubViewport.UPDATE_DISABLED
 
-func focus(screen:String,key:int) -> void:
-	if screen==page and key==selected: return
+func focus(screen:String,key:int,game=null) -> void:
+	var layout:Array=[]
+	if screen=="factory" and key==0 and game and game.playing:
+		var levels:Dictionary=game.run.d.levels
+		layout=[levels.melt,levels.tank,levels["yield"],levels.auto]
+	if screen==page and key==selected and layout==equipment:return
+	equipment=layout
 	page=screen
 	selected=key
 	render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -101,10 +107,13 @@ func focus(screen:String,key:int) -> void:
 		model=load("res://works/machine.gd").new()
 		stand.add_child(model)
 		model.setup(key)
+		# В каталоге показана новая отдельно стоящая плавильня.
+		# Каскад ставится лишь на подключённую к линии установку.
+		if not equipment.is_empty():model.sync_foundry(game.run)
 		var dim:Vector3=model.size_box()
 		model.position.y=-dim.y*.49
 		stand.rotation.x=.17
-		camera.size=dim.y*1.39
+		camera.size=maxf(dim.y*1.39,dim.x*1.36) if key==0 else dim.y*1.39
 	else: return
 	if baking: camera.size*=1.24
 	render_target_update_mode=SubViewport.UPDATE_ALWAYS

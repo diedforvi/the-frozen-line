@@ -75,7 +75,7 @@ func _stage(depth: float) -> void:
 		while not ice.is_warm():
 			start = _stamp()
 			ice._process(.016667)
-			if ice._task == -1 and ready == 0.:
+			if ice._field != null and ready == 0.:
 				ready = _ms(begin)
 			var part := _ms(start)
 			total += part

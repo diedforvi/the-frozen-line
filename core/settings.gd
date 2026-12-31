@@ -3,22 +3,35 @@ const PATH="user://preferences.cfg"
 var save_path:String=PATH
 const INPUT={
 	"north":["Вперёд",KEY_W], "south":["Назад",KEY_S], "west":["Влево",KEY_A], "east":["Вправо",KEY_D],
-	"sprint":["Бег",KEY_SHIFT],"jump":["Прыжок",KEY_SPACE],"interact":["Действие",KEY_E],
+	"sprint":["Бег",KEY_SHIFT],"jump":["Прыжок / малый ход",KEY_SPACE],"interact":["Действие",KEY_E],
 	"primary":["Работа инструментом",-1],"secondary":["Второй режим",-2], "pack":["Инвентарь",KEY_TAB],
-	"store":["Магазин",KEY_B],"map":["Карта",KEY_M],"tech":["Техника",KEY_V],"factory":["Строительство",KEY_G],
+	"store":["Депо",KEY_B],"map":["Карта",KEY_M],"tech":["Техника",KEY_V],"factory":["Строительство",KEY_G],
 	"transfer":["Перенос груза",KEY_R],"winch":["Лебёдка",KEY_Q],"hint":["Подсказки",KEY_H],"light":["Фонарь",KEY_F],
-	"save":["Быстрое сохранение",KEY_F5],"menu":["Пауза",KEY_ESCAPE]
+	"save":["Быстрое сохранение",KEY_F5],"menu":["Пауза",KEY_ESCAPE],
+	"worklog":["Журнал нарядов",KEY_J]
 }
+const LIMITS=[60,90,120]
 var keys:Dictionary={}
 var opts:Dictionary={"quality":1,"snow":true,"fullscreen":false,"sensitivity":.18,
-	"music":.48,"sound":.76,"ambient":.64,"inverse":false,"fov":76.,"fps":false,"vsync":false,
+	"music":.48,"sound":.76,"ambient":.64,"inverse":false,"fov":76.,"fps":false,"vsync":false,"limit":60,
 	"motion":true,"scale":.92,"autosave":true,"hints":true}
 
 func load_options() -> void:
 	var cfg:=ConfigFile.new()
-	cfg.load(save_path)
+	var old:=cfg.load(save_path)==OK
 	for k in opts: opts[k]=cfg.get_value("game",k,opts[k])
-	for action in INPUT: bind(action,cfg.get_value("keys",action,INPUT[action][1]))
+	# У прежнего профиля уже действовал предел 120 кадр/с.
+	if old and not cfg.has_section_key("game","limit"):opts.limit=120
+	if not opts.limit is int or opts.limit not in LIMITS:opts.limit=60
+	for action in INPUT:
+		var code:int=cfg.get_value("keys",action,INPUT[action][1])
+		# В старых настройках J уже могла управлять другим действием.
+		if action=="worklog" and not cfg.has_section_key("keys",action):
+			for candidate in [KEY_J,KEY_L,KEY_P,KEY_Z,KEY_I,KEY_Y,KEY_U,KEY_K,KEY_O,KEY_N,KEY_C,KEY_T,KEY_X,KEY_A,KEY_B,KEY_D,KEY_E,KEY_F,KEY_G,KEY_H,KEY_M,KEY_Q,KEY_R,KEY_S,KEY_V,KEY_W]:
+				if candidate not in keys.values():
+					code=candidate
+					break
+		bind(action,code)
 
 func save_options() -> void:
 	var cfg:=ConfigFile.new()
@@ -73,5 +86,5 @@ func apply(view:Viewport) -> void:
 		var full=DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 		if full!=opts.fullscreen: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if opts.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opts.vsync else DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps=0 if opts.vsync else 120
+	Engine.max_fps=0 if opts.vsync else opts.limit
 

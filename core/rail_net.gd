@@ -31,16 +31,16 @@ func index() -> void:
 			branches[s.from].append(s)
 			if not s.active:continue
 			feeders[s.to]=true
-			inbound[s.to]=inbound.get(s.to,0.)+S.weight(s.stock)
+			if not s.get("reversing",false):inbound[s.to]=inbound.get(s.to,0.)+S.weight(s.stock)
 		elif s.kind>=3 and s.active:
-			if s.phase in ["unload","blocked"] and s.get("destination",-1)>=0:
+			if s.phase in ["unload","blocked"] and s.get("destination",-1)!=-1:
 				inbound[s.destination]=inbound.get(s.destination,0.)+S.weight(s.stock)
-			elif s.phase in ["work","travel"] and s.kind!=4:
+			if s.kind!=4 and s.phase in ["work","travel","unload","blocked"] and s.target<s.zone+s.reach:
 				if not targets.has(s.target):targets[s.target]=[]
 				targets[s.target].append(s.id)
 
-func jump_valid(src:int,dst:int) -> String:
-	index()
+func jump_valid(src:int,dst:int,refresh:bool=true) -> String:
+	if refresh:index()
 	var a:Dictionary=addresses.get(src,{})
 	var b:Dictionary=addresses.get(dst,{})
 	if a.is_empty() or b.is_empty() or src==dst or a.kind!=1 or b.kind not in [0,1]:
@@ -83,7 +83,7 @@ func _room(b:Dictionary) -> float:
 	return maxf(0.,run.room(b)-inbound.get(b.id,0.))
 
 func status(s:Dictionary) -> String:
-	if s.phase=="done":return "Зона чиста"
+	if s.phase=="done" and not s.active:return "Зона чиста"
 	if not s.active:return "Выключено"
 	match s.kind:
 		0:
@@ -95,19 +95,25 @@ func status(s:Dictionary) -> String:
 			if S.weight(s.stock)<EPS:return "Ждёт груз"
 			if not branches.has(s.id):return "Хранение"
 			for line in branches[s.id]:
-				if line.active and available(s.stock,accepts(line))>EPS:return "Передача"
+				if not line.active or available(s.stock,accepts(line))<=EPS:continue
+				var dest:Dictionary=addresses.get(line.to,{})
+				if can_receive(dest) and _room(dest)>EPS:return "Передача"
+			for line in branches[s.id]:
+				if line.active and available(s.stock,accepts(line))>EPS:return "Нет свободного выхода"
 			return "Проверьте фильтры лент"
 		2:
 			var a:Dictionary=addresses.get(s.from,{})
 			var b:Dictionary=addresses.get(s.to,{})
 			if a.is_empty() or b.is_empty():return "Нет связи"
+			if s.get("reversing",false):return "Назад к стрелке" if s.travel>0. else "Занята стрелка"
 			if not b.active:return "Приёмник выключен"
-			if run.room(b)<EPS:return "Приёмник полон"
+			if not can_receive(b):return "Приёмник полон"
 			if S.weight(s.stock)>EPS:return "Лёд в пути" if s.travel<1. else "Разгрузка"
 			if not a.active:return "Источник выключен"
 			if not accepts(s):return "Все сорта отключены"
 			if S.weight(a.stock)<=EPS:return "Пустой источник"
 			if available(a.stock,accepts(s))<=EPS:return "Нет нужного сорта"
+			if available(a.stock,_eligible(s,a))<=EPS:return "Резерв готов"
 			return "Забирает груз"
 		4:
 			if not accepts(s) and S.weight(s.stock)<EPS:return "Все сорта отключены"
@@ -127,64 +133,156 @@ func reclaim(s:Dictionary) -> void:
 	var kg:=S.move_stock(s.stock,source.stock,run.room(source))
 	if kg>EPS:run.notify("На склад вернулось "+C.mass(kg))
 	if S.weight(s.stock)>EPS:run.notify("Для остатка освободите место в контейнере","warn")
-	else:s.travel=0.
+	else:
+		s.travel=0.
+		s.reversing=false
 	s.busy=false
+
+func line_speed()->float:
+	return (6.+run.d.levels.line*2.)*run.amount("line_pulse")
+
+func multiplier(s:Dictionary)->float:
+	return run.amount("line_furnace") if feeders.has(s.id) else 1.
+
+func can_receive(b:Dictionary)->bool:
+	return not b.is_empty() and b.active and run.room(b)>EPS and (
+		b.kind!=0 or not run.enabled("dispatch") or b.water<run.value("tank")-EPS)
+
+func standby(s:Dictionary) -> bool:
+	return s.get("standby",false) and run.enabled("line_hub")
+
+func set_standby(s:Dictionary)->void:
+	if s.is_empty() or s.kind!=2 or not run.enabled("line_hub"):return
+	s.standby=not standby(s)
+
+func _primary_free(s:Dictionary,k:int)->bool:
+	for q in branches.get(s.from,[]):
+		if q.id==s.id or not q.active or standby(q) or not (accepts(q)&(1<<k)):continue
+		var b:Dictionary=addresses.get(q.to,{})
+		if can_receive(b) and _room(b)>EPS:return true
+	return false
+
+func _eligible(line:Dictionary,source:Dictionary)->int:
+	var mask:=accepts(line)
+	if standby(line):
+		for k in range(6):
+			if mask&(1<<k) and source.stock[k]>EPS and _primary_free(line,k):
+				mask&=~(1<<k)
+	return mask
+
+func _choices(s:Dictionary,k:int)->int:
+	var peers:=1
+	for q in branches.get(s.from,[]):
+		if q.id==s.id or not q.active or not (accepts(q)&(1<<k)) or standby(q)!=standby(s):continue
+		if S.weight(q.stock)>EPS or q.get("reversing",false):continue
+		var b:Dictionary=addresses.get(q.to,{})
+		if can_receive(b) and _room(b)>EPS:peers+=1
+	return peers
+
+func _alternate(s:Dictionary)->bool:
+	if not run.enabled("line_hub"):return false
+	for peer in branches.get(s.from,[]):
+		if peer.id==s.id or not peer.active or available(s.stock,accepts(peer))<=EPS:continue
+		var b:Dictionary=addresses.get(peer.to,{})
+		if can_receive(b) and _room(b)>EPS:return true
+	return false
+
+func _load(s:Dictionary,a:Dictionary,b:Dictionary,dt:float) -> void:
+	if not a.active or not can_receive(b):return
+	var slots:=_room(b)
+	if slots<=EPS:return
+	var mask:=_eligible(s,a)
+	if not mask:return
+	s.travel=0.
+	var batch:=minf(slots,run.value("line")*maxf(dt,s.length/line_speed()))
+	# Делим запас между параллельными рабочими лентами по каждому сорту.
+	# Резервный выход принимает только те сорта, которым некуда ехать.
+	if branches[s.from].size()>1:
+		for k in range(6):
+			var flag:=1<<k
+			if not (mask&flag) or a.stock[k]<=EPS:continue
+			batch-=S.move_stock(a.stock,s.stock,minf(a.stock[k]/_choices(s,k),batch),flag)
+			if batch<=EPS:break
+	else:S.move_stock(a.stock,s.stock,batch,mask)
+	inbound[b.id]=inbound.get(b.id,0.)+S.weight(s.stock)
 
 func line_tick(s:Dictionary,dt:float) -> void:
 	var a:Dictionary=addresses.get(s.from,{})
 	var b:Dictionary=addresses.get(s.to,{})
 	s.busy=false
 	if a.is_empty() or b.is_empty():return
-	var speed:float=(6.+run.d.levels.line*2.)*run.amount("line_pulse")
+	var step:=dt*line_speed()/maxf(s.length,.1)
 	var kg:=S.weight(s.stock)
+	if kg>EPS and not s.get("reversing",false) and not can_receive(b) and _alternate(s):
+		# При отказе в пути партия едет назад к развилке. Лёд хранится
+		# на этой же ленте, включая сохранение в середине разворота.
+		s.reversing=true
+		inbound[b.id]=maxf(0.,inbound.get(b.id,0.)-kg)
+		s.reroutes=s.get("reroutes",0)+1
+	if s.get("reversing",false):
+		s.travel=maxf(.0,s.travel-step)
+		s.busy=s.travel>0.
+		if not s.busy:
+			S.move_stock(s.stock,a.stock,run.room(a))
+			if S.weight(s.stock)<=EPS:s.reversing=false
+			# Развилка разгружает в соседнюю ленту даже при полном складе.
+			elif a.active:
+				for peer in branches.get(s.from,[]):
+					if peer.id==s.id or not peer.active or S.weight(peer.stock)>EPS or peer.get("reversing",false):continue
+					var end:Dictionary=addresses.get(peer.to,{})
+					if not can_receive(end):continue
+					var capacity:=minf(_room(end),run.value("line")*maxf(dt,peer.length/line_speed()))
+					var moved:=S.move_stock(s.stock,peer.stock,capacity,accepts(peer))
+					if moved>EPS:
+						peer.travel=0.
+						inbound[end.id]=inbound.get(end.id,0.)+moved
+				if S.weight(s.stock)<=EPS:s.reversing=false
+				elif can_receive(b):s.reversing=false
+		return
 	if kg>EPS:
-		s.travel=minf(1.,s.travel+dt*speed/maxf(s.length,.1))
-		if s.travel>=1. and b.active:
+		s.travel=minf(1.,s.travel+step)
+		if s.travel>=1. and can_receive(b):
 			var delivered:=S.move_stock(s.stock,b.stock,run.room(b))
 			inbound[b.id]=maxf(0.,inbound.get(b.id,0.)-delivered)
 			if delivered>EPS:s.delivered=s.get("delivered",0.)+delivered
 		kg=S.weight(s.stock)
-	if kg<=EPS and a.active and b.active:
-		var slots:=_room(b)
-		var mask:=accepts(s)
-		if slots>EPS and mask>0:
-			s.travel=0.
-			var rate:float=run.value("line")
-			var batch:=minf(slots,rate*maxf(dt,s.length/speed))
-			# Делим запас между подходящими выходами. Закрытая ветка не
-			# резервирует груз. Для каждого сорта список выходов свой.
-			if branches[s.from].size()>1:
-				for k in range(6):
-					var flag:=1<<k
-					if not mask&flag or a.stock[k]<=EPS:continue
-					var choices:=1
-					for q in branches[s.from]:
-						if q.id==s.id or not q.active or not accepts(q)&flag or S.weight(q.stock)>EPS:continue
-						if addresses[q.to].active and _room(addresses[q.to])>EPS:choices+=1
-					var piece:=S.move_stock(a.stock,s.stock,minf(a.stock[k]/choices,batch),flag)
-					batch-=piece
-					if batch<=EPS:break
-			else:
-				S.move_stock(a.stock,s.stock,batch,mask)
-			kg=S.weight(s.stock)
-			inbound[b.id]=inbound.get(b.id,0.)+kg
-	s.busy=kg>EPS and s.travel<1.
+	if kg<=EPS:_load(s,a,b,dt)
+	s.busy=S.weight(s.stock)>EPS and s.travel<1.
+
+func depot_key(device:Dictionary)->int:
+	if device.has("vehicle"):return -100-device.kind
+	return device.get("id",-1)
+
+func decks()->Array:
+	var list:=[]
+	if run.d.get("permits",{}).get("deck",false) and run.enabled("dispatch"):
+		for v in run.d.vehicles:
+			if v.kind>=4 and v.kind!=run.d.riding and v.active and v.kind!=run.d.get("shift",{}).get("kind",-1):
+				list.append(v)
+	return list
 
 func best_drop(bot:Dictionary) -> Dictionary:
 	var max_dist:float=run.amount("relay_link")
 	var target:Dictionary={}
 	var amount:=S.weight(bot.stock)
 	var best:=INF
-	for b in run.d.stations:
-		if not b.active or b.kind>1 or (b.kind==1 and bot.kind==4):continue
+	var choice:Array=run.d.stations
+	if run.d.get("permits",{}).get("deck",false):choice=choice+decks()
+	for b in choice:
+		if not b.has("vehicle") and (b.kind>1 or (b.kind==1 and bot.kind==4) or not b.active):continue
+		var address:=depot_key(b)
 		var distance:float=bot.pos.distance_to(b.pos)
 		if distance>max_dist:continue
 		var room:float=run.room(b)
-		if room<=.001:continue
+		if room<=EPS:continue
+		if run.enabled("relay_seek") and not can_receive(b):continue
+		# Удерживаем адрес на последних метрах, пока приёмник может
+		# принять партию. Малая флуктуация очереди не разворачивает борт.
 		var score:=distance
+		if bot.get("destination",-1)==address:score-=minf(8.,distance*.5)
 		if run.enabled("relay_seek"):
-			var exclude:=amount if b.id==bot.get("destination",-1) else 0.
-			var booked:=maxf(0.,inbound.get(b.id,0.)-exclude)
+			var exclude:=amount if address==bot.get("destination",-1) else 0.
+			var booked:=maxf(0.,inbound.get(address,0.)-exclude)
 			var free:=maxf(0.,room-booked)
 			var shortage:=maxf(.0,amount-free)/maxf(1.,amount)
 			score+=shortage*max_dist+minf(150.,booked*.18)
@@ -196,11 +294,11 @@ func best_drop(bot:Dictionary) -> Dictionary:
 
 func reserve(bot:Dictionary,b:Dictionary) -> void:
 	var prev:int=bot.get("destination",-1)
-	var next:int=b.get("id",-1)
+	var next:=depot_key(b)
 	if prev==next:return
 	var kg:=S.weight(bot.stock)
-	if prev>=0:inbound[prev]=maxf(0.,inbound.get(prev,0.)-kg)
-	if next>=0:inbound[next]=inbound.get(next,0.)+kg
+	if prev!=-1:inbound[prev]=maxf(0.,inbound.get(prev,0.)-kg)
+	if next!=-1:inbound[next]=inbound.get(next,0.)+kg
 	bot.destination=next
 
 func redirect(bot:Dictionary) -> void:
@@ -211,7 +309,9 @@ func redirect(bot:Dictionary) -> void:
 		if run.clear_fraction(k)>=1.:continue
 		var owners:Array=targets.get(k,[])
 		if not owners.is_empty() and owners.min()!=bot.id:continue
-		if k==bot.target:return
+		if k==bot.target:
+			if owners.is_empty():targets[k]=[bot.id]
+			return
 		var dist:float=absf(-20.*k-bot.pos.z)
 		if dist<shortest:
 			pick=k
@@ -226,12 +326,14 @@ func pump(v:Dictionary) -> void:
 	var range_m:float=run.amount("line_pump")
 	var dest:Dictionary={}
 	for p in run.d.stations:
-		if p.kind>1 or not p.active or run.room(p)<=.001:continue
+		if p.kind>1 or not can_receive(p) or p.pos.x*v.pos.x<0.:continue
 		var dist:float=v.pos.distance_to(p.pos)
 		if dist<range_m:
 			range_m=dist
 			dest=p
 	if dest.is_empty():return
 	var kg:=S.move_stock(v.stock,dest.stock,run.room(dest))
-	if kg>EPS:run.d.trips+=1
+	if kg>EPS:
+		run.d.trips+=1
+		dest.pumped=dest.get("pumped",0.)+kg
 

@@ -1,0 +1,7 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M4 (Apple9)
+
+Apple M4 (Apple9) / Apple M4 / (1280, 800) / collectors2 · 960 кадров, { "quality": 1, "snow": true, "fullscreen": false, "sensitivity": 0.18, "music": 0.48, "sound": 0.76, "ambient": 0.64, "inverse": false, "fov": 76.0, "fps": false, "vsync": false, "motion": true, "scale": 0.92, "autosave": false, "hints": true }
+Производственный двор 60.02 кадр/с · p50 16.68  p95 19.61  p99 22.95  max 33.07  ·  >34 мс 0  ·  осн 18.50 мс  прим 490107   0.0 м  28734.7 кг  573 MБ
+Ротор и бригада 60.06 кадр/с · p50 16.68  p95 18.95  p99 21.06  max 22.84  ·  >34 мс 0  ·  осн 17.51 мс  прим 1302248   0.0 м  31240.7 кг  573 MБ
+Стенд { "capital": 91445023.0, "equipment": 23, "drones": 3, "vehicles": 3, "robots": 9, &"truck": 152000.0, &"remote": 28968.5732267148, &"hand": 10299.2191947237, &"swarm": 7, &"wing": [2, 2], &"max_error": 0.00000000333966 }

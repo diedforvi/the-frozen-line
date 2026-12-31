@@ -12,12 +12,17 @@ var delay:=0.
 var checkpoint:=0
 var stall:=0
 var base_elapsed:=0.
+var forks:=false
+var verifications:=0
+var balance_err:=0.
+var branch_points:=[3,76,108,138,175,205,256,320,380,412,470,499]
 
 func go() -> void:
 	var args:=OS.get_cmdline_user_args()
 	var profile:String=args[0] if not args.is_empty() else "mixed3"
 	if not profile.is_valid_identifier(): quit(2); return
 	var resume:=profile=="resume"
+	forks="forks" in args
 	goal=9
 	graphical=false
 	folder="user://route_all_test/"
@@ -55,10 +60,24 @@ func go() -> void:
 func _trace() -> void:
 	var file:=FileAccess.open(folder+"complete.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify({"version":Engine.get_version_info().string,"steps":stages,"seconds":frames*tick_sec,"initial":base_elapsed,
-		"stops":work_stats,"now":_now(),"error":failed,"won":session.d.won,"ride":session.d.ride_played,"zones":session.d.zone_clear},"\t"))
+		"stops":work_stats,"now":_now(),"error":failed,"won":session.d.won,"ride":session.d.ride_played,"zones":session.d.zone_clear,"loads":checkpoint,"checked_sorts":verifications,"max_error":balance_err,"produced":session.d.production,"processed":session.d.processed},"\t"))
 	file.close()
 
+func _inventory() -> void:
+	for k in range(6):
+		var tally:float=session.d.processed[k]+session.d.bag[k]
+		for s in session.d.stations+session.d.vehicles+[session.d.swift]+session.d.swift.get("wing",[]):
+			tally+=s.stock[k]
+			if s.stock[k]<-.00001:_fail("Отрицательная масса у "+str(s.get("id","")))
+		verifications+=1
+		var variation:=absf(tally-session.d.production[k])
+		balance_err=maxf(variation,balance_err)
+		if variation>.001:_fail("Потери сорта "+C.ICE[k]+" "+str(variation)+" кг")
+	if absf(S.weight(session.d.processed)-session.d.melted)>.001:_fail("Расхождение при плавке")
+	if absf(S.weight(session.d.production)-session.d.mined)>.001:_fail("Расхождение при добыче")
+
 func _stage_done(message:String) -> void:
+	_inventory()
 	print(message,"  ",session.d.cleared,"/500  ",roundi(session.d.elapsed)," с  ",C.money(session.d.money),"  ",C.mass(session.d.sold))
 	stages.append([message,session.d.cleared,session.d.elapsed,frames,session.d.money,session.d.sold,player.position,session.d.riding])
 	_trace()
@@ -92,7 +111,9 @@ func _check_save() -> void:
 	_release()
 	Input.action_release("primary")
 	await _advance(42)
+	_inventory()
 	var snapshot:=_now()
+	var inventory:Array=[session.d.production.duplicate(),session.d.processed.duplicate(),session.d.stations.duplicate(true),session.d.vehicles.duplicate(true),session.d.bag.duplicate(),session.d.money]
 	var i:int=session.d.riding
 	if not scene.save_game() or not scene.begin(true):
 		_fail("Ошибка контрольного сохранения")
@@ -101,6 +122,8 @@ func _check_save() -> void:
 	session=scene.run
 	smelter=session.d.stations[0]
 	_check_restored(snapshot)
+	if inventory!=[session.d.production,session.d.processed,session.d.stations,session.d.vehicles,session.d.bag,session.d.money]:
+		_fail("Баланс, груз или машины изменились при загрузке")
 	if session.d.riding!=i: _fail("Не восстановилась машина")
 	await _advance(24)
 	checkpoint+=1
@@ -152,11 +175,14 @@ func _mods() -> void:
 		await _advance(107)
 		if not session.prototype("geyser"): _fail("Не удалось установить «Гейзер»"); return
 		scene.close_menu()
-	if session.d.crystals>=20 and not session.d.mods.has("cutter"):
+	if session.d.crystals>=S.Tech.EXTRAS.cutter[1] and not session.d.mods.has("cutter"):
 		scene.open_menu("upgrades")
 		await _advance(139)
 		session.prototype("cutter")
 		scene.close_menu()
+
+func _detour(_i:int)->bool:
+	return false
 
 func _all() -> void:
 	if session.d.riding<0:
@@ -166,6 +192,13 @@ func _all() -> void:
 	for i in range(C.COUNT):
 		if not failed.is_empty():return
 		if session.d.progress.get(i,0.)>=1.: continue
+		if await _detour(i):continue
+		if failed!="":return
+		if forks and i in branch_points:
+			_inventory()
+			if not scene.save_game():_fail("Не записана развилка");return
+			var path:=ProjectSettings.globalize_path("user://crossing_%03d.sav"%i)
+			if DirAccess.copy_absolute(ProjectSettings.globalize_path(TEST_SAVE),path)!=OK:_fail("Копия развилки");return
 		var before:=frames
 		var kg:float=session.d.mined
 		var sold_start:float=session.d.sold
@@ -203,6 +236,7 @@ func _all() -> void:
 				_fail("Гидравлика застыла у вагона %d, %s   %.4f, груз %.2f" % [i+1,v.pos,session.d.progress.get(i,0.),S.weight(v.stock)])
 		Input.action_release("primary")
 		if not failed.is_empty():return
+		_inventory()
 		work_stats.append([i+1,machine,frames-before,frames-at,session.d.mined-kg,session.d.sold-sold_start,session.d.money])
 		if (i+1)%10==0 or i<4 or i in C.START: _stage_done(C.NAMES[C.zone(i)]+" · вагон %03d" % (i+1))
 		if (i+1)%50==0 or i==0: await _check_save()

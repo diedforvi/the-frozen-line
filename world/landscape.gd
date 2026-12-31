@@ -9,6 +9,7 @@ const LIGHT=Color("#ffe6a1")
 const ORANGE=Color("#fc742e")
 var local
 var station
+var outbound
 const Plan=preload("res://station/plan.gd")
 const District=preload("res://station/district.gd")
 var kit=Scenery.new()
@@ -18,10 +19,7 @@ var queue:Array=[]
 var radius:=3
 var origin:=-100
 var lights:Array=[]
-var marks:MultiMeshInstance3D
-var tracks:MultiMeshInstance3D
-var footprint:=0
-var tread:=0
+var powder=preload("res://world/powder.gd").new()
 var night:=false
 var posts:Dictionary={}
 
@@ -30,32 +28,9 @@ func _ready() -> void:
 	G.collider(self,Vector3(0,-.8,-4990),Vector3(98,1.6,10080),"floor")
 	G.collider(self,Vector3(0,6.,34.),Vector3(100,16,2))
 	G.collider(self,Vector3(0,6.,-10018.),Vector3(100,16,2))
-	var g=G.new()
-	g.ellipsoid(Vector3.ZERO,Vector3(.099,.006,.173),Color("#adc8e1"),7,3)
-	marks=_stamps(g.finish(),210)
-	g=G.new()
-	for side in [-1,1]:
-		g.box(Vector3(side*.56,0.,0.),Vector3(.294,.008,.37),Color("#b1cce3"))
-		g.box(Vector3(side*.56,0.,.04),Vector3(.289,.011,.05),Color("#94b5cf"))
-	tracks=_stamps(g.finish(),312)
 
-func _stamps(mesh:Mesh,n:int) -> MultiMeshInstance3D:
-	var poses:Array=[]
-	poses.resize(n)
-	poses.fill(Transform3D(Basis.IDENTITY,Vector3(0,-4,0)))
-	return G.batch(self,mesh,poses,false)
-
-func stamp(p:Vector3,yaw:float,riding:bool) -> void:
-	if p.y>.09 or absf(p.x)<1.9: return
-	var rot:=Basis(Vector3.UP,yaw)
-	p.y=.003
-	if riding:
-		tracks.multimesh.set_instance_transform(tread%312,Transform3D(rot,p))
-		tread+=1
-	else:
-		p+=rot.x*(-.115 if footprint%2==0 else .115)
-		marks.multimesh.set_instance_transform(footprint%210,Transform3D(rot,p))
-		footprint+=1
+func stamp(p:Vector3,yaw:float,riding:bool,travel:float=.4)->void:
+	powder.stamp(p,yaw,riding,travel)
 
 func tick(pos:Vector3,dark:bool,force:bool=false) -> void:
 	var center:=floori((-pos.z+10.)/60.)
@@ -64,12 +39,14 @@ func tick(pos:Vector3,dark:bool,force:bool=false) -> void:
 		for i in chunks.keys():
 			if abs(i-center)>radius:
 				if i==0:station=null
+				if i==167:outbound=null
+				powder.drop(i)
 				chunks[i].queue_free()
 				chunks.erase(i)
 		queue.clear()
 		for step in range(radius+1):
 			for i in ([center] if step==0 else [center+step,center-step]):
-				if i>=-1 and i<=167 and not chunks.has(i): queue.append(i)
+				if i>=-1 and i<=168 and not chunks.has(i): queue.append(i)
 	if dark!=night:
 		night=dark
 		for l in lights:
@@ -89,20 +66,12 @@ func _spawn(key:int) -> void:
 	var main_zone:=C.zone(key*3+1)
 	var snowbanks:Array=[]
 	# Полотно меняется точно у торца вагона даже на границе блока из трёх вагонов.
-	var snow_patch=G.new()
-	var lake_patch=G.new()
-	var has_lake:=false
-	var has_snow:=false
 	for segment in range(3):
 		var i:=key*3+segment
 		var zone:=C.zone(i)
 		var z:=20.-segment*20.
-		var surface=lake_patch if zone==7 else snow_patch
-		if zone==7: has_lake=true
-		else: has_snow=true
-		var half:float=12.36 if zone==3 else 78.
-		surface.quad(Vector3(-half,.006 if zone==3 else 0.,z+10),Vector3(half,.006 if zone==3 else 0.,z+10),Vector3(half,.006 if zone==3 else 0.,z-10),Vector3(-half,.006 if zone==3 else 0.,z-10),Color.WHITE)
-		if i>=0 and i<=501: G.instance(section,kit.rail,Vector3(0.,0.,z))
+		powder.place(i,section,z,kit.lake if zone==7 else kit.snow)
+		if i>=0 and i<=503: G.instance(section,kit.rail,Vector3(0.,0.,z))
 		if zone==3:
 			G.instance(section,kit.pier,Vector3(0.,0.,z))
 			for sign in [-1,1]:
@@ -148,8 +117,6 @@ func _spawn(key:int) -> void:
 			var p:=Vector3(15.,0.,z)
 			G.instance(section,kit.crane,p)
 			G.collider(section,p+Vector3.UP*5.,Vector3(.8,10.,2.7))
-	if has_snow: snow_patch.node(section,kit.snow,false)
-	if has_lake: lake_patch.node(section,kit.lake,false)
 	Ridges.slopes(section,main_zone)
 	var stumps:=preload("res://landmarks/grove.gd").populate(section,key,main_zone)
 	for side in [-1,1]:
@@ -195,11 +162,17 @@ func _spawn(key:int) -> void:
 		station.install(local)
 		_smoke(section,Plan.OVEN-section.position)
 		_smoke(section,Plan.HUT+Vector3(.899,5.982,.959)-section.position)
-	if key in [-1,167]:
-		var end:=34. if key==-1 else -10018.
-		for j in range(12):
-			var wall=G.instance(section,kit.bank,Vector3(j*5.-28.,0.,end-section.position.z+rng.randf_range(-1.,1.)))
-			wall.scale=Vector3(2.,rng.randf_range(4.,10.),3.)
+	if key==167:
+		outbound=preload("res://world/outbound.gd").new()
+		outbound.name="Выходной пост"
+		section.add_child(outbound)
+		outbound.install(kit.rail)
+	if key==-1 and DisplayServer.get_name()!="headless":
+		var ridge:Mesh=preload("res://landmarks/terminus.res")
+		var barrier:=G.instance(section,ridge,Vector3.ZERO,false)
+		barrier.name="За станцией"
+		barrier.set_instance_shader_parameter("anchor_z",section.position.z)
+		preload("res://landmarks/grove.gd")._plant(section,ridge.get_meta("groups"))
 
 func _light(parent:Node3D,pos:Vector3,always:bool) -> void:
 	var l:=OmniLight3D.new()

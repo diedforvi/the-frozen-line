@@ -99,7 +99,10 @@ func _atomic_swaps() -> void:
 	var saved := ice.get_state()
 	print("overlapping strokes mass ", total, " initial ", (Time.get_ticks_usec()-first)*.001, "ms")
 	var frames := 0
-	while ice.is_rebuilding() and frames < 300:
+	# В режиме --fixed-fps 300 кадров пустой сцены занимают несколько
+	# миллисекунд. Рабочий поток обрабатывает поле в реальном времени.
+	var deadline := Time.get_ticks_msec()+5000
+	while ice.is_rebuilding() and Time.get_ticks_msec()<deadline:
 		await process_frame
 		frames += 1
 	check(not ice.is_rebuilding(), "async mesh completed")
