@@ -3,84 +3,84 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/BigLeboWski-fronted/the-frozen-line/releases/download/v1.2.0-preview.1/FrozenLine-1.2-Windows-x64.zip">Скачать для Windows x64</a></strong>
-  &nbsp; · &nbsp;
-  <strong><a href="https://github.com/BigLeboWski-fronted/the-frozen-line/releases/download/v1.2.0-preview.1/FrozenLine-1.2-macOS.zip">Скачать для macOS</a></strong>
-  &nbsp; · &nbsp;
-  <a href="https://github.com/BigLeboWski-fronted/the-frozen-line/releases/tag/v1.2.0-preview.1">О выпуске 1.2</a>
+  <a href="https://github.com/BigLeboWski-fronted/the-frozen-line/releases/download/v1.2.3/FrozenLine-1.2.3-Windows-x64.zip"><img src="docs/showcase/windows.svg" width="47%" alt="Скачать для Windows x64 · 1.2.3 · ZIP · 127 МБ"></a>
+  &nbsp;
+  <a href="https://github.com/BigLeboWski-fronted/the-frozen-line/releases/download/v1.2.3/FrozenLine-1.2.3-macOS.zip"><img src="docs/showcase/macos.svg" width="47%" alt="Скачать для macOS · 1.2.3 · ZIP · 144 МБ"></a>
 </p>
 
-<p align="center"><sub>ПРЕДВАРИТЕЛЬНАЯ ВЕРСИЯ &nbsp; / &nbsp; ОДИН ИГРОК &nbsp; / &nbsp; РУССКИЙ ЯЗЫК</sub></p>
+<p align="center">
+  <a href="https://github.com/BigLeboWski-fronted/the-frozen-line/releases/tag/v1.2.3"><strong>Что нового в 1.2.3</strong></a>
+  &nbsp; · &nbsp; <a href="HOW_TO_PLAY.md">Памятка игрока</a>
+  &nbsp; · &nbsp; <a href="docs/screenshots/main/В-пути.mp4">Поезд в движении</a>
+  &nbsp; · &nbsp; <a href="https://github.com/BigLeboWski-fronted/the-frozen-line/issues/new?template=bug.md">Сообщить об ошибке</a>
+</p>
 
-У перрона станции «Иней» из сугроба торчит край почтового вагона. За ним в долину уходит вся «Полярная стрела». До кабины машиниста десять километров. В руках у тебя детская лопатка «Лучик».
+**У станции «Иней» подо льдом стоит «Полярная стрела».** Сквозь корку видна жёлтая ручка почтового вагона. У тебя в руках детская лопатка «Лучик». До кабины машиниста десять километров.
 
-**Освободи состав изо льда и запусти локомотив.** Начни с дверной ручки. Когда откроешь дверь, загляни под порог. Пока лёд мешает трапу развернуться, в вагон не попасть.
+Начни с двери. Сдавай лёд в плавильню. На выручку от продажи воды покупай инструменты и технику. Когда освободишь все 500 вагонов, поверни ключ в кабине у озера Зеркало. После отправления можно остаться на линии и закончить свои дела.
+
+## Ещё один вагон
 
 <table>
-  <tr>
-    <td width="50%"><img src="docs/showcase/ice.png" alt="Первый удар лопаткой по ледяной стене у вагона"><br><strong>01 &nbsp; Первые сколы</strong><br>Точным ударом освободи ручку. Широким скребком удобнее снять лёд вдоль всей двери.</td>
-    <td width="50%"><img src="docs/showcase/mail.png" alt="Проход между ячейками и мешками в почтовом вагоне"><br><strong>02 &nbsp; Почтовый вагон</strong><br>Включи свет у входа и осмотри почтовые ячейки. На станции всё ещё ждут одну из посылок.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/iney/day_track.png" alt="Вокзал станции Иней со стороны железной дороги"><br><strong>03 &nbsp; Встреча на перроне</strong><br>Ищи Веру у красной тележки. Если она уже разобрала почту, зайди в зал ожидания.</td>
-    <td width="50%"><img src="docs/screenshots/iney/night_square.png" alt="Окна мастерской во дворе под северным сиянием"><br><strong>04 &nbsp; Мастерская за вокзалом</strong><br>Дойди до верстака Тимура. Помоги ему с приводом семафора и подбери заточку под свой инструмент.</td>
-  </tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/showcase/threshold-123.png" width="100%" alt="Лопатка у порога и янтарная метка на шпале"><br><br><strong>01&nbsp; У самого порога</strong><br>Трапу мешает лёд у шпалы. Наведи прицел на янтарную метку. Когда она станет мятной, бей по выступу.</td>
+<td width="50%" valign="top"><img src="docs/screenshots/clearing/stand.png" width="100%" alt="Пробный удар резонатором Эхо по образцу льда"><br><br><strong>02&nbsp; В депо</strong><br>Попробуй «Эхо» в деле ещё до покупки. На стенде выбери сорт льда и сравни, сколько снимет каждый инструмент за удар.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/iney/night_square.png" width="100%" alt="Тёплый свет в окнах мастерской у станции Иней"><br><br><strong>03&nbsp; На станции «Иней»</strong><br>Загляни в мастерскую Тимура. Пока греется плавильня, можно заняться приводом семафора или отнести находку Вере.</td>
+<td width="50%" valign="top"><img src="docs/screenshots/clearing/bridge.png" width="100%" alt="Из кабины комбайна видны направляющая на мосту и приборы расчистки"><br><br><strong>04&nbsp; На Высоком мосту</strong><br>Зацепись за рейку и удерживай машину на поворотах. На приборе видно, где ещё остался лёд на крыше и бортах.</td>
+</tr>
 </table>
 
-## От Инея до озера Зеркало
+## От «Инея» до озера Зеркало
 
-![Схема пути с номерами первых вагонов. Иней, Хвойный бор, Белая долина, Высокий мост, Заречье, Лавинный цирк, Тоннель № 7, Озеро Зеркало.](docs/showcase/route.svg)
+![Восемь участков Северной магистрали с номерами первых вагонов](docs/showcase/route.svg)
 
-Первые партии льда ты носишь к плавильне в рюкзаке. На выручку от продажи воды можно купить скребок, взять сани или увеличить бункер. Чем дальше от перрона, тем больше времени занимает дорога обратно.
+На коротком участке можно остаться за рулём. В Белой долине у вагона № 139 попробуй выйти из кабины и запустить путевую раму в обе стороны. Пока она работает, успеешь осмотреть соседние вагоны.
 
-У Высокого моста можно поставить ещё одну плавильню, протянуть ленту или поручить расчистку буровому роботу. Пока он работает, загляни в вагон-ресторан. Внутри до сих пор накрыты столы.
+[Первая станция](INEY.md) · [Инструменты и улучшения](UPGRADES.md) · [Доставка льда](LOGISTICS.md) · [Сравнение восьми маршрутов](CLEARING.md)
 
 ## Первая поездка
 
-Распакуй архив и открой **FrozenLine.exe** на Windows или **Замёрзший поезд.app** на Mac. Выбери **«Новая игра»**. Для готовой сборки Godot не нужен.
+Скачай ZIP для своей системы и распакуй его целиком. В Windows запусти **FrozenLine.exe**, на Mac открой **Замёрзший поезд.app**. Выбери «Новая игра». В архиве есть памятка, которую можно читать без интернета.
 
 | Действие | Клавиши | Действие | Клавиши |
 |---|---|---|---|
-| Движение и бег | <kbd>WASD</kbd> <kbd>Shift</kbd> | Основной и второй удар | <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> |
-| Взаимодействие | <kbd>E</kbd> | Передать груз | <kbd>R</kbd> |
-| Рюкзак | <kbd>Tab</kbd> | Магазин | <kbd>B</kbd> |
-| Карта и дела станции | <kbd>M</kbd> | Фонарь | <kbd>F</kbd> |
+| Двигаться и бежать | <kbd>WASD</kbd> <kbd>Shift</kbd> | Удар и второй приём | <kbd>ЛКМ</kbd> <kbd>ПКМ</kbd> |
+| Взаимодействовать | <kbd>E</kbd> | Сдать груз | <kbd>R</kbd> |
+| Рюкзак | <kbd>Tab</kbd> | Открыть или закрыть депо | <kbd>B</kbd> |
+| Карта | <kbd>M</kbd> | Журнал нарядов | <kbd>J</kbd> |
 | Техника | <kbd>V</kbd> | Строительство | <kbd>G</kbd> |
-| Подсказки | <kbd>H</kbd> | Сохранение | <kbd>F5</kbd> |
+| Малый ход | <kbd>Пробел</kbd> | Зацепиться за рейку | <kbd>Пробел</kbd> + <kbd>ПКМ</kbd> |
+| Подсказки | <kbd>H</kbd> | Сохранить | <kbd>F5</kbd> |
 
-[Путеводитель по «Инею» со снимками](INEY.md) &nbsp; · &nbsp; [Сообщить об ошибке](https://github.com/BigLeboWski-fronted/the-frozen-line/issues/new?template=bug.md)
+Если счётчик показывает **0/500**, а в почтовом вагоне уже горит свет, всё в порядке. Вход открыт, лоток у двери работает. В счётчик вагон попадёт после полной расчистки.
 
 <details>
-<summary><strong>Как перенести свою партию между Mac и Windows</strong></summary>
+<summary><strong>Где лежат сохранения</strong></summary>
 
-Закрой игру на обоих компьютерах. На новом компьютере сначала сохрани копии уже имеющихся файлов. Из папки старой игры перенеси нужную пару файлов в папку новой.
-
-| Система | Папка сохранений |
+| Система | Папка |
 |---|---|
 | Windows | <code>%APPDATA%&#92;FrozenLine&#92;</code> |
 | macOS | <code>~/Library/Application Support/FrozenLine/</code> |
 
-У первого маршрута файлы <code>railway.sav</code> и <code>railway.sav.bak</code>. У следующих в имени есть номер, например <code>railway_002.sav</code>. Оставь исходные файлы на месте, пока не убедишься, что прогресс загрузился. Перенос между системами пока не проверен.
+Первый маршрут хранится в <code>railway.sav</code> и <code>railway.sav.bak</code>. У следующих в имени есть номер, например <code>railway_002.sav</code>. Перед переносом закрой игру и сохрани копию обеих папок. Копируй нужную пару файлов вместе. Перенос между системами пока не проверен.
 
 </details>
 
 <details>
-<summary><strong>Запуск из исходников и проверка сборки</strong></summary>
+<summary><strong>Сборка, проверки и ограничения</strong></summary>
 
-Открой <code>project.godot</code> в Godot 4.8, дождись импорта и нажми <kbd>F5</kbd> в редакторе. Стартовая сцена — <a href="main.tscn">main.tscn</a>. Для проверки из корня проекта с Godot в PATH выполни команды по порядку.
+Для готовой игры устанавливать Godot не нужно. Чтобы запустить проект из исходников, открой <code>project.godot</code> в Godot 4.8 Standard, дождись импорта и нажми <kbd>F5</kbd>. Главная сцена находится в <a href="main.tscn">main.tscn</a>.
 
-```sh
-godot --headless --path . --import
-godot --headless --path . --script res://tests/session_test.gd
-godot --headless --path . --fixed-fps 60 --script res://tests/station_trip.gd -- zero fast
-```
+В 1.2.3 доступен весь путь до отправления поезда. Сюжетная кампания ещё в разработке. Версия для Mac подписана локально. Windows EXE проверен через Wine на Mac. Испытание на компьютере с Windows пока впереди.
 
-Для экспорта обеих версий на Mac положи официальные шаблоны Godot 4.8 <code>macos.zip</code> и <code>windows_release_x86_64.exe</code> в локальный каталог <code>.cache/templates/</code>. Запусти <code>bash scripts/build.sh local-01</code>. Скрипт создаёт отдельную папку <code>builds/local-01/</code>. Для следующей сборки укажи новое имя.
-
-В версии 1.2 проверены прохождение станции, сохранение и загрузка. Пакеты игровых данных обеих платформ запускались на macOS. Запуск EXE на Windows ещё предстоит проверить. Подпись приложения для Mac локальная. Полная сюжетная линия находится в разработке.
+[Подготовка проекта и экспорт](DEVELOPMENT.md) · [Устройство игры](GAME_DESIGN.md) · [Физика льда](ICE_PHYSICS.md) · [Результаты испытаний](TESTING.md)
 
 </details>
 
-### Журнал разработки
+[Поделиться впечатлениями от игры](https://github.com/BigLeboWski-fronted/the-frozen-line/issues/new?template=gameplay.md)
 
-[Устройство поезда](WORLD_TRAIN.md) · [Физика льда](ICE_PHYSICS.md) · [Баланс](BALANCE.md) · [Полевые испытания](FIELD_TRIP.md) · [Проверки](TESTING.md)
+---
+
+<p align="center"><sub>ЗАМЁРЗШИЙ ПОЕЗД&nbsp;  /&nbsp;  1.2.3&nbsp;  /&nbsp;  ОДИН ИГРОК&nbsp;  /&nbsp;  НА РУССКОМ ЯЗЫКЕ</sub></p>
