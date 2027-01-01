@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="122" viewBox="0 0 500 122" role="img" aria-labelledby="mac-title mac-desc">
+  <title id="mac-title">Скачать для macOS</title>
+  <desc id="mac-desc">Версия 1.6.0, универсальное приложение в архиве ZIP</desc>
+  <defs>
+    <linearGradient id="warm" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#2b3435"/><stop offset="1" stop-color="#19282d"/>
+    </linearGradient>
+  </defs>
+  <rect x="1.5" y="1.5" width="497" height="119" rx="13" fill="url(#warm)" stroke="#c6aa81" stroke-width="2"/>
+  <rect x="17" y="18" width="86" height="86" rx="8" fill="#19292d" stroke="#806d53"/>
+  <rect x="39" y="40" width="43" height="32" rx="3" fill="none" stroke="#dfc49a" stroke-width="4"/>
+  <path d="M34 79h53l-4 4H38z" fill="#dfc49a" stroke="#dfc49a" stroke-width="2" stroke-linejoin="round"/>
+  <text x="122" y="37" fill="#dfc49a" font-family="DejaVu Sans,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2">СКАЧАТЬ</text>
+  <text x="122" y="72" fill="#f3f8f6" font-family="DejaVu Sans,Arial,sans-serif" font-size="32" font-weight="700">macOS</text>
+  <text x="123" y="97" fill="#d6d5ca" font-family="DejaVu Sans,Arial,sans-serif" font-size="15">Universal · ZIP</text>
+  <rect x="344" y="16" width="78" height="24" rx="5" fill="#51483c"/>
+  <text x="383" y="32.5" fill="#eadcc5" font-family="DejaVu Sans,Arial,sans-serif" text-anchor="middle" font-size="12" font-weight="700">1.6.0</text>
+  <path d="M455 44v34m-13-13 13 13 13-13m-29 24h32" fill="none" stroke="#dfc49a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
