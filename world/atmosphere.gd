@@ -13,6 +13,52 @@ var timer:=0.
 var quality:=1
 var draw_snow:=true
 
+# Дополнительное оформление использует тот же эмиттер. Погода игры и звук не меняются.
+const MOOD_PATH := "res://addons/veronika_atmosphere/weather/host_profile.gd"
+const MOOD_SEED := 17041
+var _mood_profile: Script
+var _mood_in_game := false
+var _mood_exterior := false
+var _mood_applied := false
+var _mood_base_valid := false
+var _mood_elapsed := 0.0
+var _mood_weather := 0
+var _mood_ratio := 0.0
+var _mood_gravity := Vector3.ZERO
+var _mood_energy := 0.0
+var _mood_sky := 0.08
+var _mood_permitted := (not OS.get_cmdline_user_args().has("--no-veronika-atmosphere")
+		and not OS.get_cmdline_user_args().has("--no-veronika-weather"))
+
+func set_route_mood(enabled:bool) -> void:
+	_mood_in_game = enabled and _mood_permitted
+	if _mood_in_game and _mood_profile == null and ResourceLoader.exists(MOOD_PATH):
+		_mood_profile = load(MOOD_PATH) as Script
+	_refresh_route_mood()
+
+func leave_route_mood() -> void:
+	# Постановочная камера использует исходное оформление.
+	_mood_exterior=false
+	_refresh_route_mood()
+
+func _refresh_route_mood() -> void:
+	if not _mood_base_valid:return
+	if _mood_applied:
+		particles.amount_ratio=_mood_ratio
+		snow_settings.gravity=_mood_gravity
+		sun.light_energy=_mood_energy
+		env.fog_sky_affect=_mood_sky
+		_mood_applied=false
+	if not (_mood_in_game and _mood_exterior and draw_snow and _mood_profile):return
+	var look:Dictionary=_mood_profile.call(&"compose",MOOD_SEED,_mood_elapsed,_mood_weather,
+			_mood_ratio,_mood_gravity,_mood_energy,_mood_sky,true,true,true,true)
+	particles.amount_ratio=look.snow_ratio
+	snow_settings.gravity=look.gravity
+	sun.light_energy=look.sun_energy
+	env.fog_sky_affect=look.sky_affect
+	_mood_applied=true
+
+
 # В главном меню живёт отдельная позёмка с привязкой к колёсам.
 # Не регистрируем второй, постоянно невидимый эмиттер и его материал.
 func _init(local_snow:=true) -> void:
@@ -62,7 +108,12 @@ func settings(level:int,snow:bool) -> void:
 	draw_snow=snow
 	if particles:particles.amount=[490,1250,2380][level]
 
-func follow(pos:Vector3,delta:float,hour:float,weather:int,tunnel:bool,distance:float=INF) -> void:
+func follow(pos:Vector3,delta:float,hour:float,weather:int,tunnel:bool,distance:float=INF, mood_elapsed:float=-1.0, mood_seek:bool=false) -> void:
+	# Вызов без часов партии (меню, поездка или прогрев) оставляет штатное небо.
+	var outdoors := not tunnel and mood_elapsed >= 0.0 and is_finite(mood_elapsed)
+	var crossing := outdoors != _mood_exterior
+	_mood_exterior = outdoors
+	if outdoors: _mood_elapsed = mood_elapsed
 	mountains.follow(pos,distance)
 	if particles:
 		particles.position=pos+Vector3(-wind*2.,7.,0.)
@@ -74,6 +125,9 @@ func follow(pos:Vector3,delta:float,hour:float,weather:int,tunnel:bool,distance:
 		timer=0.
 		wind=move_toward(wind,[.22,.065,1.,.38][weather],.01)
 		update_sky(hour,weather)
+	elif (crossing or mood_seek) and (_mood_applied or _mood_in_game):
+		# Только оформление: часы, ветер и расчёт daylight не продвигаем.
+		_refresh_route_mood()
 
 static func sun_height(altitude:float)->float:
 	return smoothstep(-.18,.34,altitude)
@@ -104,6 +158,17 @@ func update_sky(hour:float,weather:int) -> void:
 	if particles:
 		particles.amount_ratio=clampf(wind*1.2,.09,1.)
 		snow_settings.gravity=Vector3(wind*1.8,-.38-wind*.22,.09)
+		# Владелец уже вычислил базовые величины; хранить их, а не прошлый результат.
+		# Прежний хозяинский вклад в дальнее небо не обновляется в update_sky().
+		if _mood_applied:env.fog_sky_affect=_mood_sky
+		_mood_applied=false
+		_mood_ratio=particles.amount_ratio
+		_mood_gravity=snow_settings.gravity
+		_mood_energy=sun.light_energy
+		_mood_sky=env.fog_sky_affect
+		_mood_weather=weather
+		_mood_base_valid=true
+		if _mood_in_game:_refresh_route_mood()
 
 func _flakes() -> void:
 	particles.amount=1250

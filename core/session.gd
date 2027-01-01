@@ -195,6 +195,14 @@ func _valid(value:Variant) -> bool:
 	if not value is Dictionary or value.get("version")!=VERSION: return false
 	if not value.has_all(["ice","player","stations","levels","bag","tools","tool","vehicles","money"]): return false
 	if not value.ice is Dictionary or not value.levels is Dictionary or not value.player is Vector3 or not value.player.is_finite(): return false
+	# Поля погоды прежней версии могут отсутствовать: reset() их восполнит.
+	# Повреждённые значения не должны вытеснять исправный резерв.
+	var weather=value.get("weather",0)
+	if not weather is int or weather<0 or weather>3:return false
+	var clock=value.get("clock",9.2)
+	if not _finite_number(clock) or clock<0. or clock>=24.:return false
+	var sky_timer=value.get("sky_timer",145.)
+	if not _finite_number(sky_timer) or sky_timer<0.:return false
 	if value.has("chapter") and not Chapter.valid(value.chapter):return false
 	if value.has("swift") and not _valid_swift(value.swift): return false
 	if not preload("res://core/twin_head.gd").valid(value.get("tandem",{})):return false
@@ -213,6 +221,15 @@ func _valid(value:Variant) -> bool:
 		if not i is int or i<0 or i>=C.COUNT:return false
 		var share=value.progress[i]
 		if typeof(share) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(share) or share<0. or share>1.000001:return false
+	# Старый формат без поля получит штатное значение reset(). Присутствующие
+	# итоги обязаны покрывать все индексируемые сорта и районы, иначе
+	# следующий autosave вытеснит исправный резерв неполной основной записью.
+	for key in ["production","processed"]:
+		if value.has(key) and not _valid_stock(value[key]):return false
+	if value.has("zone_clear"):
+		if not value.zone_clear is Array or value.zone_clear.size()!=C.NAMES.size():return false
+		for count in value.zone_clear:
+			if not count is int or count<0:return false
 	if not _valid_stock(value.bag) or not value.stations is Array or value.stations.is_empty(): return false
 	if not value.vehicles is Array or not value.tools is Array or not value.tool is int or value.tool not in value.tools or 0 not in value.tools: return false
 	for id in value.tools:

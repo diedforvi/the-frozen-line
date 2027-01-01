@@ -160,7 +160,9 @@ def source_zip():
     top=BASE+'-Source/'
     paths=[ROOT/p for p in ['project.godot','main.tscn','main.gd','main.gd.uid','export_presets.cfg','.gitignore']]
     paths.extend(p for p in ROOT.glob('*.md') if p.name!='README.md')
-    for d in 'audio core fleet hands ice landmarks train station story tests ui works world scripts docs'.split():
+    directories = 'audio core fleet hands ice landmarks train station story tests ui works world scripts docs'.split()
+    directories += ['addons/veronika_atmosphere/' + m for m in ('weather', 'carriages', 'station_life')]
+    for d in directories:
         for p in (ROOT/d).rglob('*'):
             if not p.is_file() or p.is_symlink():continue
             if set(p.parts)&{'__pycache__','qa.tmp','showcase','.godot','.git','.cache'}:continue

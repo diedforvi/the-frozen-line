@@ -125,7 +125,7 @@ def main():
         required -= {'audio/chapter/v%02d.wav.import' % n for n in range(1,57)}
         required.discard('audio/chapter/broken.wav.import')
         required |= station_requirements()
-    if args.name=='stations-audit' or args.name.startswith('stations-audit-'):
+    if args.name=='stations-audit' or args.name.startswith(('stations-audit-','stations-veronika-')):
         required |= station_requirements() | {'ui/menu_focus.gdc','ui/save_failure.gdc',
                     'ui/line_land.gdc','ui/talk.gdc','station/stops/modules.gdc','core/slots.gdc',
                     'world/snow_motion.tres.remap'}

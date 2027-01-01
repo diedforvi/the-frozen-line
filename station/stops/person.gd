@@ -29,6 +29,35 @@ var size_factor:=1.
 var offset:=.0
 var seated:=false
 var seat_height:=.46
+const DecorRig=preload("res://addons/veronika_atmosphere/station_life/rig_overlay.gd")
+var decor_sample:Callable
+var decor_motif:StringName=&""
+var decor_joints:Array[Node3D]=[]
+var decor_before:Array[Transform3D]=[]
+var decor_after:Array[Transform3D]=[]
+var decor_active:=false
+
+func clear_decor_pose()->void:
+	if not decor_active:return
+	for i in decor_joints.size():
+		# Do not restore over a newer pose written by the conversation/cinematic host.
+		if decor_joints[i].transform.is_equal_approx(decor_after[i]):decor_joints[i].transform=decor_before[i]
+	decor_active=false
+
+func _add_decor_pose(job:String,speed:float,face:bool,working:Vector3)->void:
+	if not decor_sample.is_valid() or not DecorRig.Guard.may_overlay(StringName(job),speed,face,seated,working,gestures.used,gestures.held):return
+	var add:Dictionary=decor_sample.call()
+	if Vector3(add.get("head",Vector3.ZERO)).is_zero_approx() and Vector3(add.get("arm_l",Vector3.ZERO)).is_zero_approx() and Vector3(add.get("arm_r",Vector3.ZERO)).is_zero_approx():return
+	if decor_joints.is_empty():
+		decor_joints.append(head)
+		for i in 2:
+			for j in 3:decor_joints.append(body.arm[i][j])
+		decor_before.resize(decor_joints.size())
+		decor_after.resize(decor_joints.size())
+	for i in decor_joints.size():decor_before[i]=decor_joints[i].transform
+	DecorRig.apply(self,decor_motif,add)
+	for i in decor_joints.size():decor_after[i]=decor_joints[i].transform
+	decor_active=true
 static var shades:Array[PlaneMesh]=[]
 var marks:Array[MeshInstance3D]=[]
 
@@ -82,6 +111,7 @@ func exchange_pencil(returned:bool)->void:
 	features.exchange_pencil(returned)
 
 func pose(t:float,job:String,stride:float,speed:float,eye:Vector3,face:bool)->void:
+	decor_active=false # The native pose below resets the complete rig each invocation.
 	var clock:=t+offset
 	var moving:=clampf(speed,.0,1.)
 	var sitting:=job=="sit"
@@ -122,6 +152,7 @@ func pose(t:float,job:String,stride:float,speed:float,eye:Vector3,face:bool)->vo
 		look.z=minf(look.z,-.92)
 		look.y=maxf(look.y,body.pelvis.position.y+.399)
 	actor.focus(clock,look,.67 if job=="talk" else .0,point,mood,Vector3.ZERO,.0 if face else -1.)
+	if decor_sample.is_valid():_add_decor_pose(job,speed,face,working)
 
 func _feet(phase:float,speed:float,sitting:bool)->void:
 	var feet:=[Vector3.ZERO,Vector3.ZERO]
