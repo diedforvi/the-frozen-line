@@ -68,18 +68,27 @@ def main():
     if not args.prior:
         required |= {'core/pilot.gdc','ui/NOTICES.txt','world/departure.gdc','fleet/shift.gdc',
                      'core/work_orders.gdc','core/optics.gdc','ui/switchyard.gdc'}
-    if version in ('1.2.1','1.2.2','1.2.3','1.3.0') and not args.prior:
+    if version in ('1.2.1','1.2.2','1.2.3','1.3.0','1.4.0','1.5.0') and not args.prior:
         required |= {'core/ledger.gdc', 'core/post.gdc', 'ui/atlas.gdc', 'ui/personal.gdc',
                      'station/models/fox.res', 'station/consignment.gdc', 'station/voices.gdc',
                      'world/snow_mail.gdc', 'works/foundry/assembly.gdc', 'works/foundry/fire.gdc'}
-    if version in ('1.2.2','1.2.3','1.3.0') and not args.prior:
+    if version in ('1.2.2','1.2.3','1.3.0','1.4.0','1.5.0') and not args.prior:
         required |= {'world/powder.gdc','world/treads.gdc','world/wind.res','world/side_post.gdc','core/service_line.gdc',
                      'core/unload.gdc','station/notebook.gdc'}
-    if version in ('1.2.3','1.3.0') and not args.prior:
+    if version in ('1.2.3','1.3.0','1.4.0','1.5.0') and not args.prior:
         required |= {'core/comb.gdc', 'core/frost_gauge.gdc', 'ui/gauge.gdc', 'ui/strike_stand.gdc',
                      'core/special_tools.gdc', 'core/soundings.gdc', 'core/rail_frame.gdc', 'world/gantry.gdc',
                      'world/comb_track.gdc', 'core/route_notes.gdc', 'core/trial.gdc', 'ice/guide.gdc'}
-    if version=='1.3.0' and not args.prior:
+    if version=='1.5.0' and not args.prior:
+        required |= {'story/dispatcher.gdc','story/line_foley.gdc','story/line_text.gdc','story/line_post.gdc',
+                     'story/last_reel.gdc','story/line_projector.gdc','ui/line_paths.gdc','ui/dispatcher.gdc',
+                     'ui/line_table.gdc','ui/line_audio.gdc','ui/line_titles.gdc','core/route_line.gdc',
+                     'core/line_work.gdc','core/steam_hood.gdc','ui/line_samples.gdc',
+                     'core/twin_head.gdc','world/twin_rail.gdc','world/steam_gallery.gdc'}
+    if version in ('1.4.0','1.5.0') and not args.prior:
+        required |= {'story/recorder.gdc', 'story/post_bay.gdc', 'story/exchange.gdc', 'core/wire.gdc'}
+        required.update('audio/chapter/v%02d.wav.import' % n for n in range(41,57))
+    if version in ('1.3.0','1.4.0','1.5.0') and not args.prior:
         required |= {'story/director.gdc', 'story/sequence.gdc', 'core/chapter.gdc', 'ui/episode.gdc',
                      'story/crossing.gdc', 'story/platform.gdc', 'story/reels.gdc', 'story/brigade.gdc',
                      'story/receiver.gdc', 'story/telephone.gdc', 'story/switchboard.gdc', 'story/channel.gdc',

@@ -154,14 +154,17 @@ func go():
 	if failed!="":printerr("НЕВЕРНО ",failed," ",player.position," ",scene.prompt())
 	quit(0 if failed.is_empty() else 2)
 
+func to_site(index:int)->void:
+	scene.open_menu("map")
+	ui._action("map_aim",index)
+	await tap("move",index)
+
 func visit_point(index:int):
 	var base:=Vector3(0.,0.,-C.STEP*index)
 	var n:=J.order(index)
 	var entry:Dictionary=J.TASKS[n]
 	expect(index in entry.at,"план участка")
-	scene.open_menu("map")
-	ui._action("map_aim",index)
-	await tap("move",index)
+	await to_site(index)
 	await _advance(36)
 	if failed!="":return
 	if not session.d.cars.get(index,{}).get("open",false):

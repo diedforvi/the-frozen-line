@@ -8,7 +8,7 @@ const INPUT={
 	"store":["Депо",KEY_B],"map":["Карта",KEY_M],"tech":["Техника",KEY_V],"factory":["Строительство",KEY_G],
 	"transfer":["Перенос груза",KEY_R],"winch":["Лебёдка",KEY_Q],"hint":["Подсказки",KEY_H],"light":["Фонарь",KEY_F],
 	"save":["Быстрое сохранение",KEY_F5],"menu":["Пауза",KEY_ESCAPE],
-	"worklog":["Журнал нарядов и дела",KEY_J]
+	"worklog":["Журнал нарядов и дела",KEY_J],"dispatch":["Путевая связь",KEY_C]
 }
 const LIMITS=[60,90,120]
 var keys:Dictionary={}
@@ -29,8 +29,8 @@ func load_options() -> void:
 	for action in INPUT:
 		var code:int=cfg.get_value("keys",action,INPUT[action][1])
 		# В старых настройках J уже могла управлять другим действием.
-		if action=="worklog" and not cfg.has_section_key("keys",action):
-			for candidate in [KEY_J,KEY_L,KEY_P,KEY_Z,KEY_I,KEY_Y,KEY_U,KEY_K,KEY_O,KEY_N,KEY_C,KEY_T,KEY_X,KEY_A,KEY_B,KEY_D,KEY_E,KEY_F,KEY_G,KEY_H,KEY_M,KEY_Q,KEY_R,KEY_S,KEY_V,KEY_W]:
+		if action in ["worklog","dispatch"] and not cfg.has_section_key("keys",action):
+			for candidate in [INPUT[action][1],KEY_J,KEY_L,KEY_P,KEY_Z,KEY_I,KEY_Y,KEY_U,KEY_K,KEY_O,KEY_N,KEY_C,KEY_T,KEY_X,KEY_A,KEY_B,KEY_D,KEY_E,KEY_F,KEY_G,KEY_H,KEY_M,KEY_Q,KEY_R,KEY_S,KEY_V,KEY_W]:
 				if candidate not in keys.values():
 					code=candidate
 					break

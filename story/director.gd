@@ -6,6 +6,8 @@ const Cuts=preload("res://story/sequence.gd")
 const Channel=preload("res://story/channel.gd")
 const Track=preload("res://story/sound.gd")
 const Power=preload("res://core/power.gd")
+const Air=preload("res://world/atmosphere.gd")
+const PAPER_AT:=4.81
 var channel:=Channel.new()
 var readback:=""
 var listen_at:=.0
@@ -75,19 +77,24 @@ func reset_input()->void:
 	skip_down=false
 
 func _resize()->void:
-	var area:Vector2=game.get_viewport().get_visible_rect().size
-	var ratio:=clampf(area.aspect(),1.42,1.98)
-	var screen_h:=clampi(roundi(area.y),682,1080)
-	var dims:=Vector2i(roundi(ratio*float(screen_h)),screen_h)
-	if screen.size!=dims:
-		screen.size=dims
-		need_redraw=2
+	# В режиме canvas_items видимый прямоугольник измеряется в единицах
+	# интерфейса. Размер окна задаёт число пикселей итогового изображения.
+	var dims:Vector2i=game.get_viewport().size
+	if dims.x<2 or dims.y<2:return
+	var scale:=1.
+	if game.prefs.opts.quality==0:scale=clampf(game.prefs.opts.scale,.5,1.)
+	if screen.size==dims and is_equal_approx(screen.scaling_3d_scale,scale):return
+	screen.size=dims
+	screen.scaling_3d_scale=scale
+	# При паузе и ожидании действия старый буфер уже отключён. Даём
+	# пересобрать изображение в новом размере без сдвига времени сцены.
+	screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	need_redraw=2
 
 func _make_screen()->void:
 	screen=SubViewport.new()
 	screen.own_world_3d=true
 	screen.msaa_3d=Viewport.MSAA_DISABLED
-	screen.scaling_3d_scale=1. if game.prefs.opts.quality>0 else .8
 	screen.handle_input_locally=false
 	screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	add_child(screen)
@@ -110,6 +117,8 @@ func _board()->void:
 		set_name=needed
 		stage=load("res://story/"+needed+".gd").new()
 		screen.add_child(stage)
+		if needed=="switchboard" or needed=="platform" and shot=="windows":
+			stage.daylight=Air.daylight_at(game.run.d.clock)
 		if needed=="platform":
 			var cleaned:bool=game.run.clear_fraction(0)>=1.
 			var data:Dictionary={}
@@ -124,6 +133,8 @@ func _board()->void:
 		prep=2
 		need_redraw=2
 	stage.sample(shot,clampf(now/end_time,0.,1.),game.prefs.opts.motion)
+	if shot=="boxes" and f.get("read",false) and game.prefs.opts.motion:
+		lens.fov*=1.-.058*smoothstep(3.84,PAPER_AT,now)
 	caption=Channel.sentence(Cuts.WORDS.get(shot,[]),now)
 
 func _take(idx:int,sec:=.0)->void:
@@ -134,6 +145,10 @@ func _take(idx:int,sec:=.0)->void:
 	f.time=now
 	elapsed=.0
 	for k in idx:elapsed+=Cuts.TIME[Cuts.FILMS[f.id][k]]
+	if shot!="boxes":f.erase("read")
+	if f.get("single",false):
+		elapsed=.0
+		duration=Cuts.TIME.boxes
 	frozen=false
 	pulling=false
 	pointer=false
@@ -145,13 +160,44 @@ func _take(idx:int,sec:=.0)->void:
 	_fade()
 	game.ui.buttons.clear()
 
+# Если пройти мимо, руки раскроют уголок записки в обычном темпе.
+# При осмотре удерживаем именно эту позу в 3D до второго нажатия.
+func can_read()->bool:
+	return cinematic and shot=="boxes" and not paused and now<5.53 and not f.get("read",false)
+
+func studying()->bool:
+	return cinematic and shot=="boxes" and f.get("read",false) and now>=PAPER_AT-.0001
+
+func _paper()->void:
+	if can_read():
+		f.read=true
+		need_redraw=2
+		game.ui.buttons.clear()
+	elif studying():
+		if f.get("single",false):
+			_end(false)
+			return
+		f.erase("read")
+		now=maxf(now,5.54)
+		f.time=now
+		sound.freeze(false)
+		need_redraw=2
+		game.ui.buttons.clear()
+
+func examine()->void:
+	if cinematic or not game.run.d.chapter.introduced:return
+	game.run.d.chapter.film={"id":"intro","shot":Cuts.FILMS.intro.find("boxes"),
+		"time":.0,"replay":true,"single":true,"read":true,"dial":true,"fast":false}
+	resume(false)
+
 func start(id:String,replay:=false)->void:
 	if cinematic or id not in Ch.CLIPS:return
 	var v:Dictionary=game.run.d.chapter
 	if replay and not Ch.watched(v,id):return
 	if not replay and Ch.watched(v,id):return
 	if id=="switch" and not v.ribbon:return
-	if id=="phone" and not v.panel:return
+	if id=="phone" and not Ch.Wire.connected(v):return
+	if id=="exchange" and not (v.answer and Ch.Wire.branch(v) and v.receiver==1):return
 	v.film={"id":id,"shot":0,"time":.0,"replay":replay,"fast":false,"dial":false}
 	resume(false)
 
@@ -176,7 +222,7 @@ func pause(value:bool)->void:
 	if paused==value:return
 	paused=value
 	reset_input()
-	sound.freeze(value)
+	sound.freeze(value or studying())
 	need_redraw=2
 	if not value:loaded=false
 	game.ui.buttons.clear()
@@ -188,6 +234,8 @@ func _fade()->void:
 	if f.shot>0 and Cuts.stage(order[f.shot-1])!=set_name:rise=.4
 	if f.shot+1<order.size() and Cuts.stage(order[f.shot+1])!=set_name:fall=.4
 	if shot in ["wall","note","news","quiet","forest"]:fall=.26
+	if shot in ["patch","spool","vu"]:fall=.0
+	if shot in ["spool","vu","coast"]:rise=.0
 	if shot in ["pull","lamp","meter","tape","wire","quiet","other","silence"]:rise=.0
 	if shot in ["lid","pull","lamp","meter","dial","wire","bell","pickup","other"]:fall=.0
 	fade=maxf(1.-smoothstep(.0,rise,now) if rise>0. else .0,smoothstep(end_time-fall,end_time,now) if fall>0. else .0)
@@ -218,9 +266,13 @@ func _end(fast:bool)->void:
 			game.power_hint(Ch.MAIL,switched)
 			if fast:channel.reprioritize(game.run.d,"line")
 		"phone":
-			game.route.release_head()
 			game.route.refresh_car(Ch.RESTAURANT)
 			channel.reprioritize(game.run.d,"complete")
+		"exchange":
+			game.route.refresh_car(Ch.Wire.OFFICE)
+			game.route.release_head()
+			channel.reprioritize(game.run.d,"record")
+			channel.delay=1.6
 	if game.prefs.opts.autosave:game.save_game()
 
 func skip()->void:
@@ -249,8 +301,14 @@ func command(action:String)->void:
 		"resume":pause(false)
 		"pause","back":pause(not paused)
 		"skip":skip()
+		"paper":_paper()
 		"again":
 			pause(false)
+			if f.get("single",false):
+				sound.freeze(false)
+				_take(f.shot)
+				return
+			sound.freeze(false)
 			f.dial=false
 			f.fast=false
 			_take(0)
@@ -293,6 +351,7 @@ func event(e:InputEvent)->void:
 	if e.is_action_pressed("interact"):
 		if frozen:_dial()
 		elif lever():pulling=true
+		elif shot=="boxes":_paper()
 	if e.is_action_pressed("jump") and not f.fast:
 		skip_down=true
 		skip_age=.0
@@ -349,7 +408,11 @@ func update(dt:float)->void:
 		just_opened=false
 		delta=.0
 	if not frozen:
-		if lever():
+		if shot=="boxes" and f.get("read",false):
+			if now<PAPER_AT:
+				now=minf(PAPER_AT,now+delta)
+			if studying():sound.freeze(true)
+		elif lever():
 			if pulling or pointer:now+=delta
 			else:now=minf(Cuts.SEIZED_AT,now+delta) if now<Cuts.SEIZED_AT else now
 		else:now+=delta
@@ -364,10 +427,10 @@ func update(dt:float)->void:
 		_board()
 		_fade()
 		if need_redraw>0:need_redraw-=1
-	if before==now and (frozen or lever()):
+	if before==now and (frozen or lever() or studying()):
 		if need_redraw==0:screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		return
-	sound.frame(shot,now,Cuts.WORDS.get(shot,[]),true)
+	if not studying():sound.frame(shot,now,Cuts.WORDS.get(shot,[]),true)
 
 func interact_board()->bool:
 	var v:Dictionary=game.run.d.chapter
@@ -385,8 +448,66 @@ func phone(far:bool)->void:
 		if far:start("phone",true)
 		else:game.run.notify("Местная линия   ·   Отбой")
 		return
-	if not far or not v.panel:
+	if not far or not Ch.Wire.connected(v):
 		channel.at_table(far)
 		return
 	v.visited=true
 	start("phone")
+
+func jack(id:int)->void:
+	var v:Dictionary=game.run.d.chapter
+	if not game._in_saloon(Ch.Wire.OFFICE) or (id not in [0,1] and id not in Ch.Wire.TAPE_KEYS):return
+	if v.exchange:
+		start("exchange",true)
+		return
+	v.console=true
+	# Клавишу поиска можно взвести заранее, даже на обесточенной почте.
+	# Перестановка не проверяет ответ. Контакт замыкается штекером.
+	if id in Ch.Wire.TAPE_KEYS:
+		v.tape_mark=Ch.Wire.TAPE_KEYS[id]
+		v.receiver=-1
+		var line:="Выберите линию" if v.answer and Ch.Wire.branch(v) else "Пока нет тока"
+		game.run.notify(Ch.Wire.tape_label(v.tape_mark)+"   ·   "+line)
+		sound.emit("lever",.08,-7.)
+		return
+	if not v.answer or not Ch.Wire.branch(v):
+		if v.heard.has("late"):game.run.notify("Нет тока   ·   "+Ch.objective(game.run.d))
+		else:channel.reprioritize(game.run.d,"late")
+		sound.emit("jack",.0,-5.)
+		return
+	if not v.tape_mark:
+		game.run.notify("Сначала выберите метку на ленте   ·   Кнопки на катушках")
+		sound.emit("jack",.0,-6.)
+		return
+	# У приёмника три положения — свободен, отбой и запись. При
+	# отбое не подсвечиваем отдельно гнездо или клавишу.
+	if id==0 or v.tape_mark!=Ch.Wire.CALL_MARK:
+		v.receiver=0
+		v.misses+=1
+		if not v.heard.has("failed"):channel.reprioritize(game.run.d,"failed")
+		game.run.notify("Отбой   ·   Сверьте метку с табличкой, печать с аппаратом")
+		sound.emit("pair",.0,-5.)
+		return
+	v.receiver=1
+	start("exchange")
+
+func inspect_bay(i:int)->void:
+	var d:Dictionary=game.run.d
+	var v:Dictionary=d.chapter
+	if not game.route.services.has(i) or not v.trace.has(i) or game.player.position.x<1.6:return
+	var field=game.route.fields[i]
+	if field.is_rebuilding() or Ch.Wire.obstacle(i,field)!=Vector3.ZERO:return
+	if i==Ch.Wire.LETTER:
+		game.open_menu("evidence",i)
+	elif i==Ch.Wire.GARDEN:
+		game.run.notify("У двери № 100 скол глубже" if Ch.Wire.heat(v) else "Тепловое реле   ·   Нет сигнала из ресторана")
+	elif Ch.Wire.flip(d,i):
+		var other:=Ch.Wire.other(i)
+		var dest:=other if (v.fork if i==Ch.Wire.FUSE else v.bypass) else i
+		var text:="Приём у № %03d"%(dest+1)
+		if not v.trace.has(dest):text+="   ·   Вскройте створку у двери"
+		if not v.panel:text+="   ·   Нужен щиток № 001"
+		game.run.notify(text,"good")
+		sound.emit("lever",.08,-7.)
+		game.run.changed.emit()
+	else:game.run.notify(Ch.Wire.describe(v,i))

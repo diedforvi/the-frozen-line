@@ -3,6 +3,7 @@ extends RefCounted
 ## телескопическими соплами. Вакуумная магистраль вдоль рельса ведёт
 ## прямо в выбранный кузов. Нет промежуточного склада или своей продажи.
 const C=preload("res://core/catalog.gd")
+const Ch=preload("res://core/chapter.gd")
 # Индекс пульта, радиус обычного пуска и длина соединённой магистрали.
 const POSTS={
 	76:[5,9], 138:[7,12], 228:[8,12], 256:[10,13],
@@ -10,16 +11,24 @@ const POSTS={
 }
 const PAIRED:=89
 const RANGE_M:=33.
+const CAB_REACH:=13.
+const PUSH_ANGLE:=.618
 const SLICE:=4.
 const CUT:=Vector3(10.65,10.48,4.52)
 const ATTACH:=Vector3(1.686,1.56,2.38)
 const PITCH:=.547
-const STOPS={"stock":"Кузов полон","missing":"Подведите машину к магистрали","away":"Верните машину к магистрали","work":"В работе"}
+const STOPS={"live":"Участок под током","stock":"Кузов полон","missing":"Подведите машину к магистрали","away":"Верните машину к магистрали","work":"В работе"}
 const MODE={0:"Пуск",8:"Эхо  ·  дальняя линия",9:"Тайфун  ·  быстрый ход",PAIRED:"Эхо и Тайфун"}
 var run
 var target:Vector3
 var flash:=.0
 var voice:=.0
+# Незавершённое нажатие не распоряжается грузом. Отпущенная рукоять
+# возвращается на пружине. Записывается только работающая рама, как и прежде.
+var _press_id:=-1
+var _press_dir:=0
+var _press_time:=-1.
+var _press_value:=.0
 
 func _init(session)->void:
 	run=session
@@ -50,6 +59,25 @@ static func lever(sign_dir:int)->Vector3:
 static func plate(i:int,sign_dir:int)->Vector3:
 	return lever(sign_dir)+Vector3(.0,.0,-C.STEP*i)
 
+static func tip(i:int,dir:int,pressure:float=.0)->Vector3:
+	# Край резиновой рукоятки в координатах пути. Поворот такой же,
+	# как у штанги в world/gantry.gd. Толкатель входит с борта +X.
+	var angle:=-PUSH_ANGLE*dir*pressure
+	var p:=Vector2(.262*dir,.18).rotated(angle)
+	return plate(i,dir)+Vector3(.119,p.y-.072,-p.x)
+
+func press_lever(i:int,dir:int,value:float)->void:
+	_press_id=i
+	_press_dir=dir
+	_press_time=run.d.elapsed
+	_press_value=clampf(value,.0,1.)
+
+func lever_pose(i:int,dir:int)->float:
+	var a:Dictionary=run.d.rail_frame
+	if a.get("base",-1)==i and a.get("dir",0)==dir:return 1.
+	if i!=_press_id or dir!=_press_dir:return .0
+	return maxf(.0,_press_value-maxf(.0,run.d.elapsed-_press_time-.019)*6.)
+
 static func tag(i:int,direction:int,mode:int)->String:
 	var last:=i+reach(i,mode)*direction
 	return ("Вперёд" if direction==1 else "Назад")+" до № %03d"%(last+1)
@@ -58,6 +86,17 @@ func needs(i:int,dir:int,mode:int)->int:
 	var count:=0
 	for k in range(reach(i,mode)+1):
 		if run.clear_fraction(i+k*dir)<1.:count+=1
+	return count
+
+# Чистый вагон из старой партии можно проехать. Раму останавливает
+# первая ещё не снятая оболочка за границей действующего допуска.
+func permitted(i:int,dir:int,mode:int)->int:
+	var count:=0
+	for k in range(reach(i,mode)+1):
+		var n:=i+k*dir
+		if run.clear_fraction(n)>=1.:continue
+		if Ch.locked(run.d,n):break
+		count+=1
 	return count
 
 func connection(i:int)->Dictionary:
@@ -101,7 +140,7 @@ func status(route,i:int,dir:int)->Dictionary:
 	if i not in POSTS or dir not in [-1,1] or run.d.riding>=0:return res
 	var a:Dictionary=run.d.rail_frame
 	if a.get("base",-1)==i and a.get("dir",0)==dir:
-		if a.mode in [8,9] and run.d.tool==17-a.mode and a.phase=="work" and run.d.tool in run.d.tools:
+		if a.mode in [8,9] and run.d.tool==17-a.mode and a.phase=="work" and run.d.tool in run.d.tools and not Ch.locked(run.d,a.base+a.step*a.dir):
 			if not route.detailed.has(i) or blocker(route,i,dir)!=Vector3.ZERO:
 				res.label="Снимите лёд с рукоятки"
 				return res
@@ -115,6 +154,9 @@ func status(route,i:int,dir:int)->Dictionary:
 	if n==0:
 		res.label="На этом плече чисто"
 		if mode!=8 and needs(i,dir,8)>0:res.label+="   ·   Дальше достанет «Эхо»"
+		return res
+	if permitted(i,dir,mode)==0:
+		res.label=STOPS.live
 		return res
 	var v:=connection(i)
 	if v.is_empty():
@@ -150,12 +192,39 @@ func toggle(game,i:int,dir:int)->bool:
 		var same:bool=a.base==i and a.dir==dir
 		stop(game.route,false)
 		if same:return true
-	var v:Dictionary=run.vehicle(info.vehicle)
-	run.d.rail_frame={"base":i,"dir":dir,"mode":info.mode,"vehicle":v.kind,"step":0,"slice":0,
+	return _launch(game,i,dir,info.vehicle,info.mode)
+
+func cab_mode()->int:
+	var tool:int=run.d.tool
+	return tool if tool in [8,9] and tool in run.d.tools else 0
+
+static func lever_at(hit:Dictionary,i:int)->int:
+	var part=hit.get("collider")
+	if not is_instance_valid(part) or part.get_meta("action","")!="rail_frame" or part.get_meta("device_id",-1)!=i:return 0
+	return part.get_meta("dir",0)
+
+func launch_from_cab(game,i:int,dir:int)->bool:
+	# Кабина достаёт один из двух настоящих рычагов. При конкуренции
+	# за магистраль не прерываем уже отданное задание. На месте остаётся
+	# возможность лично подключить к тому же рычагу второй привод.
+	if i<100 or i not in POSTS or dir not in [-1,1] or not run.d.rail_frame.is_empty():return false
+	if _press_id!=i or _press_dir!=dir or _press_value<1. or _press_time!=run.d.elapsed:return false
+	if game.ui.page!="" or run.d.riding not in [4,5] or game.fleet.pilot.active():return false
+	var v:Dictionary=run.vehicle(run.d.riding)
+	if v.is_empty() or not v.active or v.pos.x<=.0 or absf(v.pos.z+C.STEP*i)>RANGE_M:return false
+	if run.d.shift.get("kind",-1)==v.kind or run.intake_space(v)<.001 or absf(game.fleet.speed)>.26:return false
+	var mode:=cab_mode()
+	if permitted(i,dir,mode)==0 or not game.route.detailed.has(i) or game.route.fields[i].is_rebuilding():return false
+	if blocker(game.route,i,dir)!=Vector3.ZERO or lever_at(game.player.look_ray(CAB_REACH),i)!=dir:return false
+	return _launch(game,i,dir,v.kind,mode)
+
+func _launch(game,i:int,dir:int,vehicle:int,mode:int)->bool:
+	if permitted(i,dir,mode)<=0:return false
+	run.d.rail_frame={"base":i,"dir":dir,"mode":mode,"vehicle":vehicle,"step":0,"slice":0,
 		"left":.0,"phase":"work","kg":.0,"count":0,"pos":-i*C.STEP+8.*dir}
 	run.sound.emit("switch")
 	game.audio.play("steam",1.,-12.)
-	run.notify("Рама   ·   "+tag(i,dir,info.mode)+"   →   «"+("Борей" if v.kind==4 else "Вихрь")+"»","good")
+	run.notify("Рама   ·   "+tag(i,dir,mode)+"   →   «"+("Борей" if vehicle==4 else "Вихрь")+"»","good")
 	return true
 
 func stop(route,done:bool)->void:
@@ -179,6 +248,7 @@ func slack(a:Dictionary,v:Dictionary)->float:
 	return RANGE_M+run.value("transfer")+minf(offset,C.STEP*reach(a.base,a.mode)-offset)
 
 func _condition(a:Dictionary,v:Dictionary)->String:
+	if Ch.locked(run.d,a.base+a.dir*a.step):return "live"
 	if v.is_empty() or not v.active:return "missing"
 	if v.pos.x<0. or slack(a,v)<0.:return "away"
 	if run.intake_space(v)<.001:return "stock"

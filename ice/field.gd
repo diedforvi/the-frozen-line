@@ -686,7 +686,14 @@ func _subtract(position: Vector3, radii: Vector3, capacity: float,
 	dirty_low = start - Vector3i.ONE
 	dirty_high = end + Vector3i.ONE
 	dust_changes.clear()
-	removed += _collect_dust(prior,dirty_low if first==0 else dirty_low.max(Vector3i(0,0,first)),dirty_high,maxf(.0,budget-removed))
+	# Открытая кромка в старой партии может заканчиваться единственной
+	# точкой. Если у неё сняли последнего соседа, сразу показываем её
+	# как кристалл. Нулевой лимит сохраняет массу за ограждением.
+	var editable := dirty_low
+	if first > 0 and dirty_low.z < first:
+		_collect_dust(prior,dirty_low,Vector3i(dirty_high.x,dirty_high.y,first-1),.0)
+		editable.z = first
+	removed += _collect_dust(prior,editable,dirty_high,maxf(.0,budget-removed))
 	var kg := minf(capacity, minf(left_kg, removed * SAMPLE_MASS))
 	left_kg = maxf(0.0, left_kg - kg)
 	modified = true

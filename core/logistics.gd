@@ -156,7 +156,7 @@ func cargo(point:Vector3,dist:float=6.) -> Dictionary:
 			dist=len
 	return found
 
-func unload(s:Dictionary,collect:bool=true,near_car:bool=true) -> float:
+func unload(s:Dictionary,collect:bool=true,near_car:bool=true,post:int=-1) -> float:
 	var kg:=0.
 	var paid:=-1
 	var full:bool=S.weight(run.d.bag)>=run.value("bag")-.002
@@ -167,7 +167,11 @@ func unload(s:Dictionary,collect:bool=true,near_car:bool=true) -> float:
 	kg+=S.move_stock(run.d.bag,s.stock,run.intake_space(s))
 	var carried:=kg
 	if full or carried>.0:S.Notes.dropped(run,carried,full,incoming,S.weight(run.d.bag))
-	if near_car and not s.has("vehicle"):
+	if post>=0 and run.d.riding>=0 and not s.has("vehicle"):
+		var truck:Dictionary=run.vehicle(run.d.riding)
+		if not truck.is_empty() and S.Chapter.RouteLine.drop_at(run.d,truck.pos)==post:
+			kg+=S.move_stock(truck.stock,s.stock,run.intake_space(s))
+	elif near_car and not s.has("vehicle"):
 		var v:Dictionary=run.vehicle(run.d.riding) if run.d.riding>=0 else cargo(s.pos,8.5)
 		if not v.is_empty() and v.pos.distance_to(s.pos)<9.:
 			kg+=S.move_stock(v.stock,s.stock,run.room(s))
@@ -213,6 +217,10 @@ func port_station(index:int) -> Dictionary:
 	var kinds:=[0,1] if C.car(index) in [2,3] else [0]
 	var receiver:=nearest(source,kinds,115. if run.d.discoveries.has(99) else 45.,true)
 	if receiver.is_empty(): receiver=nearest(source,kinds,115. if run.d.discoveries.has(99) else 45.)
+	if index==S.Chapter.Wire.OFFICE and S.Chapter.Wire.assigned(run.d.chapter,index) and (receiver.is_empty() or run.intake_space(receiver)<=.0001):
+		# В узловой почте внутренний лоток и раструб у входа — один тракт.
+		var return_line:=port_station(0)
+		if not return_line.is_empty() and (receiver.is_empty() or run.intake_space(return_line)>.0001):return return_line
 	return receiver
 
 func post(point:Vector3) -> bool:
@@ -374,7 +382,7 @@ func _drill(s:Dictionary,dt:float,allow_hit:bool) -> bool:
 	net.redirect(s)
 	s.phase="work"
 	var i:int=s.target
-	if i==S.Chapter.ENGINE and run.d.chapter.crew_hold:
+	if S.Chapter.waiting(run.d,i):
 		if S.weight(s.stock)>.0001:s.phase="unload"
 		else:
 			s.wait=.55

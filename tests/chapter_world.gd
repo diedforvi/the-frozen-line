@@ -22,7 +22,7 @@ func point(p:Vector3,q:Vector3,tag:String)->void:
 
 func go()->void:
 	var args:=OS.get_cmdline_user_args()
-	folder="res://.cache/episode/views/"+("field" if args.is_empty() else args[0].validate_filename())+"/"
+	folder="res://.cache/contact140/views/"+("field" if args.is_empty() else args[0].validate_filename())+"/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	scene=load("res://main.tscn").instantiate()
 	scene.test_mode=true
@@ -41,7 +41,7 @@ func go()->void:
 	check("обход" in scene.prompt() and pl.hands.inspect_item,"план обхода виден")
 	await point(p,Vector3(1.7,2.,5.8),"paper")
 	check(not v.ribbon,"лента в начале")
-	for i in [0,31]:
+	for i in [0,6,20,31,65,99]:
 		scene.route.mine(i,Vector3(0,2.,-20*i),Vector3.ONE*22.,1.e6,"bot")
 		run.car_data(i).open=true
 		scene.route.refresh_car(i)
@@ -67,6 +67,13 @@ func go()->void:
 	check(pl.cross.get("collider")!=null and pl.cross.collider.get_meta("action","")=="handset" and pl.cross.collider.get_meta("device_id")==1,"дальний доступен")
 	await point(center+Vector3(.09,.97,-5.95),center+scene.route.cars[31].L.latch(4),"secret")
 	check(pl.cross.get("collider")!=null and pl.cross.collider.get_meta("action","")=="secret","рычаг доступен")
+	Ch.finish(run.d,"phone",false)
+	var post:=Vector3(.0,.0,-1980.)
+	var service=scene.route
+	await point(post+Vector3(.0,.97,5.91),post+Vector3(-1.,2.44,5.85),"office")
+	for j in 2:
+		await point(post+Vector3(.11,.97,5.91),service.services[99].clue.jack_point(j),"socket%d"%j)
+		check(pl.cross.get("collider")!=null and pl.cross.collider.get_meta("action","")=="patch_jack" and pl.cross.collider.get_meta("device_id")==j,"доступна розетка %d"%j)
 	await point(Vector3(5.15,.09,-9986.28),Vector3(3.26,1.58,-9987.65),"stop")
 	print("Проверок ",good," ошибок ",bad)
 	scene.queue_free()

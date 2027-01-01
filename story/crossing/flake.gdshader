@@ -34,5 +34,6 @@ void fragment(){
 	float r=length(UV*2.-1.);
 	ALBEDO=tint;
 	vec2 hole=(SCREEN_UV*2.-1.)*vec2(1.43,.93);
+	hole.x*=max(1.,VIEWPORT_SIZE.x*(9./16.)/VIEWPORT_SIZE.y);
 	ALPHA=value*(1.-smoothstep(.147,.978,r))*(1.-finder*smoothstep(.873,1.12,length(hole)));
 }

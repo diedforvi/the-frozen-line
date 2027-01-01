@@ -1,0 +1,153 @@
+{
+  "method": "Раздельные тестовые профили. Стартовый бюджет 18 млн ₽ и 60 кристаллов, подготовленные позиции. Техника покупается через игровые функции. Сюжетные действия и добыча с нуля. Герой у № 151 во время поиска. Статистика по тактам физики 60 Гц.",
+  "runs": [
+    {
+      "package": "mac",
+      "frame_capture": false,
+      "machines": 7,
+      "reloads": 5,
+      "stamps_found": 6,
+      "earliest_car": 7,
+      "earliest_active_s": 16.216666666667,
+      "earliest_fraction": 0.584334021133592,
+      "traces_before_first_clear": 6,
+      "held_at_500": null,
+      "visits": [
+        {
+          "car": 1,
+          "active_s": 39.8833333333324,
+          "cleared": 7
+        },
+        {
+          "car": 32,
+          "active_s": 48.4333333333319,
+          "cleared": 7
+        },
+        {
+          "car": 100,
+          "active_s": 53.7333333333316,
+          "cleared": 7
+        }
+      ],
+      "prizes": 7,
+      "prizes_rub": 2286.0,
+      "checks": 174,
+      "max_error_kg": 8.73114913702011e-11,
+      "water_error_l": 0.0,
+      "active_s": 54.8333333333315,
+      "taken_kg": 155871.028028703,
+      "sold_l": 155871.028028703
+    },
+    {
+      "package": "windows",
+      "frame_capture": false,
+      "machines": 7,
+      "reloads": 5,
+      "stamps_found": 6,
+      "earliest_car": 7,
+      "earliest_active_s": 16.216666666667,
+      "earliest_fraction": 0.584334021133592,
+      "traces_before_first_clear": 6,
+      "held_at_500": null,
+      "visits": [
+        {
+          "car": 1,
+          "active_s": 39.8833333333324,
+          "cleared": 7
+        },
+        {
+          "car": 32,
+          "active_s": 48.4333333333319,
+          "cleared": 7
+        },
+        {
+          "car": 100,
+          "active_s": 53.7333333333316,
+          "cleared": 7
+        }
+      ],
+      "prizes": 7,
+      "prizes_rub": 2286.0,
+      "checks": 174,
+      "max_error_kg": 8.73114913702011e-11,
+      "water_error_l": 0.0,
+      "active_s": 54.8333333333315,
+      "taken_kg": 155871.028028703,
+      "sold_l": 155871.028028703
+    },
+    {
+      "package": "mac",
+      "frame_capture": false,
+      "machines": 8,
+      "reloads": 6,
+      "stamps_found": 6,
+      "earliest_car": 7,
+      "earliest_active_s": 16.216666666667,
+      "earliest_fraction": 0.584334021133592,
+      "traces_before_first_clear": 6,
+      "held_at_500": 0.882520728820152,
+      "visits": [
+        {
+          "car": 1,
+          "active_s": 46.133333333332,
+          "cleared": 7
+        },
+        {
+          "car": 32,
+          "active_s": 54.6833333333315,
+          "cleared": 7
+        },
+        {
+          "car": 100,
+          "active_s": 59.9833333333312,
+          "cleared": 7
+        }
+      ],
+      "prizes": 8,
+      "prizes_rub": 3697.0,
+      "checks": 216,
+      "max_error_kg": 8.73114913702011e-11,
+      "water_error_l": 0.0,
+      "active_s": 67.8499999999974,
+      "taken_kg": 213866.877682014,
+      "sold_l": 213866.877682014
+    },
+    {
+      "package": "windows",
+      "frame_capture": true,
+      "machines": 8,
+      "reloads": 6,
+      "stamps_found": 6,
+      "earliest_car": 7,
+      "earliest_active_s": 16.216666666667,
+      "earliest_fraction": 0.584334021133592,
+      "traces_before_first_clear": 6,
+      "held_at_500": 0.882520728820152,
+      "visits": [
+        {
+          "car": 1,
+          "active_s": 46.133333333332,
+          "cleared": 7
+        },
+        {
+          "car": 32,
+          "active_s": 54.7166666666648,
+          "cleared": 7
+        },
+        {
+          "car": 100,
+          "active_s": 60.0499999999979,
+          "cleared": 7
+        }
+      ],
+      "prizes": 8,
+      "prizes_rub": 3697.0,
+      "checks": 216,
+      "max_error_kg": 8.73114913702011e-11,
+      "water_error_l": 0.0,
+      "active_s": 67.9166666666641,
+      "taken_kg": 213866.877682014,
+      "sold_l": 213866.877682014
+    }
+  ]
+}

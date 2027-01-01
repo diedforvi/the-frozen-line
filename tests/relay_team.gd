@@ -54,7 +54,7 @@ func go():
 	run=scene.run
 	ui=scene.ui
 	var suffix:=str(root.size.y) if metal else "logic"
-	folder="res://.cache/relay_"+suffix+"/"
+	folder="res://.cache/contact140/relay_"+suffix+"/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	run.save_path="user://relay_advanced_"+suffix+".sav"
 	scene.begin(false)
@@ -97,6 +97,10 @@ func go():
 	await exit_checks()
 
 func team():
+	# Стенд дальности начинается после № 001. Серия № 007–009 в открытом районе.
+	S.Chapter.note_edge(run.d,true)
+	S.Chapter.finish(run.d,"switch",true)
+	scene.route.release_head()
 	install(3,5,Vector3(7.85,.0,-121.))
 	install(4,3,Vector3(7.7,.0,-117.))
 	var tests:={}
@@ -181,15 +185,42 @@ func far_end():
 	buy("relay_skip")
 	resume()
 	line.drill_contact.connect(struck)
+	var waited:=false
 	for k in range(1250):
 		for n in 12:await physics_frame
 		var s:=machine(6)
 		if k%14==0:check_total()
+		if s.phase=="permit" and not waited:
+			waited=true
+			var fraction:float=run.clear_fraction(499)
+			check(fraction>0. and fraction<1. and S.Chapter.held(run.d) and run.d.chapter.crew_hold,"реальная остановка у связи")
+			check(s.active and s.target==499 and s.zone==499 and S.weight(s.stock)<.0001,"в ожидании груз сдан, заказ сохранён")
+			var extracted:float=run.d.mined
+			record("Ожидание у %.3f%%"%[100.*fraction])
+			resume()
+			await spin(117)
+			check(run.clear_fraction(499)==fraction and machine(6).phase=="permit" and absf(run.d.mined-extracted)<.00001,"после загрузки неприкосновенная часть цела")
+			# Настоящий допуск в полном походе. Здесь выдаём проверенные
+			# действия, не меняя ни занятость, ни состояние автоматики.
+			var v:Dictionary=run.d.chapter
+			check(v.panel,"подключение у № 001 сохранилось")
+			for i in [6,20,52]:S.Chapter.expose(run.d,i,"bot")
+			S.Chapter.finish(run.d,"phone",true)
+			check(S.Chapter.held(run.d) and v.crew_hold,"звонка недостаточно для доступа")
+			v.receiver=1
+			S.Chapter.finish(run.d,"exchange",true)
+			check(v.crew_hold and not S.Chapter.may_start(run.d),"проверка продолжается за узловой почтой")
+			preload("res://tests/line_fixture.gd").clearances(run.d)
+			scene.route.release_head()
+			check(not v.crew_hold and S.Chapter.may_start(run.d),"теперь продолжение разрешено")
+			resume()
+			continue
 		if s.zone==498:
 			record("Найден пропуск перед локомотивом")
 			s.extend=false
 			resume()
 			break
+	check(waited,"остановка и возобновление проверены")
 	print("На крыше ",ceiling_hits," выемок, максимальная высота ",max_height)
 	check(ceiling_hits>0 and run.enabled("relay_roof"),"верхний захват")
 	check(machine(6).zone==498 and machine(6).target==498 and run.clear_fraction(499)==1.,"после № 500 назначен № 499")

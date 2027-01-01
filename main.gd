@@ -49,6 +49,7 @@ var frame_idx:=0
 var rebuilt:=false
 const Director=preload("res://story/director.gd")
 var chapter:=Director.new()
+var dispatch:=preload("res://story/dispatcher.gd").new()
 
 func _ready() -> void:
 	get_tree().auto_accept_quit=false
@@ -70,6 +71,7 @@ func _ready() -> void:
 	run.sound.connect(audio.cue)
 	add_child(chapter)
 	chapter.install(self)
+	dispatch.install(self)
 	add_child(view)
 	view.far=496.
 	view.current=true
@@ -87,6 +89,7 @@ func _world() -> void:
 
 func _clear_world() -> void:
 	chapter.reset()
+	dispatch.reset()
 	for e in events.values(): e.queue_free()
 	events.clear()
 	logistics=null
@@ -158,6 +161,8 @@ func begin(restore:bool=false,prologue:bool=false) -> bool:
 	close_menu()
 	if restore and not run.d.chapter.film.is_empty():
 		chapter.resume()
+	elif restore and run.d.chapter.line.offline:
+		dispatch.open("",true)
 	elif not restore and prologue:
 		chapter.start("intro")
 	elif not restore:
@@ -177,6 +182,7 @@ func configure() -> void:
 func save_game() -> bool:
 	if not playing or not player or ui.page=="cinema": return false
 	route.store()
+	dispatch.bookmark()
 	run.d.player=player.position
 	run.d.yaw=player.yaw
 	run.d.pitch=player.pitch
@@ -211,20 +217,54 @@ func safe_spot(i:int) -> Vector3:
 func can_travel(i:int) -> bool:
 	return i>=0 and i<500 and (i<=run.d.best or i==0 or run.d.mods.has("post") or run.d.cleared==500)
 
-func travel(i:int) -> void:
-	if not can_travel(i):
+# Возвращаемся в кабину только по явной команде. Если за время
+# вылазки этой машине поручили смену, оставляем её на маршруте.
+func parked_for_case() -> int:
+	var v:Dictionary=run.d.chapter
+	var k:int=v.get("parked",-1)
+	if k<0 or v.return_to<0 or run.d.riding>=0:return -1
+	var car:Dictionary=run.vehicle(k)
+	if car.is_empty() or not car.active or fleet.pilot.shift.assigned(k):return -1
+	if C.index_at(car.pos.z)!=v.return_to:return -1
+	return k
+
+# Узловая станция видит машину, даже когда ближайший участок
+# выгружен. Сам транспорт не телепортируется и не принимает груз.
+func beacon_vehicle()->Dictionary:
+	var v:Dictionary=run.d.chapter
+	var k:int=v.get("beacon",-1)
+	if k<0 or run.d.riding>=0 or not v.exchange:return {}
+	var car:Dictionary=run.vehicle(k)
+	if car.is_empty() or not car.active or fleet.pilot.shift.assigned(k):return {}
+	if not can_travel(C.index_at(car.pos.z)):return {}
+	return car
+
+func return_by_beacon()->void:
+	var car:=beacon_vehicle()
+	if car.is_empty():return
+	if car.kind==parked_for_case():
+		run.d.chapter.return_to=-1
+		run.d.chapter.parked=-1
+	travel(C.index_at(car.pos.z),car.kind)
+
+func travel(i:int,board:int=-1,on_duty:=false) -> void:
+	if i<0 or i>=500:return
+	if not can_travel(i) and not on_duty:
 		run.d.marker=i
 		close_menu()
 		run.notify("Вагон отмечен на пути")
 		return
 	if run.d.riding>=0: fleet.dismount()
 	var p:=safe_spot(i)
+	if board>=0:p=run.vehicle(board).pos
+	if C.index_at(player.position.z)!=i:ui.leave_receiver()
 	player.warp(p,signf(p.x)*1.49,.0)
 	route.sync(p,.15,true)
 	run.d.player=p
 	run.visit(i)
 	close_menu()
 	fleet.refresh()
+	if board>=0:fleet.mount(board)
 
 func visit_quarry(shape:int=-1,kind:int=-1) -> bool:
 	if not playing or not run.d.won: return false
@@ -256,6 +296,7 @@ func visit_quarry(shape:int=-1,kind:int=-1) -> bool:
 	return true
 
 func open_menu(which:String,focus:int=-1) -> void:
+	if ui.page=="line" and which!="line":dispatch.left()
 	if which in ["settings","help"] and ui.page in ["pause","title"]: paused_from=ui.page
 	if playing and ui.page=="": paused_from=""
 	if ui.page=="dialogue" and which!="dialogue":_leave_talk()
@@ -270,6 +311,7 @@ func open_menu(which:String,focus:int=-1) -> void:
 	if which=="dialogue":_conversation_view()
 
 func close_menu() -> void:
+	if ui.page=="line" and not dispatch.mode.is_empty():dispatch.left()
 	if not playing:
 		ui.show_page("title")
 		return
@@ -313,9 +355,18 @@ func menu_command(act:String,_data:Variant=null) -> void:
 	if chapter.cinematic:
 		chapter.command(act)
 		return
+	if act=="connect":
+		dispatch.open()
+		return
+	if ui.page=="line":
+		if act=="back":dispatch.close()
+		elif act.begins_with("line_"):dispatch.cmd(act,_data)
+		return
 	match act:
 		"casebook":open_menu("casebook")
 		"watch":chapter.start(_data,true)
+		"case_note":chapter.examine()
+		"return_vehicle":return_by_beacon()
 		"case_pin":
 			S.Chapter.track(run.d,not run.d.chapter.pinned or run.d.assignment>=0)
 			if run.d.chapter.pinned:close_menu()
@@ -323,23 +374,27 @@ func menu_command(act:String,_data:Variant=null) -> void:
 			var target:=S.Chapter.target(run.d)
 			if target<0:return
 			S.Chapter.track(run.d,true)
-			if run.d.riding>=0:
-				run.d.marker=target
-				close_menu()
-				run.notify("Точка дела отмечена на карте")
-			else:
-				var origin:=C.index_at(player.position.z)
-				var back:int=run.d.chapter.return_to
-				# При двух последовательных поездках по делу запоминаем
-				# исходный участок работ, а не промежуточную пересадку.
-				if origin!=target and can_travel(target) and (back==origin or not can_travel(back)):
-					run.d.chapter.return_to=origin
-				travel(target)
+			if can_travel(target) and ui.page=="casebook":
+				dispatch.visit(target)
+				return
+			var origin:=C.index_at(player.position.z)
+			var back:int=run.d.chapter.return_to
+			# К очередной улике можно поехать с предыдущей. Обратный
+			# адрес остаётся у места работы, включая припаркованную машину.
+			if can_travel(target) and (run.d.riding>=0 or origin!=target and (back==origin or not can_travel(back))):
+				run.d.chapter.return_to=origin
+				run.d.chapter.parked=run.d.riding
+			travel(target)
 		"case_return":
+			if not run.d.chapter.line.base.is_empty() and dispatch.present():
+				dispatch.back()
+				return
 			var previous:int=run.d.chapter.return_to
 			if can_travel(previous) and run.d.riding<0:
+				var board:=parked_for_case()
 				run.d.chapter.return_to=-1
-				travel(previous)
+				run.d.chapter.parked=-1
+				travel(previous,board)
 		"new":
 			if run.has_save(): open_menu("confirm")
 			else: begin(false,true)
@@ -403,6 +458,13 @@ func _input(e:InputEvent) -> void:
 			else: open_menu("pause")
 		else: menu_command("back")
 		return
+	if playing and ui.page in ["","casebook","pause","line"] and e.is_action_pressed("dispatch"):
+		if ui.page=="line":dispatch.close()
+		else:dispatch.open()
+		return
+	if playing and ui.page=="line":
+		if not dispatch.key(e):ui.click(e)
+		return
 	if playing and ui.page not in ["cinema","victory","pause","settings","dialogue"]:
 		for pair in [["pack","pack"],["store","tools"],["map","map"],["tech","vehicles"],["factory","factory"],["worklog","orders"]]:
 			if e.is_action_pressed(pair[0]):
@@ -410,7 +472,7 @@ func _input(e:InputEvent) -> void:
 				# нарядов сохраняется прямой вход с соседних вкладок.
 				if ui.page==pair[1] or ui.SCOPE.get(ui.page,ui.page)==pair[1] or (pair[0]=="worklog" and ui.page in ["station_book","casebook"]):close_menu()
 				else:
-					if pair[0]=="worklog" and (run.d.chapter.return_to>=0 or run.d.assignment<0 and run.d.chapter.pinned or
+					if pair[0]=="worklog" and (run.d.assignment<0 and (run.d.chapter.return_to>=0 or run.d.chapter.pinned) or
 						(C.index_at(player.position.z)==S.Chapter.ENGINE and (run.d.chapter.crew_hold or run.d.cleared==C.COUNT and not S.Chapter.may_start(run.d)))):open_menu("casebook")
 					else:open_menu(pair[1])
 					if pair[0]=="map" and player.position.x>10. and absf(player.position.z)<48. and route.land.station and run.d.riding<0:
@@ -514,6 +576,15 @@ func interact() -> void:
 		return
 	var h:Dictionary=player.cross
 	var tag:String=h.collider.get_meta("action","") if not h.is_empty() else ""
+	if tag=="line_post":
+		dispatch.on_target(h.collider.get_meta("device_id"))
+		return
+	if tag=="patch_jack":
+		chapter.jack(h.collider.get_meta("device_id"))
+		return
+	if tag=="wire_bay":
+		chapter.inspect_bay(h.collider.get_meta("device_id"))
+		return
 	if tag=="handset":
 		chapter.phone(h.collider.get_meta("device_id")==1)
 		return
@@ -543,9 +614,9 @@ func interact() -> void:
 					car.refresh()
 					route.check_ramp(i)
 					if car.ramp_blocked():
-						run.notify("Расчистите лёд под дверью","warn")
+						run.notify(S.Power.RAMP_ICE,"warn")
 					elif S.Waybill.first_ramp(run,i): pass
-					elif route.fields[i].is_clear(): run.notify("Дверь открыта")
+					elif route.fields[i].is_clear() or route.fields[i].is_rebuilding() or player.doorway.passage_free(player,i): run.notify("Дверь открыта")
 					elif run.d.tool==1: run.notify(prefs.label("secondary")+" скребка · снимите лёд по краям и над головой")
 					else: run.notify("Дверь открыта · освободите весь проём")
 					return
@@ -563,9 +634,11 @@ func interact() -> void:
 				run.notify("Открыт потайной отсек","good")
 			"ignition":
 				if i!=499: run.notify("Пусковой ключ в головной кабине № 500")
+				elif not run.d.chapter.line.doors and not run.d.won:
+					dispatch.check_gates()
 				elif not S.Chapter.may_start(run.d):
 					S.Chapter.track(run.d,true)
-					run.notify(S.Chapter.objective(run.d)+"   ·   "+prefs.label("worklog")+"   Дело Ильи")
+					dispatch.open()
 				elif run.d.cleared==C.COUNT: launch()
 				else: run.notify("Осталось освободить %d вагонов" % (500-run.d.cleared))
 		route.refresh_car(i)
@@ -651,8 +724,19 @@ func prompt(proposal:Dictionary={}) -> String:
 			if state.hint!="":return state.hint
 			return prefs.label("map")+"   Маршрут     "+prefs.label("north")+"   Взять управление"
 		var msg:String=e+"Выйти     "+prefs.label("transfer")+"   Груз"
+		if fleet.comb.hood.active:
+			return prefs.label("jump")+" + "+prefs.label("secondary")+"   Держать кожух     "+prefs.label("sprint")+"   Глубокий рез"
 		if fleet.comb.held:
 			return prefs.label("west")+"  /  "+prefs.label("east")+"    Ведите по рейке     "+prefs.label("jump")+" + "+prefs.label("secondary")+"    Удерживать"
+		if S.Chapter.RouteLine.drop_at(run.d,player.position)>=0 and not logistics.port_station(0).is_empty():msg=e+"Выйти     "+prefs.label("transfer")+"   Почта Заречья"
+		if not fleet.tandem.info.is_empty():
+			var joint:Dictionary=fleet.tandem.info
+			if (joint.working or joint.inside) and absf(fleet.speed)>joint.limit:
+				return "Сбавьте скорость   ·   Не хватит длины рукава"
+			if joint.working:return "Скоба работает   ·   Держитесь рядом со стыком"
+			if joint.inside and (joint.left<1. or joint.right<1.):
+				return msg+"     "+prefs.label("primary")+" + "+prefs.label("secondary")+"   Парная скоба"
+		if run.d.riding>=3 and S.Chapter.RouteLine.warm(run.d,C.index_at(player.position.z)):return msg+"     "+prefs.label("secondary")+"   Прогрев крыши"
 		if run.d.riding>=3: msg+="     "+prefs.label("primary")+"   Расчистка     "+prefs.label("secondary")+"   Крыша"
 		msg+=logistics.heat.hint(run.d.riding,prefs.label("primary"),prefs.label("sprint"))
 		return msg
@@ -662,11 +746,33 @@ func prompt(proposal:Dictionary={}) -> String:
 	var full:bool=bag>=run.value("bag")-.002
 	var action_name:String=player.cross.collider.get_meta("action","") if not player.cross.is_empty() else ""
 	if action_name=="rescue_sheet":return "Синим отмечен обход спасателей   ·   Для отправки нужно снять лёд"
+	if action_name=="line_post":
+		var unit:int=player.cross.collider.get_meta("device_id")
+		if not run.d.chapter.line.pieces.has(unit):return "У прибора ещё лёд"
+		return e+S.Chapter.RouteLine.OBJECTS[unit]
+	if action_name=="patch_jack":
+		if not _in_saloon(99):return "Коммутатор внутри почты"
+		var socket:int=player.cross.collider.get_meta("device_id")
+		if run.d.chapter.exchange:return e+"Прослушать запись"
+		if socket in S.Chapter.Wire.TAPE_KEYS:
+			var tape:int=S.Chapter.Wire.TAPE_KEYS[socket]
+			return e+"Выбрать метку   ·   "+S.Chapter.Wire.tape_label(tape)
+		return e+"Гнездо «Иней»   ·   Вставить штекер"
+	if action_name=="wire_bay":
+		var post:int=player.cross.collider.get_meta("device_id")
+		var text:String=S.Chapter.Wire.describe(run.d.chapter,post)
+		var load_ice:=Unload.action(self,offer,bag)
+		if post in [31,99]:
+			if load_ice!="":return load_ice
+			if not S.Chapter.Wire.assigned(run.d.chapter,post):return text
+			return "Приём открыт   ·   "+prefs.label("transfer")+"   Лёд в почтовый рукав"
+		if post in [20,65] and full and load_ice!="":return load_ice+"     "+e+text
+		return e+text
 	if action_name=="handset":
 		if not _in_saloon(31):return "Аппараты внутри ресторана"
 		var far:bool=player.cross.collider.get_meta("device_id")==1
 		if run.d.chapter.answer and far:return e+"Вспомнить разговор"
-		return e+("Дальняя линия" if far else "Местная линия")+"   ·   Снять трубку"
+		return e+"Снять трубку   ·   "+("Ресторан II" if far else "Ресторан I")
 	if action_name=="breaker" and player.cross.collider.get_meta("car_id")==0 and _in_saloon(0) and not run.d.chapter.panel:
 		return e+"Проверить аварийный свет"
 	var transfer_hint:=Unload.action(self,offer,bag)
@@ -674,7 +780,7 @@ func prompt(proposal:Dictionary={}) -> String:
 		var special:String=player.miner.special_hint()
 		if special!="" and (not full or run.d.tool==9):return special
 	if full and transfer_hint!="" and (action_name in ["","works","mailport"] or player.target_ramp or player.doorway.point!=Vector3.ZERO):return transfer_hint
-	if offer.type in ["door","side"] and action_name=="" and not player.target_ramp and player.doorway.point==Vector3.ZERO and transfer_hint!="":return transfer_hint
+	if offer.type in ["door","side","wire"] and action_name=="" and not player.target_ramp and player.doorway.point==Vector3.ZERO and transfer_hint!="":return transfer_hint
 	if prefs.opts.hints and run.d.objective and bag>=run.value("bag")*.86 and offer.type=="haul":
 		return transfer_hint
 	if prefs.opts.hints and run.d.objective and not full and player.side_focus and is_instance_valid(player.coupling):
@@ -745,7 +851,9 @@ func prompt(proposal:Dictionary={}) -> String:
 			"bonus": return e+"Открыть тайник"
 			"docket": return e+S.Jobs.label(run.d,id) if _in_saloon(id) else "Войдите в вагон"
 			"event": return e+"Поднять потерянную почту"
-			"ignition": return e+("Повторить отправление" if id==499 and run.d.ride_played else "Повернуть ключ")
+			"ignition":
+				if not run.d.won and not run.d.chapter.line.doors:return e+"Ключ   ·   Первое положение"
+				return e+("Повторить отправление" if id==499 and run.d.ride_played else "Ключ   ·   Ход")
 			"vehicle": return e+"Сесть     "+prefs.label("transfer")+"   В кузов"
 			"works":
 				var s=run.station(id)
@@ -753,8 +861,9 @@ func prompt(proposal:Dictionary={}) -> String:
 				if s.kind<=1 and s.active: return _station_hint(s,e)
 				return e+"Управление   ·   "+C.BUILD[s.kind][0]
 		if body.has_meta("ice_id"):
-			if body.get_meta("ice_id")==499 and S.Chapter.held(run.d) and (run.d.chapter.crew_hold or hit.position.z<=-9987.65):
-				return "Ограждение   ·   "+prefs.label("worklog")+"   Дело Ильи"
+			var unit:int=body.get_meta("ice_id")
+			if S.Chapter.locked(run.d,unit) and (S.Chapter.waiting(run.d,unit) or hit.position.z+20.*unit<=S.Chapter.RouteLine.LIMIT):
+				return "Кабель под током   ·   "+prefs.label("dispatch")+"   Связь с бригадой"
 			if S.weight(run.d.bag)>=run.value("bag")-.002:
 				if run.d.mods.get("swift",false) and run.d.swift.active:
 					if logistics.swarm.units().size()>1 and logistics.swarm.available()==0: return "Все дроны в пути"
@@ -765,7 +874,7 @@ func prompt(proposal:Dictionary={}) -> String:
 			if player.camera.global_position.distance_to(hit.position)>run.range_of(run.d.tool): return "Подойдите ближе"
 			var car_id:int=body.get_meta("ice_id")
 			if prefs.opts.hints and run.d.cars.get(car_id,{}).get("open",false) and absf(hit.position.z+20.*car_id-5.8)<1.55:
-				if route.ramp_blocked(car_id): return "Расчистите лёд под дверью"
+				if route.ramp_blocked(car_id): return S.Power.RAMP_ICE
 				if run.d.tool==1 and edge.point!=Vector3.ZERO: return prefs.label("secondary")+"   Вертикальный шов   ·   освободите края проёма"
 			if prefs.opts.hints and run.d.objective and run.d.hits<3: return prefs.label("primary")+"   Сколоть лёд"
 			if prefs.opts.hints and run.d.objective and run.d.tool==1 and run.d.finds==0 and absf(hit.position.z+20.*car_id-5.8)<1.12:
@@ -832,6 +941,9 @@ func _event_tick(dt:float) -> void:
 
 func launch() -> void:
 	if not playing or run.d.cleared!=C.COUNT or departure or not S.Chapter.may_start(run.d): return
+	if not run.d.won and not run.d.chapter.line.doors:
+		dispatch.check_gates()
+		return
 	run.d.won=true
 	run.notify("«Полярная стрела» отправляется","good")
 	save_game()
@@ -862,7 +974,8 @@ func finish_ride() -> void:
 	player.collision_mask=3
 	player.camera.current=true
 	run.d.ride_played=true
-	open_menu("victory")
+	if run.d.chapter.line.credits or (run.d.chapter.line.old_run and S.Chapter.step(run.d)<S.Chapter.RouteLine.LAST):open_menu("victory")
+	else:dispatch.open("last")
 	save_game()
 
 func _physics_process(dt:float) -> void:
@@ -895,6 +1008,7 @@ func _process(dt:float) -> void:
 		return
 	if not route:return
 	chapter.update(dt)
+	dispatch.tick(dt)
 	if ui.page=="cinema":
 		_film(dt)
 		return
@@ -912,11 +1026,18 @@ func _exit_clean() -> void:
 	set_physics_process(false)
 	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	chapter.sound.hush()
+	dispatch.foley.stop()
 	audio.disabled=true
 	for p in audio.get_children():
 		if p is AudioStreamPlayer:
 			p.stop()
 			p.stream=null
-	await get_tree().create_timer(.12).timeout
+	# Микшер отдаёт каналы в реальном времени. Ускоренная физика или
+	# пропуск рендера успевают завершить игровой таймер раньше аудиопотока.
+	var until:=Time.get_ticks_msec()+120
+	await get_tree().create_timer(.12,true,false,true).timeout
+	while Time.get_ticks_msec()<until:
+		OS.delay_msec(2)
+		await get_tree().process_frame
 	get_tree().quit()
 

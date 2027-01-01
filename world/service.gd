@@ -26,13 +26,18 @@ var package
 var desk
 var side_post
 var clue
+var junction
 const Desk=preload("res://world/desk.gd")
 
 func install(session,k:int) -> void:
 	run=session
 	state=run.car_data(k)
 	index=k
-	if k in [0,31,499]:
+	if k>=0:
+		junction=preload("res://story/line_post.gd").new()
+		add_child(junction)
+		junction.install(run,k)
+	if k in [0,499] or k in S.Chapter.Wire.BAYS:
 		clue=preload("res://story/clues.gd").new()
 		add_child(clue)
 		clue.install(run,k)
@@ -118,6 +123,7 @@ func _post_sign()->void:
 	mail_flap.visibility_range_end=22.
 
 func refresh() -> void:
+	if junction:junction.refresh()
 	if clue:clue.refresh()
 	if desk:desk.refresh()
 	if button:
@@ -133,6 +139,7 @@ func refresh() -> void:
 	tick()
 
 func tick() -> void:
+	if junction:junction.tick()
 	if clue:clue.tick()
 	if side_post:side_post.tick()
 	if package and package.visible:package.tick()

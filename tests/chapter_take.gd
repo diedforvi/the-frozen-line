@@ -30,7 +30,10 @@ func go():
 	var v:Dictionary=run.d.chapter
 	v.ribbon=true
 	Ch.finish(run.d,"switch",false)
+	for i in [6,20,52]:Ch.expose(run.d,i,"bot")
 	Ch.finish(run.d,"phone",false)
+	run.d.chapter.receiver=1
+	Ch.finish(run.d,"exchange",false)
 	v.radio=[]
 	await frames(9)
 	var original:float=run.d.elapsed

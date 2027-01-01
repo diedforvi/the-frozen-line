@@ -22,7 +22,7 @@ func _initialize():
 
 func _setup(key:String):
 	Engine.max_fps=0
-	folder="res://.cache/episode/views/"+key+"/"
+	folder="res://.cache/"+("logic150" if "logic150" in args else "contact150")+"/views/"+key+"/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	scene=load("res://main.tscn").instantiate()
 	scene.test_mode=true
@@ -143,6 +143,17 @@ func go():
 	await see("journal")
 	check(ui.page=="casebook" and ui._case_pages().size()==1,"первая страница без будущих сведений")
 	check(_has("watch","switch").is_empty(),"неизвестную сцену не показываем")
+	var stored:=run.d.chapter.duplicate(true) as Dictionary
+	var notebook_time:float=run.d.elapsed
+	await action("case_note")
+	await _wait(4.8,"boxes",false,500)
+	await frames(19)
+	check(m.studying() and m.sound.muted and m.now==m.PAPER_AT,"одна записка вне показа вступления")
+	await _test_save("held_note")
+	check(m.studying() and m.sound.muted,"чтение не прерывается после загрузки")
+	await see("fold")
+	await action("paper")
+	check(ui.page=="casebook" and run.d.chapter==stored and notebook_time==run.d.elapsed,"закрыли записку без последствий")
 	await action("case_pin")
 	check(not run.d.chapter.pinned,"убрать из поля зрения")
 	await action("case_pin")
@@ -171,6 +182,14 @@ func go():
 	var clock:=run.d.elapsed as float
 	await action("watch","intro")
 	check(m.cinematic and m.f.replay,"повтор")
+	await _wait(.125,"boxes",true)
+	await see("take_note")
+	check(not _has("paper").is_empty() and not ui.caption_area.intersects(_has("paper")[0]),"действие отдельно от субтитров")
+	_key(scene.prefs.keys.interact)
+	await _wait(4.8,"boxes",true,500)
+	await frames(22)
+	check(m.studying() and m.now==m.PAPER_AT,"осмотр в фильме")
+	_key(scene.prefs.keys.interact)
 	await _wait(3.64,"dial",true)
 	if m.cinematic:
 		await _test_save("replay_dial")

@@ -1,0 +1,700 @@
+{
+  "условия": "Подсчёт возвратов к № 001 через карту. Каждая сдача в рукав или кузов у двери увеличивает число сдач, но не возвратов. Удары до входа включают работу у предыдущих вагонов. Отдельно указаны удары у самой двери № 100 без раструба. Шаг 1/60 с. Знакомые точки прицеливания.",
+  "маршруты": [
+    {
+      "тип": "mine",
+      "mode": "chapter_play_mine_film_64",
+      "version": "1.3.0",
+      "checks": 15779,
+      "returns": 10,
+      "loads": 12,
+      "first_purchase": {
+        "hits": 69,
+        "trips": 9,
+        "elapsed": 70.9,
+        "mined": 282.83942193,
+        "money": 2.83942193,
+        "metres": 0.82445015,
+        "capacity": 52.0
+      },
+      "restaurant": {
+        "hits": 93,
+        "trips": 12,
+        "elapsed": 192.43333333,
+        "mined": 438.59155966,
+        "money": 165.5560886,
+        "metres": 635.17741432,
+        "capacity": 52.0
+      },
+      "inside_32": {
+        "hits": 139,
+        "trips": 22,
+        "elapsed": 242.16666667,
+        "mined": 978.36538959,
+        "money": 576.71155966,
+        "metres": 654.70351982,
+        "capacity": 84.0
+      },
+      "из_ресторана": 10,
+      "до_ресторана": 0
+    },
+    {
+      "тип": "foot",
+      "mode": "chapter_play_look_skip_64",
+      "version": "1.3.0",
+      "checks": 443,
+      "returns": 8,
+      "loads": 11,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 66,
+        "trips": 7,
+        "elapsed": 205.05,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 669.43679312,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 107,
+        "trips": 15,
+        "elapsed": 249.21666667,
+        "mined": 761.92202186,
+        "money": 389.72202186,
+        "metres": 685.98208255,
+        "capacity": 60.0
+      },
+      "из_ресторана": 8,
+      "до_ресторана": 0
+    },
+    {
+      "тип": "sled",
+      "mode": "chapter_play_look_skip_64_sled",
+      "version": "1.3.0",
+      "checks": 497,
+      "returns": 0,
+      "loads": 14,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 96,
+        "trips": 12,
+        "elapsed": 256.75,
+        "mined": 470.62158063,
+        "money": 5.62158063,
+        "metres": 671.64890367,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 139,
+        "trips": 20,
+        "elapsed": 297.56666667,
+        "mined": 998.99106979,
+        "money": 5.62158063,
+        "metres": 676.36649015,
+        "capacity": 60.0
+      },
+      "из_ресторана": 0,
+      "до_ресторана": 0
+    },
+    {
+      "тип": "от двери, два привода",
+      "mode": "chapter_play_mine_film_800_rope_both_sampled",
+      "version": "1.4.0",
+      "checks": 19130,
+      "returns": 4,
+      "loads": 55,
+      "first_purchase": {
+        "hits": 69,
+        "trips": 9,
+        "elapsed": 70.93333333,
+        "mined": 282.83942193,
+        "money": 2.83942193,
+        "metres": 0.82445015,
+        "capacity": 52.0
+      },
+      "restaurant": {
+        "hits": 100,
+        "trips": 14,
+        "elapsed": 206.08333333,
+        "mined": 529.6413474,
+        "money": 235.59155966,
+        "metres": 641.7874542,
+        "capacity": 52.0
+      },
+      "inside_32": {
+        "hits": 148,
+        "trips": 24,
+        "elapsed": 256.41666667,
+        "mined": 1160.67884415,
+        "money": 684.09623734,
+        "metres": 653.07380075,
+        "capacity": 84.0
+      },
+      "at_office": {
+        "hits": 158,
+        "trips": 28,
+        "elapsed": 507.61666667,
+        "mined": 1342.54561148,
+        "money": 1005.76271189,
+        "metres": 2055.68273534,
+        "capacity": 84.0
+      },
+      "arrive_100": {
+        "hits": 164,
+        "trips": 29,
+        "elapsed": 517.38333333,
+        "mined": 1387.23600771,
+        "money": 1026.71697922,
+        "metres": 2060.15177525,
+        "capacity": 84.0
+      },
+      "clear_100": {
+        "hits": 197,
+        "trips": 32,
+        "elapsed": 545.98333333,
+        "mined": 1689.59672276,
+        "money": 1834.94048488,
+        "metres": 2060.15177525,
+        "capacity": 84.0
+      },
+      "completed_100": {
+        "hits": 197,
+        "trips": 33,
+        "elapsed": 551.9,
+        "mined": 1689.59672276,
+        "money": 2154.14048488,
+        "metres": 2064.06144832,
+        "capacity": 84.0
+      },
+      "из_ресторана": 1,
+      "до_ресторана": 1,
+      "у_двери_100": 33,
+      "масса": [
+        596.82992269,
+        631.03749675,
+        0.0,
+        0.0,
+        114.67819205,
+        347.05111127
+      ]
+    },
+    {
+      "тип": "сумка, два привода",
+      "mode": "chapter_play_look_skip_64_rope_both_exact",
+      "version": "1.4.0",
+      "checks": 1029,
+      "returns": 3,
+      "loads": 19,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 72,
+        "trips": 9,
+        "elapsed": 219.95,
+        "mined": 309.39991729,
+        "money": 96.92202186,
+        "metres": 675.75484383,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 120,
+        "trips": 19,
+        "elapsed": 270.33333333,
+        "mined": 946.53386028,
+        "money": 558.7924294,
+        "metres": 687.04179375,
+        "capacity": 60.0
+      },
+      "at_office": {
+        "hits": 130,
+        "trips": 22,
+        "elapsed": 518.65,
+        "mined": 1130.53386028,
+        "money": 783.7924294,
+        "metres": 2086.96451227,
+        "capacity": 92.0
+      },
+      "arrive_100": {
+        "hits": 136,
+        "trips": 23,
+        "elapsed": 528.41666667,
+        "mined": 1175.34950836,
+        "money": 883.5449182,
+        "metres": 2091.4336523,
+        "capacity": 92.0
+      },
+      "clear_100": {
+        "hits": 170,
+        "trips": 26,
+        "elapsed": 557.85,
+        "mined": 1484.37066553,
+        "money": 1753.04438093,
+        "metres": 2091.4336523,
+        "capacity": 92.0
+      },
+      "completed_100": {
+        "hits": 170,
+        "trips": 27,
+        "elapsed": 562.75,
+        "mined": 1484.37066553,
+        "money": 2102.64438093,
+        "metres": 2095.35209829,
+        "capacity": 92.0
+      },
+      "из_ресторана": 1,
+      "до_ресторана": 1,
+      "у_двери_100": 34,
+      "масса": [
+        379.24994929,
+        637.13394299,
+        0.0,
+        0.0,
+        114.149968,
+        353.83680525
+      ]
+    },
+    {
+      "тип": "сумка, два рукава",
+      "mode": "chapter_play_look_skip_64_rope_exact_remap",
+      "version": "1.4.0",
+      "checks": 988,
+      "returns": 2,
+      "loads": 18,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 72,
+        "trips": 9,
+        "elapsed": 219.95,
+        "mined": 309.39991729,
+        "money": 96.92202186,
+        "metres": 675.75484383,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 120,
+        "trips": 19,
+        "elapsed": 270.33333333,
+        "mined": 946.53386028,
+        "money": 558.7924294,
+        "metres": 687.04179375,
+        "capacity": 60.0
+      },
+      "at_office": {
+        "hits": 125,
+        "trips": 21,
+        "elapsed": 507.23333333,
+        "mined": 1021.55394821,
+        "money": 659.5924294,
+        "metres": 2078.79691058,
+        "capacity": 92.0
+      },
+      "arrive_100": {
+        "hits": 131,
+        "trips": 22,
+        "elapsed": 516.98333333,
+        "mined": 1066.38218866,
+        "money": 734.61251734,
+        "metres": 2083.26645493,
+        "capacity": 92.0
+      },
+      "clear_100": {
+        "hits": 189,
+        "trips": 24,
+        "elapsed": 565.91666667,
+        "mined": 1342.38218866,
+        "money": 1254.55983103,
+        "metres": 2083.26645493,
+        "capacity": 92.0
+      },
+      "completed_100": {
+        "hits": 189,
+        "trips": 25,
+        "elapsed": 570.51666667,
+        "mined": 1342.38218866,
+        "money": 1604.15983103,
+        "metres": 2087.13138208,
+        "capacity": 92.0
+      },
+      "из_ресторана": 1,
+      "до_ресторана": 1,
+      "у_двери_100": 58,
+      "масса": [
+        384.42000522,
+        637.13394299,
+        0.0,
+        0.0,
+        0.0,
+        320.82824045
+      ]
+    },
+    {
+      "тип": "сумка, первый рукав и обогрев",
+      "mode": "chapter_play_look_skip_64_rope_glass_exact",
+      "version": "1.4.0",
+      "checks": 886,
+      "returns": 6,
+      "loads": 17,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 72,
+        "trips": 9,
+        "elapsed": 219.95,
+        "mined": 309.39991729,
+        "money": 96.92202186,
+        "metres": 675.75484383,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 120,
+        "trips": 19,
+        "elapsed": 270.35,
+        "mined": 946.53386028,
+        "money": 558.7924294,
+        "metres": 687.04179375,
+        "capacity": 60.0
+      },
+      "at_office": {
+        "hits": 125,
+        "trips": 21,
+        "elapsed": 510.36666667,
+        "mined": 1060.68382828,
+        "money": 659.5924294,
+        "metres": 2084.76359491,
+        "capacity": 92.0
+      },
+      "arrive_100": {
+        "hits": 125,
+        "trips": 21,
+        "elapsed": 511.25,
+        "mined": 1060.68382828,
+        "money": 659.5924294,
+        "metres": 2085.76650697,
+        "capacity": 92.0
+      },
+      "clear_100": {
+        "hits": 160,
+        "trips": 24,
+        "elapsed": 543.31666667,
+        "mined": 1367.59473079,
+        "money": 1428.72500779,
+        "metres": 2089.31907754,
+        "capacity": 92.0
+      },
+      "completed_100": {
+        "hits": 160,
+        "trips": 24,
+        "elapsed": 547.68333333,
+        "mined": 1367.59473079,
+        "money": 1428.72500779,
+        "metres": 2093.18783847,
+        "capacity": 92.0
+      },
+      "из_ресторана": 1,
+      "до_ресторана": 1,
+      "у_двери_100": 35,
+      "масса": [
+        309.39991729,
+        637.13394299,
+        0.0,
+        0.0,
+        114.149968,
+        306.91090251
+      ]
+    },
+    {
+      "тип": "сумка, обогрев",
+      "mode": "chapter_play_look_skip_64_glass_exact",
+      "version": "1.4.0",
+      "checks": 781,
+      "returns": 15,
+      "loads": 16,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 72,
+        "trips": 8,
+        "elapsed": 219.25,
+        "mined": 309.39991729,
+        "money": 36.92202186,
+        "metres": 675.75484383,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 118,
+        "trips": 17,
+        "elapsed": 268.36666667,
+        "mined": 858.39182309,
+        "money": 504.51848513,
+        "metres": 693.79037983,
+        "capacity": 60.0
+      },
+      "at_office": {
+        "hits": 123,
+        "trips": 19,
+        "elapsed": 510.23333333,
+        "mined": 970.13508679,
+        "money": 617.3188865,
+        "metres": 2096.71120788,
+        "capacity": 92.0
+      },
+      "arrive_100": {
+        "hits": 123,
+        "trips": 19,
+        "elapsed": 511.11666667,
+        "mined": 970.13508679,
+        "money": 617.3188865,
+        "metres": 2097.71411995,
+        "capacity": 92.0
+      },
+      "clear_100": {
+        "hits": 158,
+        "trips": 22,
+        "elapsed": 543.23333333,
+        "mined": 1274.73584303,
+        "money": 1328.39687742,
+        "metres": 2101.26669051,
+        "capacity": 92.0
+      },
+      "completed_100": {
+        "hits": 158,
+        "trips": 22,
+        "elapsed": 547.63333333,
+        "mined": 1274.73584303,
+        "money": 1328.39687742,
+        "metres": 2105.1354533,
+        "capacity": 92.0
+      },
+      "из_ресторана": 9,
+      "до_ресторана": 1,
+      "у_двери_100": 35,
+      "масса": [
+        309.39991729,
+        548.9919058,
+        0.0,
+        0.0,
+        111.74326369,
+        304.60075624
+      ]
+    },
+    {
+      "тип": "сани и обогрев",
+      "mode": "chapter_play_look_skip_64_sled_glass",
+      "version": "1.4.0",
+      "checks": 951,
+      "returns": 8,
+      "loads": 21,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 102,
+        "trips": 13,
+        "elapsed": 268.98333333,
+        "mined": 558.09947606,
+        "money": 5.62158063,
+        "metres": 677.15244835,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 147,
+        "trips": 22,
+        "elapsed": 311.88333333,
+        "mined": 1096.23777381,
+        "money": 5.62158063,
+        "metres": 681.87065695,
+        "capacity": 60.0
+      },
+      "at_office": {
+        "hits": 152,
+        "trips": 24,
+        "elapsed": 555.25,
+        "mined": 1209.26906311,
+        "money": 133.55732211,
+        "metres": 2084.95402732,
+        "capacity": 60.0
+      },
+      "arrive_100": {
+        "hits": 152,
+        "trips": 24,
+        "elapsed": 556.13333333,
+        "mined": 1209.26906311,
+        "money": 133.55732211,
+        "metres": 2085.95693081,
+        "capacity": 60.0
+      },
+      "clear_100": {
+        "hits": 186,
+        "trips": 29,
+        "elapsed": 588.78333333,
+        "mined": 1503.67634881,
+        "money": 1080.87099002,
+        "metres": 2091.87789285,
+        "capacity": 92.0
+      },
+      "completed_100": {
+        "hits": 186,
+        "trips": 29,
+        "elapsed": 594.46666667,
+        "mined": 1503.67634881,
+        "money": 1080.87099002,
+        "metres": 2095.74664912,
+        "capacity": 92.0
+      },
+      "из_ресторана": 0,
+      "до_ресторана": 1,
+      "у_двери_100": 34,
+      "масса": [
+        558.09947606,
+        538.13829775,
+        0.0,
+        0.0,
+        113.03128931,
+        294.40728569
+      ]
+    },
+    {
+      "тип": "ранний вход, обратный порядок",
+      "mode": "chapter_play_look_skip_64_glass_early",
+      "version": "1.4.0",
+      "checks": 797,
+      "returns": 15,
+      "loads": 19,
+      "first_purchase": {
+        "hits": 66,
+        "trips": 6,
+        "elapsed": 113.45,
+        "mined": 221.92202186,
+        "money": 26.39596094,
+        "metres": 44.68481917,
+        "capacity": 60.0
+      },
+      "restaurant": {
+        "hits": 114,
+        "trips": 17,
+        "elapsed": 268.66666667,
+        "mined": 854.1524248,
+        "money": 490.52202186,
+        "metres": 711.62299706,
+        "capacity": 60.0
+      },
+      "open_circuit": {
+        "hits": 107,
+        "trips": 15,
+        "elapsed": 252.1,
+        "mined": 761.92202186,
+        "money": 389.72202186,
+        "metres": 697.57456799,
+        "capacity": 60.0
+      },
+      "inside_32": {
+        "hits": 107,
+        "trips": 15,
+        "elapsed": 249.21666667,
+        "mined": 761.92202186,
+        "money": 389.72202186,
+        "metres": 685.98208255,
+        "capacity": 60.0
+      },
+      "at_office": {
+        "hits": 119,
+        "trips": 19,
+        "elapsed": 512.56666667,
+        "mined": 963.40752197,
+        "money": 620.24138083,
+        "metres": 2119.58900756,
+        "capacity": 92.0
+      },
+      "arrive_100": {
+        "hits": 119,
+        "trips": 19,
+        "elapsed": 513.45,
+        "mined": 963.40752197,
+        "money": 620.24138083,
+        "metres": 2120.59203076,
+        "capacity": 92.0
+      },
+      "clear_100": {
+        "hits": 152,
+        "trips": 22,
+        "elapsed": 543.9,
+        "mined": 1260.45961072,
+        "money": 1347.80190555,
+        "metres": 2124.14470571,
+        "capacity": 92.0
+      },
+      "completed_100": {
+        "hits": 152,
+        "trips": 22,
+        "elapsed": 549.58333333,
+        "mined": 1260.45961072,
+        "money": 1347.80190555,
+        "metres": 2128.01346752,
+        "capacity": 92.0
+      },
+      "ранний_заход_до_улик": true,
+      "из_ресторана": 9,
+      "до_ресторана": 0,
+      "у_двери_100": 33,
+      "масса": [
+        314.1524248,
+        540.0,
+        0.0,
+        0.0,
+        109.25509717,
+        297.05208874
+      ]
+    }
+  ]
+}

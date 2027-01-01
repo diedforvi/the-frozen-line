@@ -2,6 +2,10 @@ extends Node3D
 ## Траверса на консоли старого снегоочистителя. Дальняя опора стоит
 ## за пределами обеих полос. Пульт доступен со стороны прохода +X.
 const G=preload("res://world/geometry.gd")
+const Gallery=preload("res://world/steam_gallery.gd")
+var _gallery:Gallery
+const TwinRail=preload("res://world/twin_rail.gd")
+var _twin:TwinRail
 const Rail=preload("res://core/rail_frame.gd")
 const C=preload("res://core/catalog.gd")
 const OXIDE=Color("#763b28")
@@ -20,6 +24,7 @@ var pulse:MeshInstance3D
 var wheel:MeshInstance3D
 var jets:GPUParticles3D
 var thrust:MeshInstance3D
+var _handles:={}
 
 func _rail_mesh()->Mesh:
 	var g:=G.new()
@@ -96,8 +101,13 @@ func _controls(car:Node3D,i:int)->void:
 		g.box(Vector3(x,.221,.148),Vector3(.955,.123,.028),STRIPE)
 		g.tube(Vector3(x,-.072,.14),Vector3(x,-.072,.203),.18,.134,STEEL)
 		g.tube(Vector3(x,-.072,.20),Vector3(x,-.072,.21),.12,.12,OXIDE)
-		g.tube(Vector3(x,-.072,.199),Vector3(x+.127*e,.012,.256),.053,.052,PALE)
-		g.tube(Vector3(x+.127*e,.012,.256),Vector3(x+.31*e,.132,.276),.063,.06,RED,12)
+		var hinge:=G.new()
+		hinge.tube(Vector3(.0,.0,-.001),Vector3(.127*e,.084,.056),.053,.052,PALE)
+		hinge.tube(Vector3(.127*e,.084,.056),Vector3(.31*e,.204,.076),.063,.06,RED,12)
+		hinge.tube(Vector3(.26*e,.171,.071),Vector3(.281*e,.185,.073),.064,.063,STRIPE,12)
+		var bar:=hinge.node(desk)
+		bar.position=Vector3(x,-.072,.2)
+		_handles[i*e]=bar
 		for u in [-1,1]:
 			for y in [.139,-.255]:
 				g.tube(Vector3(x+.46*u,y,.142),Vector3(x+.46*u,y,.177),.016,.016,PALE,6)
@@ -209,7 +219,27 @@ func _mist()->void:
 	jets.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	top.add_child(jets)
 
+func steam_hit(z:float,depth:float,x:float)->void:
+	if _gallery:_gallery.shot(z,depth,x)
+
 func update(machine,pos:Vector3,light:float)->void:
+	if not _gallery and Gallery.nearby(pos.z) and DisplayServer.get_name()!="headless":
+		_gallery=Gallery.new()
+		add_child(_gallery)
+	if _gallery:_gallery.sync(pos,machine.run.d.elapsed,light)
+	if not _twin and TwinRail.nearby(pos.z) and DisplayServer.get_name()!="headless":
+		_twin=TwinRail.new()
+		add_child(_twin)
+	if _twin:_twin.sync(machine.run.d,pos)
+	# На каждом борту не больше одной пары в детальной зоне. Ключи
+	# прошлых вагонов удаляются после выгрузки их моделей.
+	for key in _handles.keys():
+		var bar=_handles[key]
+		if not is_instance_valid(bar):
+			_handles.erase(key)
+			continue
+		var dir:=signi(key)
+		bar.rotation.z=-Rail.PUSH_ANGLE*dir*machine.lever_pose(absi(key),dir)
 	var a:Dictionary=machine.run.d.rail_frame
 	var i:=Rail.owner(C.index_at(pos.z))
 	var rolling:bool=not a.is_empty() and absf(pos.z-a.pos)<138.

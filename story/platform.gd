@@ -29,6 +29,7 @@ var shovel:Node3D
 var sky:=Weather.new()
 var beams:Array[MeshInstance3D]=[]
 var party:Brigade
+var daylight:=1.
 var night:=false
 var copy:Dictionary={}
 var clear_view:=false
@@ -45,11 +46,11 @@ func install(camera:Camera3D)->void:
 	lens.current=true
 	lens.near=.023
 	lens.far=128.
-	light_room(Color("#c5ddee"),.61,Color("#c1d8e6"),1.05)
+	light_room(Color("#aac6ed").lerp(Color("#c5ddee"),daylight),.61,Color("#152038").lerp(Color("#c1d8e6"),daylight),1.05)
 	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	environment.adjustment_contrast=1.09
 	environment.fog_enabled=true
-	environment.fog_light_color=Color("#b9d1df")
+	environment.fog_light_color=Color("#293d5d").lerp(Color("#b9d1df"),daylight)
 	environment.fog_density=.0093
 	environment.fog_light_energy=.81
 	lens.environment=environment
@@ -223,18 +224,56 @@ func _tools()->void:
 		crate.box(dock+Vector3(.032*sign_x,.018,-.003),Vector3(.006,.036,.057),G.IRON)
 	crate.join(crew,G.WOOD)
 
-func _meet(shot:String,t:float,moves:bool)->void:
+func _ribbon(t:float)->void:
+	# Указывая на край, Вера следит за бумагой. В просьбе
+	# обращается к собеседнику, в конце проверяет, не порвалась ли лента.
+	var label:=crew.to_local(book.end.to_global(Vector3(.0,-.097,.003)))
+	var hero:=eye if t>=2.1 and t<5.481 else Vector3(3.1,1.67,5.75)
+	var question:=smoothstep(1.816,2.379,t)*(1.-smoothstep(4.863,5.407,t))
+	var direct:=smoothstep(1.793,2.232,t)*(1.-smoothstep(4.864,5.187,t))
+	var worry:=smoothstep(2.396,3.257,t)*(1.-smoothstep(4.613,5.453,t))
+	var nod:=sin(PI*smoothstep(3.117,3.994,t))
+	var feeling:=Vector3(.052+.579*worry,.138+.251*(1.-question),-.233*worry)
+	var tilt:=Vector3(-.047*nod,.0,-.071*worry+.018*direct)
+	var blink:=Actor.blink_at(t,1.984)+Actor.blink_at(t,4.954)
+	vera.focus(t,vera.sweep(label,hero,question),1.,vera.sweep(label,hero,direct),feeling,tilt,blink)
+	vera.speak("v20",t-.16)
+	# Тимур отводит внимание от ледяной стенки только услышав просьбу.
+	var move:=smoothstep(5.996,6.641,t)
+	var turn:=smoothstep(5.972,6.479,t)
+	var guest:=eye if t>=5.481 else Vector3(3.478,1.643,6.058)
+	var lift:=sin(PI*smoothstep(6.039,7.927,t))
+	timur.focus(t,timur.sweep(label,guest,move),.0,timur.sweep(label,guest,turn),
+		Vector3(.579*lift,.374*(1.-move),.164*move),Vector3(.034*lift,.0,.042*lift),Actor.blink_at(t,6.085))
+
+func _offer(t:float,voice:float)->void:
+	# Плечо остаётся у черенка. Взгляд поднимается на собеседника
+	# и проверяет его хват прежде, чем Тимур разожмёт пальцы.
+	var tool:=shovel.position+shovel.basis.y*lerpf(.239,.081,smoothstep(2.98,3.332,t))
+	var glance:=smoothstep(1.474,1.823,t)*(1.-smoothstep(3.037,3.403,t))+smoothstep(4.137,4.456,t)
+	var turn:=smoothstep(1.539,1.953,t)*(1.-smoothstep(3.123,3.52,t))+smoothstep(4.239,4.836,t)
+	var six:=sin(PI*smoothstep(1.77,2.767,t))
+	var kind:=smoothstep(2.773,3.888,t)*(1.-smoothstep(5.201,5.931,t))
+	var nod:=sin(PI*smoothstep(2.046,2.661,t))
+	var mood:=Vector3(.159+.538*six,.184*(1.-glance),.065+.61*kind)
+	var tilt:=Vector3(-.054*nod,.0,-.038*six+.062*kind)
+	# Смена объектива на 3,12 с приходится на перевод взгляда вниз.
+	# У собеседника при этом одна непрерывная траектория.
+	var guest:=eye.lerp(Vector3(3.58,1.72,6.7),1.-smoothstep(.0,.084,absf(t-3.12)))
+	timur.focus(t,timur.sweep(tool,guest,turn),voice,timur.sweep(tool,guest,glance),mood,tilt,
+		Actor.blink_at(t,1.554)+Actor.blink_at(t,4.238))
+	timur.speak("v29",t-1.01)
+
+func _meet(shot:String,t:float)->void:
 	var showing:=shot=="ribbon"
 	var passing:=shot=="trowel"
-	var party:=shot=="post"
 	var point:=smoothstep(.0,.68,t)*(1.-smoothstep(4.94,6.25,t)) if showing else .0
 	var up:=1.-.52*smoothstep(1.47,2.7,t)
 	var left:=Vector3(2.247,1.092,6.307).lerp(Vector3(2.097,1.892,6.111),point*up)
 	var hero:=Vector3(3.478,1.643,6.058)
-	var look:=Tape.lerp(hero,smoothstep(1.71,2.4,t)*(1.-smoothstep(5.36,6.83,t))) if showing else hero
+	var look:=Tape if showing else hero
 	var v:=Vector3(2.51,.02,6.63)
-	vera.play(t,v,.139,look,Vector3(-.052,-.026,.018),1. if showing and t<5.84 else .0)
-	if showing:vera.speak("v20",t-.16)
+	vera.play(t,v,.139,look,Vector3(-.052,-.026,.018),.0,showing)
 	vera.reach(0,left,Vector3(-.481,.0,.63),-.435)
 	var lunge:=smoothstep(4.777,6.116,t)*(1.-smoothstep(6.277,7.743,t)) if showing else .0
 	var lean:=smoothstep(.0,.629,t)*(1.-smoothstep(.72,1.77,t)) if passing else .0
@@ -243,11 +282,11 @@ func _meet(shot:String,t:float,moves:bool)->void:
 	# Перед замахом он встаёт ближе и левее ящика. При опущенном
 	# скребке рука у пятки черенка остаётся согнутой в локте.
 	var place:=Vector3(2.675,.013,5.233) if passing else Vector3(2.608,.013,5.328)
-	var face:=hero if passing or showing and t>6.01 else Tape
+	var face:=hero if passing else Tape
 	var voice:=1. if passing and t>.96 and t<5.46 else .0
 	var spot:=face.lerp(Vector3(3.179,.61,5.611),lean)
-	timur.play(t,place,-2.974,spot,Vector3(-.118-.762*lean,-.016,.031),voice)
-	if passing:timur.speak("v29",t-1.01)
+	timur.play(t,place,-2.974,spot,Vector3(-.118-.762*lean,-.016,.031),voice,passing or showing)
+	if showing:_ribbon(t)
 	blade.visible=not passing
 	shovel.visible=passing
 	tools.enabled(1,passing and t>2.91)
@@ -266,6 +305,7 @@ func _meet(shot:String,t:float,moves:bool)->void:
 	palm=palm.lerp(Vector3(3.16,1.171,6.118),hand_back)
 	var held:=Basis(U,.397)*Basis(R,.218-.186*give-.163*hand_back)*Basis(Z,.227-.341*give)
 	shovel.transform=Transform3D(held,palm)
+	_offer(t,voice)
 	var t_hold:=palm+held.y*.121
 	var reach:=smoothstep(.0,.548,t)
 	var settle:=t_hold.lerp(Vector3(3.001,1.11,5.676),hand_back)
@@ -285,14 +325,13 @@ func sample(shot:String,u:float,movement:bool)->void:
 	sky.ground.set_shader_parameter("t",t)
 	sky.powder.set_shader_parameter("t",t)
 	crew.visible=not after
-	light.light_energy=.61 if after else 1.21
-	environment.ambient_light_energy=.516 if after else .62
+	light.light_energy=lerpf(.13,.61,daylight) if after else 1.21
+	environment.ambient_light_energy=lerpf(.178,.516,daylight) if after else .62
 	light.light_color=Color("#b2d8fa") if after else Color("#ffecd1")
 	lamp.light_energy=.67 if after else .0
 	cart.visible=shot=="post"
 	cart.position=Vector3(8.42,.017,10.38-t*4.83)
 	book.wave(t)
-	if not after:_meet(shot,t,movement)
 	match shot:
 		"post":
 			if t<1.891:
@@ -328,5 +367,6 @@ func sample(shot:String,u:float,movement:bool)->void:
 				party.permit=not car.ramp_blocked()
 				party.sample(t-4.96)
 				frame(Vector3(6.191,1.581,10.15)+Vector3(-.57,.14,-.26)*a,Vector3(3.911,1.05,5.8)+Vector3(-1.78,.44,.0)*a,41.,.87,1.93)
+	if not after:_meet(shot,t)
 	lens.look_at_from_position(eye,subject,U)
 	lens.fov=field

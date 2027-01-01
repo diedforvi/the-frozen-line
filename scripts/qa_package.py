@@ -16,8 +16,12 @@ CHECKS = ('release_check', 'expedition', 'expedition_tech', 'end_to_end', 'postg
           'comb_drive','line_safety','drive_cost','line_book','working_route','sight_drive','tool_stand','field_hook','field_resonance','field_lanes','field_soundings','field_receiver',
           'trial_base','trial','trial_house','trial_legacy','trial_audio','entry_replay','entry_view','entry_checks',
           'chapter_air','chapter_brigade','chapter_contacts','chapter_flow','chapter_grip','chapter_guard',
-          'chapter_legacy','chapter_production','chapter_mix','chapter_pickup','chapter_pilot','field_pilot_shift','chapter_play','chapter_resume','chapter_take','chapter_view','chapter_world',
-          'crossing_view','reels_view','switchboard_view')
+          'chapter_legacy','chapter_production','chapter_mix','chapter_pickup','chapter_pilot','field_pilot_shift','chapter_play','chapter_resume','chapter_take','cut_rate','chapter_view','chapter_world',
+          'crossing_view','reels_view','switchboard_view','acting','sharp_view','tech_ride','tech_safety','tech_frame','tech_comb',
+          'tech_cash','tech_compare','through_compare','wire_route','chapter_bridge','crew_case','chapter_reopen','drive_through','depart_reopen',
+          'deductions','through_origin','through_return','line_panel','line_workshop','line_branch','line_posts','last_reel','line_frost',
+          'line_offer','line_foley','line_detours','line_retake','twin_trip','hood_borey','hood_compare','hood_finish','hood_guard','hood_lane','hood_return','hood_route')
+SUPPORT = ('drive_record','through_line','line_fixture','line_input')
 BAD = ('SCRIPT ERROR','SHADER ERROR','Ошибка сравнения', 'ERROR:', 'Failed to load ', 'resources still in use', 'ObjectDB instances were leaked')
 
 
@@ -25,7 +29,7 @@ def prepare(work):
     folder=work/'outside'
     folder.mkdir(exist_ok=True,parents=True)
     (work/'snaps').mkdir(exist_ok=True)
-    for check in CHECKS:
+    for check in CHECKS + SUPPORT:
         path=ROOT/('ice/tests' if check.startswith('entry_') else 'tests')/f'{check}.gd'
         src=path.read_text()
         # Меняются только адреса сценариев и папка отчёта. res:// игровых
@@ -106,9 +110,14 @@ def main():
         cmd=[GODOT,'--main-pack',str(pack),'--script',str(script)]
     cmd+=['--audio-driver','Dummy']
     # Аудиосервер живёт по настенным часам. С ним ограничиваем реальный FPS.
-    if args.scenario in ['title_exit','trial_audio','chapter_mix','chapter_take']:
+    if args.scenario=='chapter_mix' and 'synced' in tail:
+        assert args.window and args.rate==60
+        cmd+=['--write-movie', str(work/'timing.avi'), '--fixed-fps','60','--disable-vsync']
+    elif args.scenario in ['title_exit','chapter_reopen','depart_reopen','trial_audio','chapter_mix','chapter_take','cut_rate']:
         cmd+=['--max-fps',str(args.rate or 60)]
     elif args.rate:cmd+=['--fixed-fps',str(args.rate)]
+    if args.scenario in ['chapter_resume','chapter_play','wire_route','crew_case','line_offer'] and 'sampled' in tail:cmd+=['--disable-render-loop']
+    if args.scenario in ['tech_frame','tech_comb','tech_ride'] and 'reel' in tail:cmd+=['--disable-render-loop']
     if args.window:cmd+=['--windowed','--resolution',args.window,'--position','3520,2420']
     else:cmd+=['--headless']
     if args.scenario=='release_check':

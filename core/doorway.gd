@@ -75,6 +75,10 @@ func _cast(space:PhysicsDirectSpaceState3D,z:float,add:float=0.) -> Dictionary:
 		from=end
 	return {}
 
+# Первая подсказка о проёме проверяет ту же капсулу, что и наведение.
+func passage_free(player:Node3D,i:int) -> bool:
+	return _cast(player.get_world_3d().direct_space_state,R.Z-20.*i).is_empty()
+
 func clear() -> void:
 	point=Vector3.ZERO
 	other=Vector3.ZERO

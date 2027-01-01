@@ -66,6 +66,7 @@ func setup(id:String) -> void:
 		length=1.069
 	if Kit.ready(id):
 		Kit.restore(id,self,self,portrait)
+		portrait.dress()
 		_fit_hands()
 		return
 	var rig:=Node3D.new()
@@ -357,7 +358,6 @@ func pose(dt:float,t:float,action:String,step:float,walking:float,focus:Vector3,
 	glance=glance.lerp(look,quick)
 	head.rotation.x=glance.y+lean*.57
 	head.rotation.y=glance.x-turn*.065
-	portrait.tick(t,look-glance,force_pose)
 	for limb in arm:
 		var s:int=limb[3]
 		var arm_swing:=s*swing*walk
@@ -395,7 +395,28 @@ func pose(dt:float,t:float,action:String,step:float,walking:float,focus:Vector3,
 		if props.workbook.visible:props.workbook.global_basis=Basis(Vector3.UP,rotation.y)*Basis(Vector3.RIGHT,-.206)
 		if props.microphone.visible:props.microphone.global_basis=Basis(Vector3.UP,rotation.y)*Basis(Vector3.RIGHT,.175)
 	old_action=action
-	if not stage_pose:_work_gloves()
+	if not stage_pose:
+		_work_gloves()
+		var watching:=(attentive or action=="invite") and absf(h)<1.86
+		var point:=focus if watching else _work_point(action)
+		if not watching and point.is_finite():
+			# Теперь рукоять уже установлена в ладони. Исправляем
+			# поворот шеи, сохраняя инерцию корпуса при переходе к работе.
+			var v:=bust.global_basis.orthonormalized().transposed()*(point-head.global_position)
+			var pitch:=atan2(v.y,maxf(.001,Vector2(v.x,v.z).length()))
+			pitch-=asin(clampf(Portrait.EYE.y*head.global_basis.y.length()/maxf(v.length(),.119),.0,.889))
+			var aim:=Vector3(clampf(.766*pitch,-.68,.64),clampf(.743*atan2(-v.x,-v.z),-.88,.88),head.rotation.z)
+			head.rotation=head.rotation.lerp(aim,smoothstep(.42,.91,working))
+		portrait.tick(t,look-glance,force_pose and action=="talk",point)
+
+func _work_point(action:String)->Vector3:
+	if working>.42:
+		if mechanic and action=="work":
+			return props.spanner.to_global(Vector3(.0,-.164,.0))
+		if not mechanic:
+			if props.pencil.visible:return props.pencil.to_global(Vector3(.0,-.149,.038))
+			if props.workbook.visible:return props.workbook.to_global(Vector3(.0,.019,-.041))
+	return Vector3.INF
 
 
 # Сохраняем исходную свободную позу. Варианты хвата не входят в старые
@@ -463,4 +484,3 @@ func _by_axis(i:int,item:MeshInstance3D,axis:Vector3,mm:int)->void:
 	var center:=wrist-basis_in_world*Grip.wrist(mm)
 	item.global_position=center
 	clutch(i,Transform3D(basis_in_world,center),mm)
-

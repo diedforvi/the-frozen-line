@@ -1,6 +1,6 @@
 extends "res://tests/ui_game.gd"
 ## Изолированная проверка физической границы на локомотиве.
-## Не прохождение. Положение машин и допуск после звонка задаются здесь.
+## Не прохождение. Положение машин и допуск после узловой почты задаются здесь.
 const Story=preload("res://core/chapter.gd")
 const NOSE=Vector3(0.,2.2,-9989.)
 var machine:Dictionary
@@ -77,7 +77,25 @@ func go()->void:
 	check(not field.intersects_box(AABB(NOSE+Vector3(-3.,-2.,11.),Vector3(6.,5.,6.))),"у дверей ограждения нет")
 	Story.finish(run.d,"intro",true)
 	Story.finish(run.d,"switch",false)
+	for i in [6,20,65]:Story.expose(run.d,i,"bot")
+	# Имитируем оборванный звонком разговор о первой оплате. Он может
+	# совпасть с завершением почтового автоматикой вдали от игрока.
+	var timeline:Dictionary=run.d.chapter
+	Story.offer(run.d,"water")
+	Story.offer(run.d,"board")
+	timeline.radio.erase("water")
+	timeline.radio.push_front("water")
+	timeline.cursor=1.28
 	Story.finish(run.d,"phone",true)
+	check(timeline.radio.front()=="complete" and timeline.cursor==0. and timeline.reaction>3.,"первая связь имеет приоритет")
+	check(timeline.pending.get("water",.0)==1.28 and "board" in timeline.radio and Story.valid(timeline),"после связи разговоры не потеряны")
+	scene.route.release_head()
+	check(Story.held(run.d) and run.d.chapter.crew_hold and field.guard_only(),"первый звонок не снимает защиту")
+	run.d.chapter.receiver=1
+	Story.finish(run.d,"exchange",true)
+	scene.route.release_head()
+	check(Story.held(run.d) and field.guard_only() and not Story.may_start(run.d),"одной узловой почты недостаточно")
+	preload("res://tests/line_fixture.gd").clearances(run.d)
 	scene.route.release_head()
 	check(not Story.held(run.d) and not run.d.chapter.crew_hold,"допуск снят")
 	# Сложенный при первом срезе груз оставляем на месте. Робот получает

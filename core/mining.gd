@@ -1,5 +1,6 @@
 extends RefCounted
 const C=preload("res://core/catalog.gd")
+const W=preload("res://core/wire.gd")
 const Technique=preload("res://core/special_tools.gd")
 
 signal start(seconds:float, alternate:bool)
@@ -142,7 +143,19 @@ func _ordinary(hit:Dictionary,direction:Vector3,alternate:bool) -> Dictionary:
 	var id:int=run.d.tool
 	var point:Vector3=hit.position
 	var chain:=0 if point.distance_to(last_point)>1.65 else streak
-	return form(id,run.ice_kind(i),i,point,hit.normal,direction,alternate,chain,hit.get("stair",false))
+	var cut:=form(id,run.ice_kind(i),i,point,hit.normal,direction,alternate,chain,hit.get("stair",false))
+	# Трубка с теплоносителем размягчает только тамбур. Влияет и
+	# на разметку удара. Самого скола без руки и места в сумке нет.
+	if i==W.OFFICE and W.heated_hit(run.d.chapter,i,point):
+		var r:Vector3=cut.radius
+		r.x+=minf(r.x*.81,.38)
+		r.y+=minf(r.y*.19,.12)
+		cut.radius=r
+	if alternate and i>=232 and preload("res://core/route_line.gd").warm(run.d,i):
+		# Подогрев не снимает массу сам. Видимый размах второго
+		# приёма и реальный надрез получают один и тот же множитель.
+		cut.radius*=Vector3(1.33,1.,1.24)
+	return cut
 
 ## Геометрия ровно одного взмаха. Такую же пробу можно снять в депо,
 ## без подмены оружия, льда, веса в рюкзаке или активной серии.
@@ -189,10 +202,12 @@ func strike(route,hit:Dictionary,direction:Vector3,alternate:bool) -> float:
 		if reflected>.0:run.d.manual+=reflected
 		kg+=reflected
 	streak=form.chain
+	# Даже последние миллиграммы в почти полном рюкзаке уже сняты
+	# с поля. Порог значимого удара относится только к серии.
+	if kg>.0:run.d.bag[run.ice_kind(form.index)]+=kg
 	if kg>.00001:
 		streak=mini(4,streak+1)
 		idle=0.
 		last_point=form.point
-		run.d.bag[run.ice_kind(form.index)]+=kg
 	return kg
 

@@ -16,7 +16,7 @@ func go():
 	var where:="take"
 	for a in args:
 		if a.begins_with("out="):where=a.substr(4).validate_filename()
-	folder="res://.cache/episode/views/"+where+"/"
+	folder="res://.cache/contact140/views/"+where+"/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	scene=load("res://main.tscn").instantiate()
 	scene.test_mode=true
@@ -60,7 +60,13 @@ func go():
 			v.introduced=true
 			if percentage>=1:v.ribbon=true
 			if percentage>=2:Ch.finish(run.d,"switch",false)
-			if percentage>=3:Ch.finish(run.d,"phone",false)
+			if percentage>=3:
+				for n in [6,20]:Ch.expose(d,n,"bot")
+				Ch.finish(d,"phone",false)
+			if percentage>=4:
+				Ch.expose(d,65,"bot")
+				v.receiver=1
+				Ch.finish(d,"exchange",false)
 			if id=="book":scene.open_menu("casebook",percentage-1)
 			else:
 				scene.close_menu()
@@ -78,7 +84,12 @@ func go():
 			v.introduced=true
 			v.ribbon=true
 			if which!="intro":Ch.finish(d,"switch",false)
-			if which=="phone":Ch.finish(d,"phone",false)
+			if which in ["phone","exchange"]:
+				for n in [6,20,52]:Ch.expose(d,n,"bot")
+				Ch.finish(d,"phone",false)
+			if which=="exchange":
+				v.receiver=1
+				Ch.finish(d,"exchange",false)
 			m.start(which,true)
 		if not m.cinematic:
 			check(false,"нет сцены "+which)

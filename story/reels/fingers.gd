@@ -11,8 +11,9 @@ const X=[.0293,.0095,-.0103,-.0293,.025]
 const Y=[.083,.088,.085,.077,.0375]
 const WARM=Color("#cd9175")
 const ROSE=Color("#bd8069")
-const NAIL=Color("#d6a18b")
-const COUNT=20
+const NAIL=Color("#d59d89")
+const EDGE=Color("#e9bda4")
+const COUNT=24
 
 static var _cache:={}
 var digits:=[]
@@ -101,20 +102,27 @@ func _segment(b:G,base:Vector3,digit:int,j:int,bone:int,last:bool) -> void:
 			rows.append_array([[-.009,.8,.93,.0,.0],[-.006,.982,1.092,.0,.0],
 				[-.003,1.02,1.092,.0,.0]])
 	if thumb and j==0:
-		rows.append_array([[.0,1.198,1.166,.0,.0],[.008,1.292,1.252,.0,.7],
-			[.0115,1.196,1.193,.012,.962],[.0144,1.089,1.087,.019,1.],
-			[.0168,1.009,1.023,.022,1.]])
-	else:
+		rows.append_array([[.0,1.19,1.15,.0,.0],[.0042,1.26,1.227,.0,.341],
+			[.0079,1.249,1.238,.006,.69],[.0115,1.17,1.17,.012,.962],
+			[.0144,1.082,1.098,.019,1.],[.0168,1.02,1.041,.022,1.]])
+	elif j==0:
 		rows.append_array([[.0,1.01,1.033,.0,.0],[w*.31,.993,.974,.0,.35],
 			[w*.69,.965,.949,.023,.839]])
+	else:
+		# Вокруг сустава длину распределяем шире, чем у кончика.
+		# Дуга снаружи образует костяшку, внутренние кромки складываются.
+		rows.append_array([[.0,.994,1.008,.0,.0],[w*.137,.992,1.004,.003,.121],
+			[w*.286,.986,.995,.008,.263],[w*.454,.974,.979,.012,.448],
+			[w*.647,.962,.962,.016,.681],[w*.839,.957,.951,.018,.876]])
 	if last:
 		rows.append_array([[size*.489,.961,.965,.017,1.],[size*.723,.977,.983,.024,1.],
 			[size*.88,.962,.962,.039,1.],[size,.917,.913,.062,1.],
 			[size+w*.268,.832,.818,.074,1.],[size+w*.478,.646,.621,.097,1.],
 			[size+w*.607,.419,.409,.116,1.],[size+w*.664,.19,.196,.12,1.]])
 	else:
-		rows.append_array([[size*.48,.926,.963,.026,1.],[size-w*.62,.89,.906,.005,1.18],
-			[size-w*.295,.911,.926,.0,1.66]])
+		rows.append_array([[size*.48,.935,.966,.026,1.],[size-w*.919,.908,.911,.013,1.074],
+			[size-w*.721,.901,.91,.008,1.247],[size-w*.521,.902,.915,.005,1.469],
+			[size-w*.312,.91,.925,.002,1.703],[size-w*.146,.917,.931,.0,1.869]])
 	for k in rows.size():
 		var spec:Array=rows[k]
 		var y:float=spec[0]
@@ -127,13 +135,16 @@ func _segment(b:G,base:Vector3,digit:int,j:int,bone:int,last:bool) -> void:
 			var pad:=maxf(.0,z)
 			var crease:=pad*(near+far)
 			var p:=base+Vector3(signf(x)*pow(absf(x),.939)*spec[1]*w,y,
-				(signf(z)*pow(absf(z),.954)*spec[2]+spec[3]-.105*crease)*w)
-			var dy:float=-.04
-			if thumb and j==0:dy=.82*(1.-smoothstep(.007,.021,y))
+				(signf(z)*pow(absf(z),.954)*spec[2]+spec[3]-.067*crease)*w)
+			var dy:float=.026
+			if thumb and j==0:
+				dy=.259*sin(clampf((y-.006)/.014,-.4,1.)*PI)
 			if last and y>=size*.88:dy=clampf((y-size*.824)/(w*.878),0.,1.4)
 			var n:=Vector3(x,dy,z)
 			if j==0 and y<.002 and not thumb:n=n.lerp(Vector3(.19*x,.17*maxf(0.,z),z),.76)
-			var tone:=tint.lerp(ROSE,.219*pad+.55*crease).darkened(.048*crease)
+			var tone:=tint.lerp(ROSE,.207*pad+.5*crease+.223*(near+far))
+			# Тёплая костяшка и тонкая складка на подушечке.
+			tone=tone.darkened(.063*crease+.022*(near+far)*absf(z))
 			b._put(p,n,tone)
 		var weight:float=spec[4]
 		_bind(b.verts.size(),bone+floori(weight),weight-floorf(weight))
@@ -142,35 +153,37 @@ func _segment(b:G,base:Vector3,digit:int,j:int,bone:int,last:bool) -> void:
 		b._cap(b.verts.size()-COUNT,COUNT,base+U*(size+.682*w)+Z*w*.12,1.,tint)
 		var anchor:=b.offset
 		b.offset=base
-		_nail(b,size,w)
+		_nail(b,size,w,rows)
 		b.offset=anchor
 		_bind(b.verts.size(),bone+1)
 
-func _nail(b:G,length:float,w:float) -> void:
-	# Пластина идёт по скруглению последней фаланги.
-	var previous:=PackedVector3Array()
-	var previous_normals:=PackedVector3Array()
-	for i in 13:
-		var t:=float(i)/12.
-		var row:=PackedVector3Array()
-		var normals:=PackedVector3Array()
-		for j in 17:
-			var u:=(j-8)*.125
-			var x:=u*(.553+.154*sin(t*PI))
-			var y:=.364+.705*t+u*u*(.142-.238*t)
-			var narrow:=smoothstep(.774,1.1,y)
-			var radius:=.963-.162*narrow
-			var h:=radius*pow(maxf(.01,1.-pow(absf(x/.93),2.136)),.469)
-			var z:float=-h-.029
-			normals.append(Vector3(x,.189*narrow,-h).normalized())
-			row.append(Vector3(x*w,y*length,z*w))
+## Форма ногтя следует тем же сечениям, что и последняя фаланга.
+## Края уходят в кожу, на середине остаётся небольшой выпуклый блик.
+func _nail(b:G,length:float,w:float,rows:Array) -> void:
+	const W:=19
+	const H:=16
+	var start:=b.verts.size()
+	for i in H:
+		var t:=float(i)/(H-1)
+		for j in W:
+			var u:=float(2*j)/(W-1)-1.
+			var x:=u*(.502+.189*pow(sin(PI*t),.55))
+			var y:=length*(.378+.67*t+u*u*(.146-.251*t))
+			var k:=1
+			while k+1<rows.size() and rows[k][0]<y:k+=1
+			var a:Array=rows[k-1]
+			var c:Array=rows[k]
+			var rate:=inverse_lerp(a[0],c[0],y)
+			var radius:=lerpf(a[1],c[1],rate)
+			var h:=lerpf(a[2],c[2],rate)*pow(1.-pow(absf(x/radius),2./.939),.477)
+			var body:=1.-smoothstep(.751,1.,absf(u))
+			var thickness:=lerpf(.002,.036,body*smoothstep(.0,.194,t))
+			var z:=lerpf(a[3],c[3],rate)-h-thickness
+			var dy:=maxf(.0,(y-.81*length)/w)
+			var color:=NAIL.lerp(WARM,.56*(1.-body))
+			color=color.lerp(EDGE,.563*smoothstep(.854,.97,t))
+			color=color.lerp(EDGE,.221*(1.-smoothstep(.04,.211,t+.064*u*u)))
+			b._put(Vector3(x*w,y,z*w),Vector3(x,dy,-h).normalized(),color)
 			if i>0 and j>0:
-				var tint:=NAIL.lerp(ROSE,.203*pow(absf(u),4.)).lightened(.077 if i==12 else .003)
-				var first:=b.verts.size()
-				b._put(previous[j-1],previous_normals[j-1],tint)
-				b._put(row[j-1],normals[j-1],tint)
-				b._put(row[j],normals[j],tint)
-				b._put(previous[j],previous_normals[j],tint)
-				b.tris.append_array(PackedInt32Array([first,first+2,first+1,first,first+3,first+2]))
-		previous=row
-		previous_normals=normals
+				var p:=start+i*W+j
+				b.tris.append_array(PackedInt32Array([p-W-1,p,p-1,p-W-1,p-W,p]))

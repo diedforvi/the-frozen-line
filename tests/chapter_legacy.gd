@@ -1,6 +1,7 @@
 extends "res://tests/end_to_end.gd"
 ## В изолированный каталог user:// передать копии контрольных маршрутов
-## версии 1.2.3 с префиксом prior_. Исходники открываются только на чтение.
+## версии 1.2.3 с префиксом prior_. Для ветки release130 требуются копии
+## 1.3.0 с префиксом release130_. Исходники открываются только на чтение.
 const CASE_SAVE:="user://chapter_migrated.sav"
 var assertions:=0
 var movies:=0
@@ -11,10 +12,10 @@ func _require(test:bool,what:String):
 		print("Расхождение ",what)
 		_fail(what)
 
-func _read(which:String)->Dictionary:
-	var input:=FileAccess.open("user://prior_"+which+".sav",FileAccess.READ)
+func _read(which:String,prefix:="prior_")->Dictionary:
+	var input:=FileAccess.open("user://"+prefix+which+".sav",FileAccess.READ)
 	if not input or input.get_buffer(4).get_string_from_ascii()!="FRZN":
-		_fail("Нужна отдельная копия prior_"+which+".sav")
+		_fail("Нужна отдельная копия "+prefix+which+".sav")
 		return {}
 	var raw:Dictionary=input.get_var(false)
 	input.close()
@@ -28,6 +29,66 @@ func _balance(a:Dictionary,b:Dictionary):
 		var dev:Dictionary=a.stations[j].duplicate(true)
 		dev.erase("aim")
 		_require(dev==b.stations[j],"устройство "+str(j))
+
+func _wires(d:Dictionary):
+	var v:Dictionary=d.chapter
+	_require(v.v==2 and S.Chapter.valid(v),"корректный перенос линии")
+	for i in S.Chapter.Wire.BAYS:
+		if d.progress.get(i,.0)>=1.:
+			_require(v.trace.has(i),"вскрытая муфта № %03d"%(i+1))
+
+# Исходный профиль 1.3.0 уже хранит главу и мог получить ответ ресторана.
+# Сохранившийся звонок не требует повторного действия, а прежняя победа
+# не требует повторной поездки. Данные берутся из копий без правки полей.
+func _take_v1(which:String)->void:
+	var raw:=_read(which,"release130_")
+	if failed!="":return
+	_require(raw.get("chapter",{}).get("v",0)==1,"первый формат дела")
+	if failed!="":return
+	session.save_path="user://chapter_v1_migrated.sav"
+	var original:=ProjectSettings.globalize_path("user://release130_"+which+".sav")
+	if DirAccess.copy_absolute(original,ProjectSettings.globalize_path(session.save_path))!=OK:
+		_fail("нет копии 1.3.0");return
+	if not scene.begin(true) or session.from_backup:
+		_fail("загрузка копии 1.3.0 "+which);return
+	player=scene.player
+	smelter=session.d.stations[0]
+	var d:Dictionary=session.d
+	var v:Dictionary=d.chapter
+	_balance(raw,d)
+	_wires(d)
+	_inventory()
+	for key in ["introduced","panel","answer","visited","first_log","skipped","ribbon","helped","return_to"]:
+		_require(v[key]==raw.chapter[key],"перенос отметки "+key+" "+which)
+	_require(not scene.chapter.cinematic and not v.exchange,"нет автозапуска и подставленного подключения")
+	_require(S.Chapter.may_start(d)==d.won,"сохранение прежнего допуска")
+	if v.answer:_require(S.Chapter.Wire.connected(v),"учтён звонок по старым правилам")
+	print("Перенос 1.3.0  ",which,"   ",d.cleared,"/500     ",d.riding,"   ",d.money," ₽   Победа ",d.won,"   Звонок ",v.answer)
+	if failed!="":return
+	await _advance(32)
+	await _check_save()
+	if failed!="":return
+	if which=="line":
+		_require(session.d.chapter.answer and not session.d.won,"личный звонок в старой партии")
+		_require(S.Chapter.Wire.whole(session.d.chapter) and S.Chapter.target(session.d) in [52,65],"путь к одной из веток после старого звонка")
+		if failed!="":return
+		_press("worklog")
+		await _advance(10)
+		if scene.ui.page!="casebook":scene.ui._action("casebook",null)
+		await _advance(6)
+		var visited:Dictionary=session.d.chapter.duplicate(true)
+		var money:float=session.d.money
+		var amount:float=session.d.mined
+		scene.ui._action("watch","phone")
+		await _advance(16)
+		_require(scene.chapter.cinematic and scene.chapter.f.replay,"доступна старая запись разговора")
+		scene.menu_command("skip")
+		await _advance(16)
+		_require(scene.ui.page=="casebook" and session.d.chapter==visited,"повтор не включает узловую почту")
+		_require(session.d.money==money and session.d.mined==amount,"масса и деньги после повтора")
+		movies+=1
+		scene.close_menu()
+	_require(_read(which,"release130_")==raw,"копия 1.3.0 осталась прежней")
 
 func _take_file(which:String)->void:
 	var raw:=_read(which)
@@ -45,7 +106,8 @@ func _take_file(which:String)->void:
 	_require(not session.from_backup,"основной файл")
 	_require(v.legacy and v.introduced and v.skipped==["intro"],"перенос вступления")
 	_require(not scene.chapter.cinematic and scene.ui.page=="","возврат в игру")
-	_require(not v.panel and not v.answer,"личные действия")
+	_wires(d)
+	_require(not v.panel and not v.answer and not v.exchange,"личные действия")
 	_require(not d.won or S.Chapter.may_start(d) and not S.Chapter.held(d),"выигранный путь")
 	if d.cleared>=3:_require(v.ribbon and v.helped,"сохранность улики")
 	if d.riding>=0:_require(not scene.chapter.cinematic and scene.player.position.distance_to(d.player)<1.5,"посадка в кабине")
@@ -100,11 +162,21 @@ func _before_mail()->void:
 	await _case_id("phone")
 	if failed!="":return
 	await _check_save()
-	_require(S.Chapter.may_start(session.d) and session.d.chapter.answer,"разрешение после повторного визита")
+	_require(not S.Chapter.may_start(session.d) and session.d.chapter.answer,"после повторного визита нужна узловая почта")
+	_require(S.Chapter.target(session.d)==99,"направление к гнёздам после звонка")
+	await _case_jump(99)
+	await _case_inside(99)
+	await _case_action(99)
+	if failed!="":return
+	_require(not S.Chapter.may_start(session.d) and S.Chapter.step(session.d)==3 and session.d.chapter.return_to==31,"продолжение после подключения и метка ресторана")
+	await _check_save()
+	await _case_jump(31,true)
+	if failed!="":return
+	_require(session.d.chapter.return_to==-1,"метка снята после возврата")
 	var stored:=session.d.chapter.duplicate(true) as Dictionary
 	var money:float=session.d.money
 	var mined:float=session.d.mined
-	for id in ["intro","switch","phone"]:
+	for id in S.Chapter.CLIPS:
 		_press("worklog")
 		await _advance(8)
 		if scene.ui.page!="casebook":scene.ui._action("casebook",null)
@@ -156,7 +228,7 @@ func _broken_film():
 	file.store_var(d)
 	file.close()
 	_require(scene.begin(true) and session.from_backup,"восстановление при повреждённой сцене")
-	_require(session.d.chapter.answer and session.d.chapter.film.is_empty(),"прогресс из копии")
+	_require(session.d.chapter.exchange and session.d.chapter.answer and session.d.chapter.film.is_empty(),"прогресс из копии")
 	_inventory()
 
 ## Предельный случай, отсутствующий в контрольной пятёрке. В отдельной
@@ -197,7 +269,10 @@ func _before_ignition()->void:
 		return
 	_press("interact")
 	await _advance(20)
-	_require(not session.d.won and not scene.departure and session.d.chapter.pinned,"нажатие у ключа направляет в дело")
+	_require(not session.d.won and not scene.departure and scene.ui.page=="line" and scene.dispatch.mode=="gates","нажатие у ключа даёт проверить приводы")
+	await crossing.play("gates")
+	if failed!="":return
+	_require(session.d.chapter.line.doors and not S.Chapter.may_start(session.d),"ворота открыты, ключ пока не поворачивается")
 	scene.launch()
 	_require(not session.d.won and not scene.departure,"повторная проверка в обработчике отправления")
 	await _check_save()
@@ -215,6 +290,19 @@ func _before_ignition()->void:
 	await _aim(scene.route.services[31].clue.far_point())
 	await _case_id("phone")
 	if failed!="":return
+	_require(session.d.chapter.return_to==499 and not S.Chapter.may_start(session.d),"звонок сохраняет обратную точку без допуска")
+	await _check_save()
+	await _case_jump(99)
+	await _case_inside(99)
+	await _case_action(99)
+	if failed!="":return
+	for n in [3,4,5,6,8,9]:
+		# Звонок уже состоялся у приводов. Его не нужно повторять.
+		if crossing.stage()!=n or S.Chapter.may_start(session.d):_fail("порядок восстановления");return
+		await crossing.play("solve")
+		if failed!="":return
+		await _check_save()
+		if failed!="":return
 	_require(session.d.chapter.return_to==499 and S.Chapter.may_start(session.d),"обратная точка осталась у ключа")
 	await _check_save()
 	await _case_jump(499,true)
@@ -228,6 +316,8 @@ func _before_ignition()->void:
 	await _advance(30)
 	_require(session.d.won and scene.ui.page=="cinema","пуск в кабине после завершения главы")
 	await _advance(790)
+	await crossing.play("epilogue")
+	if failed!="":return
 	_require(session.d.ride_played and scene.ui.page=="victory","завершение поездки")
 	scene.menu_command("back")
 	await _advance(12)
@@ -253,7 +343,11 @@ func go():
 	speed_scale=1.22
 	Engine.max_fps=0
 	goal=9
-	if "waiting" in OS.get_cmdline_user_args():
+	if "release130" in OS.get_cmdline_user_args():
+		for which in ["crossing_138","crossing_499","route_all_test","line"]:
+			await _take_v1(which)
+			if failed!="":break
+	elif "waiting" in OS.get_cmdline_user_args():
 		await _before_ignition()
 	else:
 		for which in ["expedition_mixedRelease","crossing_003","crossing_499","route_all_test","crossing_138"]:

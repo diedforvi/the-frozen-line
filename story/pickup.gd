@@ -77,7 +77,6 @@ func catch_edge(t:float,age:float,target:Vector3)->void:
 	var focus:=Vector3(1.78,1.894,5.905).lerp(hand,wind).lerp(target,smoothstep(.87,1.381,t)*(1.-tuck))
 	if t<.0:focus=focus.lerp(target,.68*smoothstep(-.1,.98,sin(age*1.6)))
 	play(age,START,YAW-.09*retrieve,focus,Vector3(-.089-.113*phase,.071-.081*retrieve,.024+.042*phase),.0)
-	if t>=.0:speak("v21",t-.17)
 	person.contact.collision_layer=0 if t>=.0 else link_layer
 	piece.visible=t>=.0 and t<1.853
 	if piece.visible:piece.global_transform=state

@@ -181,7 +181,7 @@ func _motion():
 	for i in 121:shot.tick(.11)
 	_check(_snap_state()==frozen,"режим без движения")
 	_check(not shot.air.sun.shadow_enabled,"базовая графика")
-	_check(not shot.air.particles.visible and not shot._powder._on,"снег выключен")
+	_check(shot.air.particles==null and not shot._powder._on,"снег выключен")
 	_set_quality(2,true,true)
 	_check(shot._powder._on and shot.air.sun.shadow_enabled,"высокая графика")
 	shot.tick(.046)

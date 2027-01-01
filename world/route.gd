@@ -31,6 +31,7 @@ var radius:=9
 var waiting:Array=[]
 var promotion:Array=[]
 var last_load_usec:=0
+var current_limit:=-1
 
 func setup(session) -> void:
 	run=session
@@ -52,6 +53,7 @@ func settings(level:int,snow:bool) -> void:
 	land.origin=-999
 
 func sync(pos:Vector3,delta:float,force:bool=false) -> void:
+	if current_limit!=Chapter.limit(run.d):release_head()
 	if run.d.quarry.active and (pos.z> -138. or monolith): _load_monolith()
 	elif monolith: _release_monolith()
 	var index:=C.index_at(pos.z)
@@ -122,8 +124,10 @@ func _create(i:int,detail:bool) -> void:
 	add_child(ice)
 	fields[i]=ice
 	ice.setup(i,C.sort_id(i),C.thickness(i),run.d.ice.get(i,{}),detail)
-	if i==Chapter.ENGINE and Chapter.held(run.d):ice.front_stop=Chapter.NOSE
+	if Chapter.locked(run.d,i):ice.front_stop=Chapter.NOSE
 	if detail:
+		if run.d.ice.has(i):_check_guard(i,ice)
+		Chapter.probe(run.d,i,ice,"brigade",true)
 		detailed[i]=true
 		check_ramp(i)
 
@@ -165,6 +169,8 @@ func refresh_car(i:int) -> void:
 func _promote(i:int) -> void:
 	if detailed.has(i): return
 	fields[i].promote()
+	if run.d.ice.has(i):_check_guard(i,fields[i])
+	Chapter.probe(run.d,i,fields[i],"brigade",true)
 	detailed[i]=true
 	_car(i,true)
 	check_ramp(i)
@@ -207,21 +213,35 @@ func field_for_worker(i:int):
 		return monolith
 	if fields.has(i):
 		if not detailed.has(i):
-			if absi(i-current)>3: fields[i].start_distant_worker()
+			if absi(i-current)>3:
+				var loading:bool=fields[i]._field==null
+				fields[i].start_distant_worker()
+				if loading and run.d.ice.has(i):_check_guard(i,fields[i])
 			else: _promote(i)
 		return fields[i]
 	if not remote.has(i):
 		var worker=Ice.new()
 		worker.position.z=-C.STEP*i
 		worker.setup_robot(i,C.sort_id(i),C.thickness(i),run.d.ice.get(i,{}))
-		if i==Chapter.ENGINE and Chapter.held(run.d):worker.front_stop=Chapter.NOSE
+		if Chapter.locked(run.d,i):worker.front_stop=Chapter.NOSE
+		if run.d.ice.has(i):_check_guard(i,worker)
 		remote[i]=worker
 	return remote[i]
 
+func _check_guard(i:int,ice:Ice)->void:
+	# В старой партии мог остаться только участок под напряжением.
+	# Распознаём его при восстановлении поля, до первого удара.
+	if not ice.guard_only():return
+	Chapter.RouteLine.set_wait(run.d,i)
+	if i==Chapter.ENGINE:Chapter.set_hold(run.d)
+
 func release_head()->void:
+	# Смена допуска никогда не срезает лёд и не перемещает груз.
+	current_limit=Chapter.limit(run.d)
 	for active in [fields,remote]:
-		if active.has(Chapter.ENGINE):active[Chapter.ENGINE].front_stop=-INF
-	refresh_car(Chapter.ENGINE)
+		for i in active:
+			active[i].front_stop=Chapter.NOSE if Chapter.locked(run.d,i) else -INF
+	for i in services:refresh_car(i)
 
 func retire_worker(i:int) -> void:
 	if remote.has(i):
@@ -232,14 +252,20 @@ func retire_worker(i:int) -> void:
 func mine(i:int,pos:Vector3,radius3:Vector3,cap:float,source:String,normal:Vector3=Vector3.UP,direction:Vector3=Vector3.RIGHT) -> float:
 	if cap<=0.0001 or run.clear_fraction(i)>=1.: return 0.
 	var ice=field_for_worker(i)
-	if i==Chapter.ENGINE:ice.front_stop=Chapter.NOSE if Chapter.held(run.d) else -INF
+	var protected_end:=Chapter.locked(run.d,i)
+	ice.front_stop=Chapter.NOSE if protected_end else -INF
+	# Поперечная фреза работает и без попадания луча в лёд. Когда
+	# видимые цели исчерпаны, не подбираем ею тонкую изморозь из
+	# пустого на вид пролёта. Флаг из старой партии сверяем с полем.
+	if protected_end and Chapter.waiting(run.d,i) and ice.guard_only():return 0.
 	var before:float=ice.remaining_kg()
 	var amount:float=ice.dig(pos,radius3,cap,direction)
-	if i==Chapter.ENGINE and ice.guard_only():Chapter.set_hold(run.d)
+	if protected_end:_check_guard(i,ice)
 	if amount>0.:
 		run.charge(run.ice_kind(i),amount,source)
 		if i==0 and not run.d.chapter.ribbon and not ice.has_ice(Vector3(1.62,1.88,5.8)):
 			Chapter.note_edge(run.d,source not in ["player","wave"])
+		Chapter.probe(run.d,i,ice,source)
 		if i==-1: run.d.quarry.kg+=amount
 		land.powder.uncover(i,pos,radius3,ice.is_clear())
 		# Остаточная изморозь вне фактической выемки остаётся на вагоне

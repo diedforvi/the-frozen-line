@@ -10,6 +10,8 @@ const SYLLABLES={
 	"v26":"AAAAGORPJFARZVYYYXROLDAAAABRWFDKSZYYSDBHLSOFBAAAAAAAAFJSUSTTRSVQGEETZYKONPMEFLOKCAAAAAA",
 	"v27":"AAAAAFQRQQPSTTTQLFBAAAAAAAAAAAAAAAAAAAAAABIXWWVVUUWZZUKRUXXWSQLPIPTOEKNHEDHOLMOMOOOPRUTOJEAAAAAA",
 	"v20":"AAAAAAADOVYZYXXVQSWSNTXWRGBEPTUXZXUSNGFLSTQLKOTVWWTQJCAAAAAAAAAAAAAAAAAABIROHFOVVXSEFUXRKHGSXVXYYUNMRRPMKJGDAAAAAAAAABFMSWWWUTTSOKNPKJLMRWVWRHFJNKJOWYWRPRQPOQRQKDDGECFDBAAAAAA",
+	"v21":"AAAAACIPTXZXRLJNVXTMEBAAEKQTQLKKMQUUTRKCAAABFJNUYYVSSSQPMGBAAAAA",
+	"v28":"AAAAAACJQXZWSQMKRUSVYTHGSWTPORVWTQMKIFBAAAAAAAAAAAAAAAACGMVZUJCDJOMFJTVPNKPUTQOLKQVUTSOIFFEFKPPNJCABAAAAAAAA",
 	"v22":"AAAAACJSXSHKTRFFSYYYYYVRMFBAAAAAAAAAAAAAAAAAAAAADNUUVRMJGRXWVWUSRSRLEAAAAA",
 	"v23":"AAAAADNXZYYYWSMJKQUTRQMFBAABFORRKDGKLFBBITVUVWXXYYYWNDAAAAAA",
 	"v29":"AAABHUZYUMLUXVXYXUWYYUMIPSMILMPTQLJFCGKHBAAAAAAAAAAAAADOTWZZZYXWXYYYYXTRVYYTPMDGSUSUVPIKNOLIIIHIHDAAAAAAAAAAAAAABIRTRQMKNPMIECBAAAAAAAA",
@@ -43,7 +45,7 @@ func bind_body(body:Resident)->void:
 ## Основная поза на t секундах. Сначала вызывается play, затем по желанию
 ## feet, focus, reach и spanner в этом порядке. Позиция у подошв и цель
 ## взгляда относительно родителя актёра. Повороты в радианах, voice от 0 до 1.
-func play(t:float,local:Vector3,yaw:float,look:Vector3,lean:Vector3,voice:=.0) -> void:
+func play(t:float,local:Vector3,yaw:float,look:Vector3,lean:Vector3,voice:=.0,manual_focus:=false) -> void:
 	transform=Transform3D(Basis(Vector3.UP,yaw),local)
 	# Godot пересчитывает локальную точку кости при записи global_basis.
 	# Возвращаем длины из исходного рига до решения обратной кинематики,
@@ -63,40 +65,53 @@ func play(t:float,local:Vector3,yaw:float,look:Vector3,lean:Vector3,voice:=.0) -
 		limb[0].rotation=Vector3(.139+.02*wind,-s*.086,s*.173)
 		limb[1].rotation=Vector3(.384,.0,-s*.027)
 		limb[2].rotation=Vector3(.0,s*.072,.0)
-	focus(t,look,voice)
+	if not manual_focus:focus(t,look,voice)
 	error=.0
 
-## Обновить взгляд после перемещения таза или смены цели.
-func focus(t:float,look:Vector3,voice:=.0) -> void:
+static func blink_at(t:float,instant:float)->float:
+	return smoothstep(instant-.076,instant,t)*(1.-smoothstep(instant+.015,instant+.127,t))
+
+## Проводим цель по дуге с центром на высоте глаз. У близкой руки
+## и дальнего собеседника линейная интерполяция дала бы рывок.
+func sweep(a:Vector3,b:Vector3,u:float)->Vector3:
+	if u<=.0:return a
+	if u>=1.:return b
+	var parent:Node3D=get_parent()
+	var pivot:=parent.to_local(person.head.global_position)+Vector3.UP*.089*person.length
+	return pivot+(a-pivot).slerp(b-pivot,u)
+
+## Поворот от шеи с учётом высоты глаз. Во время перевода взгляда
+## глаза первыми находят новую опору, затем доворачивается голова.
+func focus(t:float,look:Vector3,voice:=.0,eyes_at:=Vector3.INF,
+		feeling:=Vector3.ZERO,gesture:=Vector3.ZERO,blink:=-1.) -> void:
 	var base:Node3D=get_parent()
 	var target:=base.to_global(look)
 	var head:=person.head
-	var v:=person.bust.global_basis.orthonormalized().transposed()*(target-head.global_position-Vector3.UP*.071)
+	var v:=person.bust.global_basis.orthonormalized().transposed()*(target-head.global_position)
 	var angle:=atan2(-v.x,-v.z)
 	var pitch:=atan2(v.y,maxf(.001,Vector2(v.x,v.z).length()))
-	var horizontal:=clampf(angle*.76,-1.23,1.23)
-	var vertical:=clampf(pitch*.72,-.61 if mechanic else -.318,.89)
-	head.rotation=Vector3(vertical,horizontal,.034*sin(2.44*t)+.026*voice)
-	var face=person.portrait
-	face.tick(t,Vector2(angle-horizontal,pitch-vertical),voice>.18)
-	var jaw:=voice*(.45+.32*sin(t*24.6)+.19*sin(t*36.23))
-	face.smile.position.y=.029-.0034*jaw
-	face.smile.scale.y=1.+1.68*jaw
-	face.smile.scale.x=1.-.081*jaw
+	var height:float=person.portrait.EYE.y*head.global_basis.y.length()
+	pitch-=asin(clampf(height/maxf(v.length(),.119),.0,.889))
+	var horizontal:=clampf(angle*(.711+.157*smoothstep(.4,1.37,absf(angle))),-1.206,1.206)
+	var vertical:=clampf(pitch*.746,-.691,.828)
+	head.rotation=Vector3(vertical,horizontal,.015*sin(2.44*t)+.014*voice)+gesture
+	var face:=person.portrait
+	face.look(t,base.to_global(eyes_at) if eyes_at.is_finite() else target,feeling,blink)
+	face.say(voice*(.45+.32*sin(t*24.6)+.19*sin(t*36.23)))
 
 ## Проставить рот точно по записи. Вызывать после play и focus.
 ## seconds от начала звучания кода, отрицательное время закрывает рот.
 func speak(code:String,seconds:float) -> void:
+	person.portrait.say(aperture(code,seconds))
+
+static func aperture(code:String,seconds:float)->float:
 	var word:String=SYLLABLES.get(code,"")
 	var at:=seconds*30.
 	var n:=floori(at)
 	var jaw:=.0
 	if n>=0 and n+1<word.length():
 		jaw=(lerpf(word.unicode_at(n),word.unicode_at(n+1),at-n)-65.)/25.
-	var lips:=person.portrait.smile
-	lips.position.y=.029-.0045*jaw
-	lips.scale.y=1.+jaw*1.748
-	lips.scale.x=1.-.139*jaw
+	return jaw
 
 ## Высота таза от пола. Центры щиколоток относительно самого актёра
 ## по Y примерно на 0,099 м выше опоры. Индексы слева направо по локальной X.
@@ -189,4 +204,3 @@ func close_on(which:int,axis:Vector3,mm:int,open:=.0,approach:=Vector3.ZERO)->vo
 	_align(elbow,hand,wrist,reach_scale)
 	hand.global_basis=global_basis*person.length
 	person.clutch(which,Transform3D(glove_basis,contact),mm,open)
-

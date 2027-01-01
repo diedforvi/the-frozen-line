@@ -2,6 +2,7 @@ extends RefCounted
 ## Местная шина состава. Номер вагона определяет соседей, сами вагоны
 ## могут не быть загружены. Включение света не меняет ни лёд, ни деньги.
 const C=preload("res://core/catalog.gd")
+const RAMP_ICE:="Расчистите лёд под дверью"
 const SERVICES=[
 	"Почтовый лоток отправляет лёд с порога к плавильне в пределах 45 м.",
 	"Пульт проводника связывает соседние отсеки. Работает обогрев салона.",
@@ -58,8 +59,8 @@ static func switch_on(run,i:int,manual:bool=true) -> bool:
 		var title:String="Свет в № %03d   ·   "%(i+1)
 		var announcement:String=SYSTEMS[kind]
 		if i==0:
-			title="Почта работает   ·   "
-			announcement="Лоток у входа"
+			title="Почта работает"
+			announcement=""
 		if not d.started.has(kind):
 			d.started[kind]=true
 			d.crystals+=1
@@ -110,7 +111,7 @@ static func intro(run,i:int,obstructed:bool=false) -> Array:
 	if 1 not in d.tools and not v.get("open",false) and d.hits==0:return []
 	if not v.get("switched",false):
 		if not v.get("open",false):return [0,"Освободите ручку двери"]
-		if obstructed:return [1,"Освободите трап   +25 ₽" if i==0 and not d.first_ramp else "Расчистите лёд под дверью"]
+		if obstructed:return [1,"Освободите трап   +25 ₽" if i==0 and not d.first_ramp else RAMP_ICE]
 		if d.player.x>1.55 or d.player.y<.8:return [2,"Вырежьте проход и войдите"]
 		return [3,"Включите щиток у двери" if not on(d,i) else "Подключите пульт у двери"]
 	if not v.get("loot",false):return [4,"Найдите чемодан в вагоне"]

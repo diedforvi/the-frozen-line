@@ -14,7 +14,7 @@ func go():
 	scene.prefs.save_path="user://shortcuts%d.cfg"%root.size.y
 	scene.prefs.defaults()
 	run.save_path="user://shortcuts%d.sav"%root.size.y
-	folder="res://.cache/shortcuts_%d/"%root.size.y
+	folder="res://.cache/contact140/shortcuts_%d/"%root.size.y
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	scene.begin(false)
 	await frames(9)
@@ -44,7 +44,15 @@ func go():
 	_key(KEY_G)
 	check(ui.page=="","G закрывает управление в цехе")
 	_key(KEY_J)
-	check(ui.page=="orders","наряды")
+	check(ui.page=="casebook" and run.d.chapter.pinned,"закреплённое дело по J")
+	_key(KEY_J)
+	check(ui.page=="","повторное J закрывает дело")
+	_key(KEY_J)
+	await action("case_pin")
+	check(not run.d.chapter.pinned,"цель снята через кнопку дела")
+	if ui.page!="":_key(KEY_J)
+	_key(KEY_J)
+	check(ui.page=="orders","наряды без закреплённого дела")
 	_key(KEY_J)
 	check(ui.page=="","наряды закрыты")
 	_key(KEY_TAB)

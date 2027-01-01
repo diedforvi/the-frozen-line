@@ -1,57 +1,139 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="308" viewBox="0 0 1600 308" role="img" aria-labelledby="name description">
-  <title id="name">Северная магистраль</title>
-  <desc id="description">Восемь участков пути от Инея до озера Зеркало. Указан первый вагон каждого участка.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="418" viewBox="0 0 1600 418" role="img" aria-labelledby="name description">
+  <title id="name">От Инея до озера Зеркало</title>
+  <desc id="description">На схеме показаны восемь районов Северной магистрали и номер первого вагона в каждом районе.</desc>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#14212b"/>
-      <stop offset="1" stop-color="#2a3f4b"/>
+      <stop stop-color="#28535b"/><stop offset=".52" stop-color="#86aea5"/><stop offset="1" stop-color="#ffd18d"/>
     </linearGradient>
-    <linearGradient id="rail" gradientUnits="userSpaceOnUse" x1="112" y1="154" x2="1482" y2="154">
-      <stop stop-color="#ffb24c"/>
-      <stop offset=".7" stop-color="#f8d59e"/>
-      <stop offset="1" stop-color="#fff5df"/>
-    </linearGradient>
-    <g id="mark">
-      <circle r="14" stroke="#f8daaa" stroke-width="5" fill="#192a36"/>
-      <circle r="5" fill="#fce2b2"/>
+    <linearGradient id="valley" x2="0" y2="1"><stop stop-color="#153435"/><stop offset="1" stop-color="#0e2426"/></linearGradient>
+    <linearGradient id="rail" gradientUnits="userSpaceOnUse" x1="110" y1="282" x2="1475" y2="282"><stop stop-color="#ffb258"/><stop offset=".58" stop-color="#ffd79b"/><stop offset="1" stop-color="#fff3d4"/></linearGradient>
+    <g id="pine"><path d="M0 0l-11 38 6-4-12 27 9-4-14 29 18-3v12h8V83l18 3L8 57l9 4L5 34l6 4Z"/></g>
+    <g id="coach">
+      <path d="M1 0h82q5 0 5 5v15H0V5z" fill="#102a2a"/>
+      <path d="M0 2q2-4 8-4h72q6 0 8 4" fill="#f3e7c7"/>
+      <path d="M8 9h70" stroke="#ffd28b" stroke-width="6" stroke-dasharray="6 4"/>
+      <path d="M3 16h82" stroke="#dc8153" stroke-width="2"/>
+      <path d="M6 22h13m50 0h13" stroke="#0f2526" stroke-width="4"/>
     </g>
-    <g id="tree" fill="#14222b">
-      <path d="M0 0l-14 40h6l-12 25h10l-14 28h48L10 65h10L8 40h6Z"/>
+    <g id="span" stroke="#183333" stroke-width="4" fill="none">
+      <path d="M0 0h96M0 28V0l24 28L48 0l24 28L96 0v28H0"/>
     </g>
+    <g id="dot"><circle r="13" fill="#132f30" stroke="#ffdda5" stroke-width="5"/><circle r="4" fill="#ffdda5"/></g>
+    <clipPath id="frame"><rect width="1600" height="418" rx="18"/></clipPath>
   </defs>
-  <path fill="url(#sky)" d="M0 0h1600v308H0z"/>
-  <path fill="#314752" opacity=".8" d="M0 120L62 89 96 112 139 102 226 181 300 163 383 121 428 135 495 85 547 108 573 93 632 113 727 54 762 77 801 65 885 143 931 151 976 127 1086 163 1138 118 1168 111 1200 81 1230 99 1295 57 1392 126 1482 100 1547 115 1600 63V308H0Z"/>
-  <path fill="#1c2f3b" d="M0 129l78 45 53-18 86 31 154-17 63-30 97 52 116-39 50-37 79 18 78 40 95 19 101-26 103-24 60 18 130-40 83 21 25-18 40 6 109-24v202H0z"/>
-  <path fill="#162632" d="M0 183L194 213 333 188 510 242 770 186 987 257 1260 184 1420 245 1600 201V308H0Z"/>
-  <g opacity=".8">
-    <use href="#tree" x="10" y="221"/><use href="#tree" x="44" y="240"/><use href="#tree" x="83" y="211"/>
-    <use href="#tree" x="105" y="240"/><use href="#tree" x="1455" y="228"/><use href="#tree" x="1490" y="202"/>
-    <use href="#tree" x="1515" y="230"/><use href="#tree" x="1554" y="188"/><use href="#tree" x="1594" y="215"/>
-  </g>
-  <path d="M112 154H1482" fill="none" stroke="#0f1b26" stroke-width="18" stroke-linecap="round"/>
-  <rect x="112" y="150" width="1370" height="8" fill="url(#rail) #f8d59e"/>
-  <g stroke="#d4e5e9" stroke-width="2" opacity=".6">
-    <path d="M112 108v30m196 32v30m196-92v30m196 32v30m196-92v30m196 32v30m196-92v30m194 32v30"/>
-  </g>
-  <g transform="translate(0 154)">
-    <use href="#mark" x="112"/><use href="#mark" x="308"/><use href="#mark" x="504"/><use href="#mark" x="700"/>
-    <use href="#mark" x="896"/><use href="#mark" x="1092"/><use href="#mark" x="1288"/><use href="#mark" x="1482"/>
-    <circle cx="112" r="20" fill="#ffb24c" stroke="#173040" stroke-width="5"/>
-    <circle cx="112" r="29" stroke="#ffb24c" stroke-width="2" fill="none"/>
-    <circle cx="1482" r="20" fill="#fff5df" stroke="#173040" stroke-width="5"/>
-  </g>
-  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold">
-    <g fill="#fff7e8" font-size="33">
-      <text x="112" y="62">Иней</text><text x="308" y="238">Хвойный бор</text>
-      <text x="504" y="62">Белая долина</text><text x="700" y="238">Высокий мост</text>
-      <text x="896" y="62">Заречье</text><text x="1092" y="238">Лавинный цирк</text>
-      <text x="1288" y="62">Тоннель № 7</text><text x="1460" y="238">Озеро Зеркало</text>
+  <g clip-path="url(#frame)">
+    <path d="M0 0h1600v188H0Z" fill="url(#sky)"/>
+    <circle cx="1020" cy="106" r="95" fill="#ffd7a3" opacity=".14"/>
+    <circle cx="1020" cy="106" r="74" fill="#ffe2ae" opacity=".21"/>
+    <circle cx="1020" cy="106" r="50" fill="#ffebba"/>
+    <path d="M0 120L135 75l40 7 28-29 36 14 69-49 28 24 31 8 38 30 55-17 64 35 50 6 79-68 46 28 33-10 91 45 45-16 76 41 86 13 55-26 71-71 23 10 54-41 56 34 21-7 54 41 78-8 40-28 68 23 60-33v171H0Z" fill="#53797a"/>
+    <path d="M239 67l69-49 28 24 31 8 38 30-45-21 7 13-38-25-22-12-24 25 4-15zm348 26 66-57 46 28-29-9 13 22-35-27-16 24-1-12zm498-2 51-51 23 10 54-41 56 34 21-7 54 41-47-21 6 13-37-15-39-29 17 26-30-19-33 32 4-17-25 16-22-11z" fill="#d3e2d4"/>
+    <path d="M0 97l97 24 72-37 34 14 40-12 48 29 94-23 42 21 51-6 69 37 31-23 52-13 57-30 77 48 44-12 49 15 71 8 110 9 127-77 31 16 53-32 84 54 49-18 83 11 67-22 52 15 64-11v109H0Z" fill="#335b5d"/>
+    <path d="M0 144l124-36 107 20 154-7 104 17 99-2 120 22 107-20 78 8 113 8 136-46 97 19 124-9 67 18 98-18 72 8v62H0Z" fill="#24484a"/>
+    <g fill="#376063">
+      <path d="M1250 134h360v43h-360z" fill="#a5c1b6"/>
+      <path d="M1317 144h47m22-4h60m-82 14h39m96-8h100m-145 10h88m-218-22h-45" stroke="#547b79" stroke-width="3"/>
     </g>
-    <g fill="#f4c27e" font-size="23" letter-spacing="2">
-      <text x="112" y="95">№ 001</text><text x="308" y="273">№ 026</text>
-      <text x="504" y="95">№ 106</text><text x="700" y="273">№ 176</text>
-      <text x="896" y="95">№ 211</text><text x="1092" y="273">№ 256</text>
-      <text x="1288" y="95">№ 321</text><text x="1460" y="273">№ 381</text>
+    <g fill="#183839">
+      <use href="#pine" transform="translate(0 48) scale(1.3)"/>
+      <use href="#pine" transform="translate(38 89) scale(0.85)"/>
+      <use href="#pine" transform="translate(70 75) scale(1)"/>
+      <use href="#pine" transform="translate(235 94) scale(0.8)"/>
+      <use href="#pine" transform="translate(252 66) scale(1.06)"/>
+      <use href="#pine" transform="translate(287 85) scale(1)"/>
+      <use href="#pine" transform="translate(317 45) scale(1.32)"/>
+      <use href="#pine" transform="translate(347 80) scale(1)"/>
+      <use href="#pine" transform="translate(382 91) scale(0.83)"/>
+      <use href="#pine" transform="translate(398 73) scale(1.2)"/>
+      <use href="#pine" transform="translate(433 104) scale(0.75)"/>
+      <use href="#pine" transform="translate(466 96) scale(0.86)"/>
+      <use href="#pine" transform="translate(511 107) scale(0.66)"/>
+      <use href="#pine" transform="translate(1106 98) scale(0.87)"/>
+      <use href="#pine" transform="translate(1135 89) scale(0.88)"/>
+      <use href="#pine" transform="translate(1161 99) scale(0.9)"/>
+      <use href="#pine" transform="translate(1328 89) scale(0.97)"/>
+      <use href="#pine" transform="translate(1353 111) scale(0.6)"/>
+      <use href="#pine" transform="translate(1552 76) scale(0.99)"/>
+      <use href="#pine" transform="translate(1584 44) scale(1.4)"/>
     </g>
+    <g fill="#102b2c">
+      <path d="M93 151v-43h44V92l26-17 26 17v16h40v43Z"/>
+      <path d="M82 112l18-14h26l37-28 37 28h20l20 14Z" fill="#dce8df"/>
+      <path d="M88 115h45l30-26 31 26h46" stroke="#102b2c" stroke-width="7" fill="none"/>
+      <path d="M104 130h30m58 0h30" stroke="#ffc376" stroke-width="13" stroke-dasharray="10 6"/>
+      <path d="M155 156v-32h16v32" fill="#ed984e"/>
+      <circle cx="163" cy="107" r="7" fill="#ffd38d"/>
+      <path d="M1470 143l8-66h16l8 66zm3-66V65l13-10 13 10v12z"/>
+      <path d="M1476 95h20l2 14h-24z" fill="#d68658"/>
+      <path d="M1475 71h22" stroke="#ffd084" stroke-width="6"/>
+      <path d="M1475 68l-170-20v40l170-15z" fill="#ffe6aa" opacity=".28"/>
+      <path d="M1225 152v-35q0-30 31-30t31 30v35" fill="#132527" stroke="#79918b" stroke-width="10"/>
+      <path d="M0 146l58-12 55 18 110-5 41-4 61 5 57-6 103 11 72-19h60l82 37 183 10 119-47h160l37 9 47 6 63-14 49 19 60 17 99-32 44-4 65 15 38-17v75H0Z" fill="#153435"/>
+    </g>
+    <g transform="translate(572 127)">
+      <use href="#span"/><use href="#span" x="96"/><use href="#span" x="192"/><use href="#span" x="288"/><use href="#span" x="384"/>
+      <path d="M96 28v38m192-38v38" stroke="#163232" stroke-width="13"/>
+      <path d="M-32 0h610" stroke="#102b2c" stroke-width="5"/>
+      <use href="#coach" x="29" y="-25"/><use href="#coach" x="120" y="-25"/><use href="#coach" x="211" y="-25"/><use href="#coach" x="302" y="-25"/><use href="#coach" x="393" y="-25"/>
+      <path d="M484-25h67l13 11V-4h-80Z" fill="#113132"/>
+      <path d="M486-9h76" stroke="#e98749" stroke-width="4"/>
+      <path d="M533-22h15l8 7h-23z" fill="#ffd48d"/>
+      <circle cx="562" cy="-12" r="3" fill="#fff3bf"/>
+      <path d="M564-13l95-11v23l-95-9Z" fill="#ffdc8c" opacity=".38"/>
+    </g>
+    <path d="M0 164H1600V418H0Z" fill="url(#valley)"/>
+    <path d="M110 282H1450" stroke="url(#rail) #ffd18d" stroke-width="7" stroke-linecap="round"/>
+    <g font-family="Arial, Helvetica, sans-serif" font-weight="bold" text-anchor="middle">
+      <g transform="translate(110 282)">
+        <path d="M0 0v-26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="-67" font-size="34" fill="#fff8e9">Иней</text>
+        <text y="-34" font-size="25" letter-spacing="2" fill="#ffd08a">№ 001</text>
+      </g>
+      <g transform="translate(305 282)">
+        <path d="M0 0v26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="91" font-size="34" fill="#fff8e9">Хвойный бор</text>
+        <text y="52" font-size="25" letter-spacing="2" fill="#ffd08a">№ 026</text>
+      </g>
+      <g transform="translate(500 282)">
+        <path d="M0 0v-26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="-67" font-size="34" fill="#fff8e9">Белая долина</text>
+        <text y="-34" font-size="25" letter-spacing="2" fill="#ffd08a">№ 106</text>
+      </g>
+      <g transform="translate(695 282)">
+        <path d="M0 0v26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="91" font-size="34" fill="#fff8e9">Высокий мост</text>
+        <text y="52" font-size="25" letter-spacing="2" fill="#ffd08a">№ 176</text>
+      </g>
+      <g transform="translate(890 282)">
+        <path d="M0 0v-26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="-67" font-size="34" fill="#fff8e9">Заречье</text>
+        <text y="-34" font-size="25" letter-spacing="2" fill="#ffd08a">№ 211</text>
+      </g>
+      <g transform="translate(1085 282)">
+        <path d="M0 0v26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="91" font-size="34" fill="#fff8e9">Лавинный цирк</text>
+        <text y="52" font-size="25" letter-spacing="2" fill="#ffd08a">№ 256</text>
+      </g>
+      <g transform="translate(1280 282)">
+        <path d="M0 0v-26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="-67" font-size="34" fill="#fff8e9">Тоннель № 7</text>
+        <text y="-34" font-size="25" letter-spacing="2" fill="#ffd08a">№ 321</text>
+      </g>
+      <g transform="translate(1450 282)">
+        <path d="M0 0v26" stroke="#c0d0bf" stroke-width="2"/>
+        <use href="#dot"/>
+        <text x="0" y="91" font-size="34" fill="#fff8e9">Озеро Зеркало</text>
+        <text y="52" font-size="25" letter-spacing="2" fill="#ffd08a">№ 381</text>
+      </g>
+    </g>
+    <circle cx="110" cy="282" r="14" fill="#ffb758"/><circle cx="110" cy="282" r="22" stroke="#ffb758" stroke-width="2" fill="none"/>
+    <circle cx="1450" cy="282" r="14" fill="#fff5df"/><circle cx="1450" cy="282" r="22" stroke="#fff5df" stroke-width="2" fill="none"/>
   </g>
 </svg>

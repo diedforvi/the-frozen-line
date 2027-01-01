@@ -14,6 +14,7 @@ const Traces=preload("res://story/switchboard/traces.gd")
 const DURATION={"lid":3.5,"pull":1.7,"lamp":6.2,"meter":2.4,"tape":7.,"give":4.25}
 const HIT=Vector3(-.264,3.166,2.913)
 const FLOOR=.916
+var daylight:=1.
 const BOLT=Vector3(.0,.0,.111)
 const RACK=Basis(Vector3(0.,0.,1.),Vector3.UP,Vector3.LEFT)
 var atlas_before:=-1
@@ -94,7 +95,7 @@ func _build_air() -> void:
 	var space:=WorldEnvironment.new()
 	air=Environment.new()
 	air.background_mode=Environment.BG_COLOR
-	air.background_color=Color("#b2ccdb")
+	air.background_color=Color("#152038").lerp(Color("#b2ccdb"),daylight)
 	air.background_energy_multiplier=1.28
 	air.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	air.ambient_light_color=Color("#bdd8f1")
@@ -106,7 +107,7 @@ func _build_air() -> void:
 	air.adjustment_contrast=1.106
 	air.adjustment_saturation=1.067
 	air.fog_enabled=true
-	air.fog_light_color=Color("#b4cada")
+	air.fog_light_color=Color("#23334c").lerp(Color("#b4cada"),daylight)
 	air.fog_density=.008
 	air.fog_height=1.37
 	air.fog_height_density=.0
@@ -137,7 +138,7 @@ func _build_air() -> void:
 	white.rotation=Vector3(-.821,.433,.0)
 	white.light_cull_mask=1<<12
 	white.light_color=Color("#b2d8fa")
-	white.light_energy=1.936
+	white.light_energy=lerpf(.13,1.936,daylight)
 
 func _source(point:Vector3,color:Color,power:float,span:float,fall:float) -> OmniLight3D:
 	var glow:=OmniLight3D.new()
@@ -205,17 +206,17 @@ func _illumination(power:float,switched:float) -> void:
 	rim.visible=current=="give" and shot_time>=1.15 and shot_time<2.1
 	work.light_energy=bright*.861
 	source.light_energy=.273+bright*.662
-	window.light_energy=.539-.136*bright
+	window.light_energy=(.539-.136*bright)*lerpf(.32,1.,daylight)
 	cold.visible=current in ["lid","pull","give"]
 	bounce.visible=current in ["lamp","tape"]
 	overhead.visible=bounce.visible and power>.001
-	cold.light_energy=2.65-.395*bright
+	cold.light_energy=(2.65-.395*bright)*lerpf(.67,1.,daylight)
 	bounce.light_energy=2.34-1.42*bright
 	overhead.light_energy=.974*power
 	parts.glass.emission_energy_multiplier=.012+power*2.76
 	parts.glass.albedo_color=Color("#79a2b9").lerp(Color("#fff4d8"),bright)
 	air.ambient_light_color=Color("#a1c9f1").lerp(Color("#ffe5cf"),bright*.64)
-	air.ambient_light_energy=.199+.022*bright
+	air.ambient_light_energy=lerpf(.126,.199,daylight)+.022*bright
 
 func _view(name_tag:String,base:Node3D,eye:Vector3,target:Vector3,fov:float,truck:=Vector3.ZERO,lead:=Vector3.ZERO,zoom:=.0) -> void:
 	frame_name=name_tag
@@ -356,18 +357,12 @@ func _lamp(t:float) -> float:
 	var strike:=one+two
 	var live:=smoothstep(1.28,1.57,t)*(1.-smoothstep(3.37,4.234,t))
 	var speech:=smoothstep(3.58,3.74,t)*(1.-smoothstep(5.77,5.935,t))
-	var view_dot:=Vector3(-.163,2.633,3.82)
-	var sight:=HIT.lerp(view_dot,smoothstep(3.326,3.925,t))
 	var grin:=_peak(t,3.713,4.63,5.674)
 	var lean:=Vector3(-.182*effort+.027*live-.061*grin,-.182+.052*strike,.023-.024*live+.041*strike+.046*grin)
-	timur.play(t,Vector3(.076,FLOOR,2.506),PI+.029,sight,lean,speech)
+	timur.play(t,Vector3(.076,FLOOR,2.506),PI+.029,HIT,lean,speech,true)
 	var left:=Vector3(-.097,.099+effective*smoothstep(.04,.39,t)+.087*_peak(t,.086,.36,.522),.424*(1.-smoothstep(.049,.502,t))-.017)
 	var right:=Vector3(.104,.099+effective*smoothstep(.51,.912,t)+.087*_peak(t,.511,.921,1.07),.472*(1.-smoothstep(.42,1.05,t))+.024)
 	timur.feet(.807+effective*climb+.098*smoothstep(.93,1.13,t)-.028*effort-.024*support,left,right)
-	timur.focus(t,sight,speech)
-	timur.speak("v30",t-3.615)
-	var flinch:=_peak(t,1.865,1.97,2.104)+_peak(t,3.084,3.158,3.319)
-	for eye in timur.person.portrait.eyes:eye.scale.y*=1.-.906*flinch-.094*grin
 	var boost:=smoothstep(.614,1.537,t)*(1.-smoothstep(3.37,4.32,t))
 	var direction:=Vector3(-.18,.346,.937).lerp(Vector3(-.37,.924,.07),boost).normalized()
 	var tip:=HIT+Vector3(.0,-.173,.085)*(1.-strike)
@@ -393,6 +388,14 @@ func _lamp(t:float) -> float:
 		var dolly:=smoothstep(3.49,6.2,t)
 		_view("Механик",self,Vector3(-.331,2.673,3.795),Vector3(.031,2.783,2.565),30.,
 			Vector3(.113,-.043,-.119)*dolly,Vector3(-.006,-.013,.013)*dolly)
+	# После вспышки сначала уходит прищур, затем появляется улыбка.
+	var guest:=to_local(lens.global_position) if t>=3.49 else Vector3(-.331,2.673,3.795)
+	var face:=timur.sweep(HIT,guest,smoothstep(3.326,3.925,t))
+	var glance:=timur.sweep(HIT,guest,smoothstep(3.238,3.657,t))
+	var flinch:=Actor.blink_at(t,1.953)+Actor.blink_at(t,3.151)+Actor.blink_at(t,5.671)
+	var relief:=Vector3(.063+.559*grin,.209*live+.587*strike,.871*grin+.078*speech)
+	timur.focus(t,face,speech,glance,relief,Vector3(.022*grin,.0,-.045*grin),flinch)
+	timur.speak("v30",t-3.615)
 	var watt:=_keys(t,[[.0,.0],[1.818,.0],[1.849,1.28],[2.022,.134],[2.126,.71],[2.264,.0],[3.038,.0],[3.077,1.28],[3.247,1.]])
 	sparks.shed(HIT,t-(1.82 if t<3.04 else 3.04),Vector3(-.042,.044,.171),clampf(watt,.0,1.),13 if t<3.04 else 8)
 	return watt
@@ -405,6 +408,21 @@ func _meter(t:float) -> void:
 	_view("Счётчик",parts.meter,Vector3(.069,.082,.934),Vector3(.0,.026,.23),37.,
 		Vector3(-.039,-.021,-.085)*push)
 
+## Центр номера перемещается вместе с листом. Берём оттиск из
+## dispatch.gd и учитываем ту же деформацию, что в paper.gdshader.
+func _digits(second:bool,curl:float,fold:float)->Vector3:
+	var seal:=Vector2(1119.,217.) if second else Vector2(405.,215.)
+	seal+=Vector2(.0,90.).rotated(deg_to_rad(3. if second else -5.))
+	var x:=seal.x/768.-1.
+	var y:=seal.y/216.-1.
+	var arch:=1.-x*x
+	var crease:=exp(-17.*absf(x-.074))
+	var z:=(.004+.018*curl)*arch+(.002+.009*fold)*crease
+	z+=(.0045*fold+.0011)*sin(9.4*x+1.723*y)
+	z+=.006*arch*sin(1.81*y+.12*x)+.016*curl*sin(4.05*x+.46*y)
+	var low:=curl*.031*arch+.016*fold*pow(absf(x),9.)
+	return Vector3(Strip.WIDTH*.5*x,-Strip.HIGH*.5*y-low,z)
+
 func _tape(t:float) -> void:
 	var lift:=smoothstep(3.127,4.264,t)
 	var unfold:=smoothstep(.0,.659,t)
@@ -412,18 +430,13 @@ func _tape(t:float) -> void:
 	strip.position=Vector3(-.105,1.546,3.124).lerp(Vector3(-.271,2.012,3.141),lift)
 	strip.position.y+=shake
 	strip.rotation=Vector3(-1.111+.967*lift,-.06-.178*lift,.072+.106*(1.-unfold)-.121*lift+.014*sin(3.86*t))
-	strip.bend(.552*(1.-unfold)+.731*_peak(t,3.129,3.687,4.256)+.039,1.-.849*unfold,lift)
+	var curl:=.552*(1.-unfold)+.731*_peak(t,3.129,3.687,4.256)+.039
+	var fold:=1.-.849*unfold
+	strip.bend(curl,fold,lift)
 	var speech:=_peak(t,.679,1.319,2.374)+_peak(t,4.586,5.864,6.602)
-	var look:=strip.position+Vector3.RIGHT*lerpf(-.115,.115,smoothstep(2.31,4.423,t))
-	look=look.lerp(Vector3(.26,2.045,3.88),_peak(t,2.083,2.761,3.244)*.819+smoothstep(5.86,6.609,t)*.509)
 	var lean:=Vector3(-.098*(1.-lift),-.091-.142*lift,.016*sin(t*2.7))
-	vera.play(t,Vector3(-.156,FLOOR,2.763),PI+.142,look,lean,speech)
+	vera.play(t,Vector3(-.156,FLOOR,2.763),PI+.142,strip.position,lean,speech,true)
 	vera.feet(.516,Vector3(-.117,.102,-.442),Vector3(.171,.102,-.477))
-	vera.focus(t,look,speech)
-	if t<4.:vera.speak("v22",t-.56)
-	else:vera.speak("v23",t-4.61)
-	var frown:=1.-.184*(1.-unfold)-.169*_peak(t,2.224,2.944,3.62)-.129*_peak(t,4.102,4.723,5.366)
-	for eye in vera.person.portrait.eyes:eye.scale.y*=frown
 	for j in 2:
 		var side:=float(1-j*2)
 		var adjust:=.052*(1.-unfold)
@@ -439,6 +452,24 @@ func _tape(t:float) -> void:
 		var close:=smoothstep(4.181,6.732,t)
 		_view("Два оттиска",self,Vector3(-.401,2.111,3.672),Vector3(-.272,2.042,3.145),39.,
 			Vector3(.04,-.012,-.029)*close,Vector3(.011,.0,.0)*(close-.5),-.479*close)
+
+	# Два разных оттиска. Сначала читается левый, на вопрос Вера
+	# вскидывает взгляд и возвращается уже к правому.
+	var next:=smoothstep(2.566,3.157,t)
+	var mark:=strip.transform*_digits(false,curl,fold).lerp(_digits(true,curl,fold),next)
+	var guest:=to_local(lens.global_position) if t>=1.791 and t<4.181 else Vector3(.186,1.87,3.917)
+	var glance:=smoothstep(2.228,2.583,t)*(1.-smoothstep(2.982,3.324,t))+smoothstep(5.908,6.362,t)
+	var turn:=smoothstep(2.314,2.801,t)*(1.-smoothstep(3.027,3.429,t))+smoothstep(6.036,6.632,t)
+	var frown:=.416*(1.-unfold)+.61*_peak(t,3.11,4.102,5.366)
+	var feeling:=Vector3(-.067+.668*turn-.128*frown,.162+frown,-.082-.154*frown)
+	var blink:=Actor.blink_at(t,2.337)+Actor.blink_at(t,5.969)
+	# Она опускает глаза глубже, чем голову. Козырёк
+	# остаётся над очками при чтении опущенной ленты.
+	var chin:=.178*(1.-turn)*(1.-smoothstep(.334,.994,lift))
+	vera.focus(t,vera.sweep(mark,guest,turn),speech,vera.sweep(mark,guest,glance),
+		feeling,Vector3(chin,.0,.051*turn-.037*frown),blink)
+	if t<4.:vera.speak("v22",t-.56)
+	else:vera.speak("v23",t-4.61)
 
 func _give(t:float) -> void:
 	var grasp:=smoothstep(.03,.319,t)
@@ -463,14 +494,10 @@ func _give(t:float) -> void:
 	var support:Vector3=parts.lid.transform*Vector3(-.256,-.404,-.028)
 	var take:=raise+attitude*Vector3.UP*.119
 	var gesture:=smoothstep(2.144,2.735,t)
-	var sight:=take.lerp(Vector3(.0,.205,1.577),smoothstep(2.739,3.053,t))
 	var nudge:=smoothstep(3.008,3.889,t)
 	var decline:=_peak(t,2.966,3.123,3.247)-.771*_peak(t,3.247,3.397,3.561)+.206*_peak(t,3.562,3.707,3.834)
 	var reply:=smoothstep(1.43,1.526,t)*(1.-smoothstep(3.89,4.07,t))
-	timur.play(t,Vector3(-.581,-1.374,.565),-2.214,sight,Vector3(-.038-.067*nudge,-.055+.079*nudge,.017*decline),reply)
-	timur.speak("v31",t-1.43)
-	timur.person.head.rotation.y+=.138*decline
-	timur.person.head.rotation.z+=.039*nudge
+	timur.play(t,Vector3(-.581,-1.374,.565),-2.214,take,Vector3(-.038-.067*nudge,-.055+.079*nudge,.017*decline),reply,true)
 	timur.reach(0,Vector3(-.348,.026,.964).lerp(support,grasp),Vector3(-.21,-.51,.22),-.617)
 	var release:=smoothstep(3.759,4.247,t)
 	var contact:=Vector3(-.578,-.522,.961).lerp(take,gesture)
@@ -487,3 +514,11 @@ func _give(t:float) -> void:
 		_view("Возврат",panel,Vector3(-.059,.208,1.761),Vector3(-.361,.027,.641),44.,
 			Vector3(-.047,.042,-.067)*gesture+Vector3(.098,-.042,.057)*nudge,
 			Vector3(-.032,-.012,.0)*gesture+Vector3(.106,-.009,.034)*nudge)
+	# Даже при отрицательном покачивании головы взгляд удерживает Илью.
+	var guest:=crew.to_local(lens.global_position)
+	var glance:=timur.sweep(take,guest,smoothstep(2.568,2.911,t))
+	var turn:=timur.sweep(take,guest,smoothstep(2.739,3.126,t))
+	var friendly:=smoothstep(2.836,3.579,t)
+	var mood:=Vector3(.442*friendly,.31*(1.-friendly),.546*friendly)
+	timur.focus(t,turn,reply,glance,mood,Vector3(.0,.138*decline,.039*nudge),Actor.blink_at(t,2.758))
+	timur.speak("v31",t-1.43)

@@ -18,7 +18,7 @@ const LENGTH:=480.
 const SPEED:=LENGTH/SECONDS
 const SECTION:=60.
 const ZONE:=1
-var air:=AIR.new()
+var air:=AIR.new(false)
 var view:Camera3D
 var motion:=true
 var quality:=1
@@ -92,8 +92,6 @@ func configure(opts:Dictionary)->void:
 	quality=clampi(opts.get("quality",1),0,2)
 	# Штатные частицы остались бы почти неподвижны в системе координат камеры.
 	air.settings(quality,false)
-	air.particles.emitting=false
-	air.particles.visible=false
 	air.sun.directional_shadow_max_distance=47. if quality<2 else 71.
 	_powder.configure(quality,snow)
 	_powder.update_position(elapsed/SECONDS)

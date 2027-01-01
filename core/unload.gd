@@ -3,6 +3,7 @@ extends RefCounted
 ## пересчитываем выбор — между кадрами контейнер мог уехать или заполниться.
 const Line=preload("res://core/service_line.gd")
 const C=preload("res://core/catalog.gd")
+const W=preload("res://core/wire.gd")
 const S=preload("res://core/session.gd")
 
 static func resolve(game)->Dictionary:
@@ -10,6 +11,17 @@ static func resolve(game)->Dictionary:
 	var d:Dictionary=game.run.d
 	var pl=game.player
 	var p:Vector3=pl.position
+	# Обе пары используют приёмник у старой почты. Быстрый обмен
+	# остаётся локальным у открытой горловины и только пешком.
+	var hose:=W.at(d.chapter,p) if d.riding<0 else -1
+	if hose>=0 and game.route.detailed.has(hose):
+		var receiver:Dictionary=logic.port_station(0)
+		if not receiver.is_empty():return {"type":"wire","dst":receiver,"via":hose}
+	var post:=S.Chapter.RouteLine.drop_at(d,p)
+	if post>=0 and game.route.detailed.has(post):
+		var receiver:Dictionary=logic.port_station(0)
+		if not receiver.is_empty() and (game.run.intake_space(receiver)>.0001 or receiver.bill>.001):
+			return {"type":"yard","dst":receiver,"via":post}
 	var hub:int=logic.port_at(p)
 	if hub>=0:
 		var store:Dictionary=logic.port_station(hub)
@@ -37,6 +49,10 @@ static func perform(game)->void:
 	var p:Vector3=game.player.position
 	var logic=game.logistics
 	match offer.type:
+		"yard":
+			if logic.unload(offer.dst,true,false,offer.via)>.0001:game.run.car_data(offer.via).post_time=game.run.d.elapsed
+		"wire":
+			if logic.unload(offer.dst,true,false)>.0001:game.run.car_data(offer.via).post_time=game.run.d.elapsed
 		"door":logic.post(p)
 		"side":logic.side_send(p)
 		"station":logic.unload(offer.dst)
@@ -67,6 +83,8 @@ static func action(game,offer:Dictionary,weight:float)->String:
 	var text:="Сдать лёд"
 	if offer.type=="body":text="Положить в кузов"
 	elif offer.type=="door":text+="   ·   Лоток № %03d"%(offer.hub+1)
+	elif offer.type=="yard":text+="   ·   Почта Заречья"
+	elif offer.type=="wire":text+="   ·   Рукав № %03d"%(offer.via+1)
 	elif offer.type=="side":text+="   ·   "+Line.name_for(offer.via)
 	elif s.kind==1:text="Положить в контейнер"
 	else:text+="   ·   Плавильня"
@@ -87,6 +105,20 @@ static func waypoint(game)->Dictionary:
 		dist=p.distance_to(s.pos)
 	var k:=C.index_at(p.z)
 	for i in range(maxi(0,k-3),mini(C.COUNT,k+4)):
+		if i>=235 and d.chapter.line.pieces.has(i) and d.chapter.line.side in [0,2]:
+			var at:=S.Chapter.RouteLine.at(i)
+			if p.distance_to(at)<dist:
+				var receiver:Dictionary=logic.port_station(0)
+				if not receiver.is_empty() and game.run.intake_space(receiver)>.001:
+					dist=p.distance_to(at)
+					best={"name":"Почта у № %03d"%(i+1),"pos":at+Vector3.UP*.51}
+		if i in W.BAYS and W.assigned(d.chapter,i) and game.route.detailed.has(i):
+			var socket:=W.center(i)
+			if p.distance_to(socket)<dist:
+				var station:Dictionary=logic.port_station(0)
+				if not station.is_empty() and game.run.intake_space(station)>.001:
+					dist=p.distance_to(socket)
+					best={"name":"Приём у № %03d"%(i+1),"pos":socket+Vector3.UP*.51}
 		if i in [1,2,3] and Line.usable(d,i):
 			var post:=Line.where(i)
 			post.y=1.38

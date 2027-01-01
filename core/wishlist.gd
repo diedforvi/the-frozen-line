@@ -50,7 +50,7 @@ static func toggle(r,page:String,key:Variant) -> void:
 		cost=row[1]
 	w={"page":page,"key":key,"name":label,"level":level,"cost":cost,"crystal":page=="upgrades" and key in Tech.EXTRAS,"announced":false}
 	r.d.wish=w
-	r.notify("Цель  ·  "+label,"good")
+	r.notify("Цель  ·  "+label,"pin")
 
 static func check(r) -> void:
 	var w:Dictionary=r.d.wish

@@ -315,7 +315,14 @@ func _rail_view() -> void:
 	else:txt(x+24.,y+335.,"Быстрый переход",16,SUB,heavy)
 	btn(x+24.,y+355.,183.,43.,"К станции","move",0,"",16)
 	btn(x+219.,y+355.,196.,43.,"К дальнему","move",run.d.best,"",16)
-	btn(x+24.,y+409.,391.,42.,"Первый во льду" if run.d.cleared<C.COUNT else "К локомотиву","next_ice",null,"",16)
+	var car:Dictionary=game.beacon_vehicle()
+	var caption:="Первый во льду" if run.d.cleared<C.COUNT else "К локомотиву"
+	if car.is_empty():
+		btn(x+24.,y+409.,391.,42.,caption,"next_ice",null,"",16)
+	else:
+		var number:=C.index_at(car.pos.z)+1
+		btn(x+24.,y+409.,183.,42.,caption,"next_ice",null,"",16)
+		btn(x+219.,y+409.,196.,42.,("К саням" if car.kind==0 else "В кабину")+"   № %03d"%number,"return_vehicle",null,"focus",16)
 
 func _teeth(center_at:Vector2,tone:Color)->void:
 	draw_line(center_at+Vector2(-9.,.0),center_at+Vector2(9.,.0),tone,1.85)

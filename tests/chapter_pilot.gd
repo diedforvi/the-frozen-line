@@ -3,7 +3,7 @@ extends "res://tests/field_pilot_shift.gd"
 ## проверке связи. Лёд, рейсы, сдача задания и сохранения штатные.
 const Ch=preload("res://core/chapter.gd")
 var feed:=[]
-var folder:="res://.cache/episode/views/pilot/"
+var folder:="user://snaps/pilot/"
 func _snap(name_tag:String):
 	if DisplayServer.get_name()=="headless":return
 	await RenderingServer.frame_post_draw
@@ -12,7 +12,12 @@ func _snap(name_tag:String):
 func _authorize()->void:
 	Ch.note_edge(run.d,true)
 	Ch.finish(run.d,"switch",false)
+	for i in [6,20,52]:Ch.expose(run.d,i,"bot")
 	Ch.finish(run.d,"phone",false)
+	run.d.chapter.receiver=1
+	Ch.finish(run.d,"exchange",false)
+	_ok(not Ch.may_start(run.d),"узловая почта не снимает последнее ограничение")
+	preload("res://tests/line_fixture.gd").clearances(run.d)
 	game.route.release_head()
 
 func _crew(mounted:bool,back:bool=false):
@@ -47,8 +52,8 @@ func _crew(mounted:bool,back:bool=false):
 	var prev:float=run.d.mined
 	print(count," тактов   ",guarded," кг у знака   ",feed.slice(-2))
 	if mounted:
-		_ok(not pilot.active(),"водитель остановился")
-		_ok(feed.any(func(line):return "огражден" in line.to_lower()) and not feed.any(func(line):return "нет захвата" in line.to_lower()),"причина остановки")
+		_ok(pilot.active() and pilot.status().phase=="Проверка линии","водитель ждёт с сохранённой целью")
+		_ok(not feed.any(func(line):return "нет захвата" in line.to_lower()),"причина остановки")
 		await _snap("cab")
 		run.d.chapter.pinned=false
 		var button:=InputEventAction.new()
@@ -61,7 +66,7 @@ func _crew(mounted:bool,back:bool=false):
 		game._input(button)
 		_ok(game.ui.page=="","возврат к управлению")
 	else:
-		_ok(pilot.shift_active() and pilot.shift.phase=="У ограждения","заказ ждёт ответа")
+		_ok(pilot.shift_active() and pilot.shift.phase=="Проверка линии","заказ ждёт ответа")
 	_cycle()
 	await _frames(80)
 	_ok(run.d.mined==prev and run.d.chapter.crew_hold,"защита после загрузки")
@@ -73,13 +78,14 @@ func _crew(mounted:bool,back:bool=false):
 	else:
 		_authorize()
 		_cycle()
-		if mounted:_ok(pilot.start(499,true),"поездка после допуска")
+		if mounted:_ok(pilot.active(),"заказ в кабине сохранился после допуска")
 	var elapsed:=0
 	while (pilot.active() or pilot.shift_active()) and elapsed<3800:
+		if back and Ch.waiting(run.d,498):break
 		await physics_frame
 		elapsed+=1
 	if back:
-		_ok(run.clear_fraction(498)==1. and run.clear_fraction(499)<1.,"ограждение не блокирует другие вагоны")
+		_ok(run.clear_fraction(498)>.5 and run.clear_fraction(498)<1. and Ch.waiting(run.d,498) and run.clear_fraction(499)<1.,"можно сменить заказ и освободить борт следующего вагона до границы")
 	else:
 		_ok(run.clear_fraction(499)==1. and run.d.cleared==1,"завершение расчистки после допуска")
 		_ok(absf(run.d.mined+run.car_data(499).get("rime_kg",.0)-first)<.001,"добыча всего остатка")

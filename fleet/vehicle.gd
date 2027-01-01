@@ -6,6 +6,7 @@ const Templates = preload("res://fleet/templates.gd")
 const Drive = preload("res://fleet/running_gear.gd")
 const Arm = preload("res://fleet/arm.gd")
 const Conductor = preload("res://fleet/conductor.gd")
+const Pusher = preload("res://fleet/pusher.gd")
 const Spray = preload("res://fleet/spray.gd")
 const Coat = preload("res://train/paint.gdshader")
 const Glass = preload("res://fleet/windshield.gdshader")
@@ -50,6 +51,7 @@ var _aim := Vector3.ZERO
 var _impact := Vector3.ZERO
 var _mass := 0.0
 var _spray:Spray
+var _pusher:Pusher
 var guide:Conductor
 var _dial_end := 180.
 
@@ -60,6 +62,9 @@ func size_box() -> Vector3:
 	return F.BODY_SIZE[kind]
 
 func setup(id: int):
+	if is_instance_valid(_pusher):
+		_pusher.free()
+		_pusher=null
 	if is_instance_valid(_root):
 		_root.free()
 		_gear = null
@@ -125,6 +130,14 @@ func sync_pilot(dt:float,mask:int,number:int,speed:float,aim:Vector3,edge:float)
 func portal(span:Vector2):
 	if _arm: _arm.portal(span)
 
+## Отдельная выдвижная тяга для рукояти на путевой раме.
+func push_plate(point:Vector3,reach:float)->void:
+	if kind<F.BOREAL:return
+	if not _pusher:
+		_pusher=Pusher.new()
+		add_child(_pusher)
+	_pusher.touch(point,reach)
+
 ## Упреждающее наведение на текущий кадр. При отсутствии луча стрела убирается.
 func aim_at(point:Vector3):
 	if _arm and point.is_finite() and point.length_squared()<15.*15.:
@@ -141,6 +154,8 @@ func tick(dt: float, speed: float, working: bool, load_ratio: float, target := V
 		var camera := get_viewport().get_camera_3d()
 		if camera:
 			_driver_state(camera.global_position.distance_squared_to(to_global(eye())) < 0.25, 1.0)
+	var pushing:bool=is_instance_valid(_pusher) and _pusher._seen
+	if _pusher:_pusher.tick(dt,_occupied)
 	var ratio := clampf(load_ratio, 0.0, 1.0)
 	if ratio != _fill:
 		_fill = ratio
@@ -166,7 +181,7 @@ func tick(dt: float, speed: float, working: bool, load_ratio: float, target := V
 				impact.y = clampf(_arm._portal.y*.52,1.8,4.)
 			_spray.trigger(impact,direction,_mass,kind==F.VORTEX or gantry,.019+.09*(1.-_arm._spread))
 			_mass=.0
-		_arm.tick(dt, working, target,_aim,speed)
+		_arm.tick(dt, working, target,_aim,speed,pushing)
 		_aim=Vector3.ZERO
 		_spray.tick(dt)
 		_engaged = maxf(0.0, _engaged - dt)

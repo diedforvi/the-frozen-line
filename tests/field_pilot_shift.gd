@@ -113,6 +113,9 @@ func _gate():
 
 func _work(index:int,to:int,side:float,away:bool) -> Vector2:
 	await _new("Поля %03d…%03d"%[index+1,to+1],F.VORTEX,index,side)
+	# Отдельный полигон производительности на открытых участках.
+	preload("res://tests/line_fixture.gd").clearances(run.d)
+	game.route.release_head()
 	run.d.permits.shift = true
 	if away:
 		var own := _place(F.SKI,0,-1.)

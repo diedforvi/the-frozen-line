@@ -56,7 +56,11 @@ func receive()->void:
 	var dist:float=player.position.distance_to(smelter.pos)
 	expect(dist>3.2 and dist<5. and Drop.resolve(scene).type=="station","переходная зона у первой двери")
 	d.hits=8
+	scene.open_menu("tools")
 	S.Wish.toggle(session,"tools",1)
+	expect(scene.ui.notes.any(func(n):return n.tone=="pin"),"цель подтверждена в депо")
+	scene.close_menu()
+	expect(not scene.ui.notes.any(func(n):return n.tone=="pin") and d.wish.get("key")==1,"после закрытия остаётся закреплённая цена без повтора")
 	d.bag[0]=34.
 	d.production[0]=34.
 	d.mined=34.
@@ -87,6 +91,11 @@ func receive()->void:
 	await _advance(4)
 	await mark("combined")
 	if graphical:expect(scene.ui.info_shift>38.,"цель покупки и приём без наложения")
+	var virtual:={"type":"wire","dst":smelter,"via":65}
+	var word:String=scene.ui.shipping_text(virtual,13.86,84.,"E   Перевести рукав к № 100",true)
+	expect(word.begins_with("U") and word.contains("066"),"сдача у привода видна даже поверх старой квитанции")
+	scene.ui.leave_receiver()
+	expect(scene.ui.recent_goods.is_empty() and scene.ui.goods_life==0. and scene.ui.cash_rows.has(payment),"при смене участка последняя выплата остаётся у счёта")
 	_check_bins()
 	var before:Dictionary=d.duplicate(true)
 	_press("pack")

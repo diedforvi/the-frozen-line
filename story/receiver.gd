@@ -11,6 +11,7 @@ const Office=preload("res://station/kit.gd")
 const DARK=Color("#261f20")
 const WOOL=Color("#424049")
 const SIZE=Vector3(16.394,.05,1.076)
+const DIODE=Vector3(.153,.087,.134)
 var lens:Camera3D
 var table:Node3D
 var hall:Node3D
@@ -138,7 +139,7 @@ func _office()->void:
 	station.join(console,G.STEEL)
 	G.type(console,"И Н Е Й     /     0 3 2",Vector3(.0,.201,.085),.295,.025,LINEN,Basis.IDENTITY,1,true)
 	var pilot:=G.new()
-	pilot.round_part(Vector3(.153,.087,.134),Vector3.ONE*.022,G.HONEY,16)
+	pilot.round_part(DIODE,Vector3.ONE*.022,G.HONEY,16)
 	cue=pilot.join(console,G.LIT)
 	mic=G.pivot(hall)
 	var part:=G.new()
@@ -179,10 +180,31 @@ func _hand(t:float)->void:
 func _operator(t:float,answer:bool,movement:bool)->void:
 	var at:=smoothstep(.05,1.06,t)
 	var listen:=smoothstep(2.4,3.54,t)
-	var gaze:=Vector3(15.772,1.469,1.422).lerp(Vector3(15.12,1.673,.703),listen)
-	if answer:gaze=Vector3(15.187,1.62,.64).lerp(Vector3(15.474,1.54,1.301),smoothstep(.15,2.45,t))
-	var level:=.95*(1.-smoothstep(2.38,2.933,t)) if not answer else smoothstep(.1,.62,t)*(1.-smoothstep(2.87,3.27,t))
-	girl.play(t,SIZE,1.55,gaze,Vector3(-.157-.055*listen,.063*at,.05*at),level)
+	# На посту нет собеседника перед камерой. Вера проверяет
+	# лампочку линии, потом вслушивается, глядя дальше микрофона.
+	var near:=hall.to_local(console.to_global(DIODE))
+	var across:=Vector3(14.381,1.485,.448)
+	var direct:=smoothstep(1.34,1.859,t)*(1.-smoothstep(2.199,2.728,t))
+	var turn:=smoothstep(1.378,1.953,t)*(1.-smoothstep(2.252,2.865,t))
+	var pause:=smoothstep(2.379,3.116,t)
+	var level:=.95*(1.-smoothstep(2.38,2.933,t))
+	var strain:=.24+.572*pause
+	var blink:=Actor.blink_at(t,2.735)+Actor.blink_at(t,4.788)
+	if answer:
+		# Когда лампа погасла, Вера опускает глаза к журналу
+		# и вслушивается, не оборачиваясь второй раз к пульту.
+		near=Desk.Course.NODES.log+Vector3.UP*.057
+		direct=smoothstep(.864,1.386,t)*(1.-smoothstep(1.857,2.383,t))
+		turn=smoothstep(.892,1.483,t)*(1.-smoothstep(1.907,2.546,t))
+		level=smoothstep(.1,.62,t)*(1.-smoothstep(2.87,3.27,t))
+		strain=.487+.352*smoothstep(.417,1.383,t)
+		blink=Actor.blink_at(t,1.115)
+	girl.play(t,SIZE,1.55,across,Vector3(-.157-.055*listen,.063*at,.05*at),level,true)
+	var gaze:=girl.sweep(across,near,turn)
+	var look:=girl.sweep(across,near,direct)
+	var mood:=Vector3(.581*strain+.237*level,strain,-.417*strain)
+	var tilt:=Vector3(.054*turn,(-.132 if not answer else .058)*turn,-.084*strain+.019*direct)
+	girl.focus(t,gaze,level,look,mood,tilt,blink)
 	girl.speak("v27" if answer else "v26",t-(.25 if answer else .04))
 	var head:=to_local(girl.person.head.to_global(Vector3(0.,.068,-.099)))
 	var palm:Vector3=to_local(girl.person.head.to_global(Vector3(.154,.091,.013)))
@@ -196,7 +218,7 @@ func _operator(t:float,answer:bool,movement:bool)->void:
 	cue.visible=t<2.74 and not answer
 	var dolly:=smoothstep(0.,4.9,t) if movement else .41
 	var eye0:=Vector3(15.865,1.677,.393) if not answer else Vector3(15.885,1.602,.704)
-	var subject0:=head+Vector3(.0,-.026,.018)
+	var subject0:=head+Vector3(.0,-.026,.018) if movement else SIZE+Vector3(-.211,1.509,-.012)
 	if not answer:
 		frame(eye0+Vector3(.011,-.049,.174)*dolly,subject0,40.5,.23,3.13)
 	else:

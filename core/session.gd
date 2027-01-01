@@ -64,7 +64,7 @@ func reset() -> void:
 		"version":VERSION,"chapter":Chapter.fresh(),"trip_notes":[],"haul_m":.0,"snow_pass":{},"snow_cut":{},"ledger":[],"personal":Post.fresh(),"lantern":false,"money":0.0, "earned":0., "sold":0., "melted":0., "mined":0., "auto_kg":0.,"shift_kg":0.,
 		"manual":0., "hits":0,"trips":0,"elapsed":0., "bag":empty(), "tool":0, "tools":[0],
 		"levels":levels,"vehicles":[], "stations":[device(0,Vector3(6.7,0.,10.4),0)], "next_id":1,
-		"player":Vector3(4.18,.05,7.15),"yaw":1.05,"pitch":.094,"riding":-1,"pilot":{},"pilot_light":false,"shift":{},"trial":{},"rail_frame":{},"rail_kg":0.0,"comb_kg":.0,
+		"player":Vector3(4.18,.05,7.15),"yaw":1.05,"pitch":.094,"riding":-1,"pilot":{},"pilot_light":false,"shift":{},"trial":{},"tandem":{},"rail_frame":{},"rail_kg":0.0,"comb_kg":.0,
 		"assignment":-1,"orders":{},"dockets":{},"permits":{},
 		"clock":9.2, "weather":0,"sky_timer":145.0, "next_event":240.0, "events":[],
 		"cars":{}, "ice":{}, "progress":{}, "cleared":0, "train":0., "visited":{0:true},
@@ -152,6 +152,8 @@ func _valid(value:Variant) -> bool:
 	if not value.ice is Dictionary or not value.levels is Dictionary or not value.player is Vector3 or not value.player.is_finite(): return false
 	if value.has("chapter") and not Chapter.valid(value.chapter):return false
 	if value.has("swift") and not _valid_swift(value.swift): return false
+	if not preload("res://core/twin_head.gd").valid(value.get("tandem",{})):return false
+	if not value.get("tandem",{}).is_empty() and value.get("riding",-1)!=value.tandem.kind:return false
 	if not value.get("trial",{}) is Dictionary or not value.get("rail_frame",{}) is Dictionary:return false
 	for key in ["rail_kg","comb_kg"]:
 		if typeof(value.get(key,0.)) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(value.get(key,0.)) or value.get(key,0.)<.0:return false
@@ -609,6 +611,7 @@ func goal() -> String:
 		return "№ %03d   ·   "%(dest+1)+Jobs.SITES[dest][0]
 	var step:=Power.intro(self,i)
 	if not step.is_empty():return step[1]
+	if Chapter.visiting(d,i):return Chapter.objective(d)
 	if d.finds==0:
 		if d.cars.get(i,{}).get("open",false):
 			if absf(d.player.x)<1.55: return "Найдите чемодан в вагоне"

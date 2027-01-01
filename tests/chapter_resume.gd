@@ -21,7 +21,10 @@ func normal():
 	check(deviations.is_empty(),"расхождения после загрузки")
 
 func _snap(label:String)->void:
-	if failed!="" or not label.begins_with("story_"):return
+	if failed!="":return
+	if not label.begins_with("story_"):
+		if args.has("sampled"):await super._snap(label)
+		return
 	var m=scene.chapter
 	var k:String=label.trim_prefix("story_")
 	if not check(m.cinematic and m.shot==k and not m.f.replay and not measured.has(k),"первый показ "+k):return
@@ -38,7 +41,11 @@ func _snap(label:String)->void:
 	var when:float=session.d.elapsed
 	var mem:Image
 	if graphical:
-		await RenderingServer.frame_post_draw
+		if args.has("sampled"):
+			m.screen.render_target_update_mode=SubViewport.UPDATE_ONCE
+			await process_frame
+			RenderingServer.force_draw(false)
+		else:await RenderingServer.frame_post_draw
 		mem=m.screen.get_texture().get_image()
 	await reload_game()
 	if failed!="":return
@@ -50,7 +57,11 @@ func _snap(label:String)->void:
 		deviations.append("камера "+k)
 	var err:=.0
 	if graphical:
-		await RenderingServer.frame_post_draw
+		if args.has("sampled"):
+			m.screen.render_target_update_mode=SubViewport.UPDATE_ONCE
+			await process_frame
+			RenderingServer.force_draw(false)
+		else:await RenderingServer.frame_post_draw
 		var copy:Image=m.screen.get_texture().get_image()
 		if not check(mem.get_size()==copy.get_size(),k+" размер кадра"):return
 		# Уменьшенная копия нужна для замера композиции. Сохраняем обе исходные.

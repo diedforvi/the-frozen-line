@@ -1,7 +1,14 @@
 extends Node3D
 ## Предметы в проходе загружаются и выгружаются вместе с вагоном.
 ## Никаких невидимых целей сквозь лёд. На слой действий попали только
-## два телефонных аппарата, у ленты и ограждения нет своего коллайдера.
+## аппараты, открытые муфты и контакты. У ленты и ограждения нет коллайдера.
+const W=preload("res://core/wire.gd")
+const Bay=preload("res://story/post_bay.gd")
+const Recorder=preload("res://story/recorder.gd")
+var bay:Bay
+var console:Recorder
+var heat_lamp:OmniLight3D
+var heater:Node3D
 const P=preload("res://story/reels/props.gd")
 const G=preload("res://world/geometry.gd")
 const Ch=preload("res://core/chapter.gd")
@@ -25,7 +32,18 @@ var flutter:=.0
 func install(session,i:int)->void:
 	run=session
 	index=i
+	if i in W.BAYS:
+		bay=Bay.new()
+		add_child(bay)
+		bay.install(session,i)
 	match i:
+		W.OFFICE:
+			_heater()
+			console=Recorder.new()
+			add_child(console)
+			console.position=Recorder.MOUNT
+			console.basis=P.SIDE
+			console.install()
 		0:
 			make_strip()
 			meter=Counter.new()
@@ -40,6 +58,27 @@ func install(session,i:int)->void:
 			_switch_wire()
 		499:_fence()
 	refresh()
+
+func _heater()->void:
+	# Подача проходит поверх коробки дверей. Петля остаётся за
+	# косяками, без тел в проходе и на пути выдвижения трапа.
+	var support:=P.pivot(self,Vector3(1.69,3.38,5.8),P.SIDE)
+	var pipes:=P.new()
+	var strip:=P.new()
+	for side in [-1,1]:
+		var elbow:=Vector3(.899*side,.0,.035)
+		pipes.rod(elbow,elbow-Vector3.UP*2.39,.033,Color("#985334"))
+		pipes.rod(elbow,elbow-Vector3(side*.71,0.,0.),.032,Color("#ac673d"))
+		for j in 4:
+			pipes.drum(elbow-Vector3.UP*(.21+j*.66),.047,.062,DARK)
+		pipes.rod(elbow-Vector3(.022*side,2.4,.01),elbow-Vector3(.13*side,2.4,.01),.026,Color("#975023"))
+		strip.rod(elbow-Vector3(.0,.13,-.032),elbow-Vector3(.0,2.38,-.032),.009,Color("#ffb05b"))
+	pipes.slab(Vector3(0.,0.,.03),Vector3(.49,.121,.137),.026,DARK)
+	for n in 3:
+		strip.slab(Vector3(.139*(n-1),.0,.102),Vector3(.113,.043,.014),.012,Color("#ffb861"))
+	pipes.join(support,P.STEEL)
+	heater=strip.join(support,P.LIT,false)
+	heat_lamp=P.omni(self,Vector3(2.42,2.56,5.83),Color("#ffaf60"),1.04,2.48)
 
 func make_strip()->void:
 	sheet=P.pivot(self,RIBBON,Basis(Vector3.UP,PI*.5)*Basis(Vector3.BACK,-.146))
@@ -90,6 +129,9 @@ func _switch_wire()->void:
 		glow.round_part(p,Vector3(.027,.031,.023),Color("#f8c071"))
 		lights.append(glow.join(self,P.LIT,false))
 
+func jack_point(i:int)->Vector3:
+	return console.point(i)
+
 func far_point()->Vector3:
 	return phones[1].to_global(Vector3(0.,.066,.202))
 
@@ -122,14 +164,21 @@ func refresh()->void:
 func tick()->void:
 	var v:Dictionary=run.d.chapter
 	var t:float=run.d.elapsed
+	if bay:bay.tick()
+	if console:
+		heater.visible=W.heat(v)
+		heat_lamp.visible=heater.visible
+		console.at_rest(v.answer and W.branch(v),v.tape_mark,v.receiver==0,v.exchange,t)
 	if sheet and sheet.visible:
 		sheet.visible=not v.ribbon
 		wave(t)
 	if not phones.is_empty():
-		var live:bool=v.panel and not v.answer
+		var live:bool=W.connected(v) and not v.answer
 		for i in 2:
 			var power:=.0
-			if live:power=.19 if i==0 else .79+.207*sin(6.7*t)
+			if live:power=.53+.214*sin(6.7*t)
 			elif v.answer:power=.13
 			phones[i].pulse(power)
-		for k in lights.size():lights[k].visible=live and fposmod(t*3.-k,8.)<2.2
+		# Цепь показывает подачу тока. Бегущая к одной трубке дорожка
+		# раньше невольно превращала лампы в постоянную стрелку.
+		for lamp in lights:lamp.visible=live and fposmod(t,3.8)<3.51

@@ -20,7 +20,8 @@ LICENCES = [ROOT / 'ui/NOTICES.txt'] + sorted((ROOT/'ui/fonts').glob('*-LICENSE.
 
 def image(src,alt):
     data=b64encode((ROOT/'docs/screenshots'/src).read_bytes()).decode('ascii')
-    return f'<img alt="{escape(alt)}" src="data:image/png;base64,{data}">'
+    media='jpeg' if src.endswith(('.jpg','.jpeg')) else 'png'
+    return f'<img alt="{escape(alt)}" src="data:image/{media};base64,{data}">'
 
 
 def marked(line):
@@ -53,9 +54,11 @@ def manual():
         if n==0:
             body.insert(1,'<div class="pair">'+image('chapter/hood.png','Кинокамера на переезде')+image('chapter/trowel.png','Первая встреча у вагона')+'</div>')
             body.append('<div class="pair">'+image('clearing/edge.png','Лёд у шпалы')+image('clearing/mail.png','Первый лоток')+'</div>')
-        if n==1:body.append('<div class="pair">'+image('line/lever.png','Скоба у второго вагона')+image('line/kitchen.png','Маховик у третьего вагона')+'</div>')
+        if n==1:
+            body.insert(2,'<div class="pair">'+image('line150/dispatch.jpg','Выезд к бригаде по путевой связи')+image('line150/found110.jpg','Осмотр находки у состава')+'</div>')
+            body.append('<div class="pair">'+image('line/lever.png','Скоба у второго вагона')+image('line/kitchen.png','Маховик у третьего вагона')+'</div>')
         if n==2:body.append('<div class="pair">'+image('line/journal_far.png','Блокнот Инея')+image('clearing/sample.png','Пробный удар')+'</div>')
-        if n==3:body.append('<div class="pair">'+image('clearing/levers.png','Выбор привода')+image('clearing/bridge.png','Кабина у гребёнки')+'</div>')
+        if n==3:body.append('<div class="pair">'+image('line150/steam.jpg','Выбор напора под паровым кожухом')+image('line150/twin.jpg','Парная скоба на стыке двух вагонов')+'</div>')
         sections.append(f'<section id="s{n}"><h2>{escape(name)}</h2>'+''.join(body)+'</section>')
     return """<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -83,9 +86,9 @@ kbd{font:650 16px system-ui;color:#ffd299;text-align:right}footer{color:#abc2b8;
 <nav><a href="#s0">Начало</a><a href="#s4">Клавиши</a><a href="#s1">Первые вагоны</a><a href="#s2">Иней и депо</a>
 <a href="#s3">Техника и пуск</a><a href="#s5">Сохранения</a></nav>
 <p>Распакуйте архив целиком. В Windows запустите FrozenLine.exe, на Mac откройте приложение «Замёрзший поезд». 
-Выберите «Новая игра», чтобы начать первую главу «Провожающие. Свет в окнах» в отдельном сохранении. Ниже указаны стандартные клавиши.</p>
+Выберите «Новая игра», чтобы начать дело «Провожающие. Свет в окнах» в отдельном сохранении. Ниже указаны стандартные клавиши.</p>
 """+''.join(sections)+"""<footer>Иней · Путь 01 &nbsp; / &nbsp; Основной маршрут из 500 вагонов, свободная игра и ледовый полигон.
-Чтобы запустить поезд, пройдите первую главу и освободите все вагоны. Остальные станции и продолжение истории появятся позже.</footer></html>"""
+Дело Ильи идёт через весь состав. Если потеряли след, нажмите C. Для первого рейса завершите дело, проверьте ворота и освободите все 500 вагонов.</footer></html>"""
 
 
 def game_zips():
@@ -155,7 +158,7 @@ def source_zip():
         path=Path(temp)/dest.name
         with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
             z.writestr(top+'builds/.gdignore','')
-            z.writestr(top+'README.md','# Замёрзший поезд · '+VER+'\n\nОткройте project.godot в Godot 4.8 Standard.\n\n[Как играть](HOW_TO_PLAY.md) · [Реализация и сборка](DEVELOPMENT.md) · [Результаты проверок](TESTING.md) · [Первая глава](story/README.md) · [Ближайшие вагоны](FIRST_LINE.md) · [Расчистка](CLEARING.md)\n')
+            z.writestr(top+'README.md','# Замёрзший поезд · '+VER+'\n\nОткройте project.godot в Godot 4.8 Standard.\n\n[Как играть](HOW_TO_PLAY.md) · [Реализация и сборка](DEVELOPMENT.md) · [Результаты проверок](TESTING.md) · [Дело Ильи](story/README.md) · [Ближайшие вагоны](FIRST_LINE.md) · [Расчистка](CLEARING.md)\n')
             for p in sorted(set(paths)):
                 mode=zipfile.ZIP_STORED if p.suffix in ('.mp4','.mp3','.png') else zipfile.ZIP_DEFLATED
                 z.write(p,top+p.relative_to(ROOT).as_posix(),compress_type=mode)

@@ -252,6 +252,10 @@ func _finish_train() -> void:
 	var prize: int = run.d.crystals
 	var before: float = run.d.money
 	var target := ice.next_target()
+	_check(route.mine(index,target,Vector3.ONE*.28,.11,"player")==.0 and Session.Chapter.waiting(run.d,index),
+		"Без допуска последняя крупинка остаётся под защитой")
+	preload("res://tests/line_fixture.gd").clearances(run.d)
+	route.release_head()
 	var first := route.mine(index,target,Vector3.ONE*.28,.11,"player")
 	_check(first==.11 and not ice.is_clear(),"Недостаточно места для последнего узла")
 	_check(run.d.cleared==499 and run.d.crystals==prize and run.d.money==before,"Досрочная награда")

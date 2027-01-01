@@ -55,7 +55,14 @@ func mark(impact:Vector3):
 	_impact=impact
 	_cut_age=.0
 
-func tick(dt: float, working: bool, target: Vector3,preview:=Vector3.ZERO,speed:=.0):
+func tick(dt: float, working: bool, target: Vector3,preview:=Vector3.ZERO,speed:=.0,parking:=false):
+	# Пуск путевой рамы передаёт приоритет выдвижному штоку.
+	# Не держим прошлый скол до окончания задержки между ударами.
+	if parking:
+		_hold=.0
+		_standby=.0
+		working=false
+		preview=Vector3.ZERO
 	# При высокой скорости прошлая точка резания быстро оказывается далеко
 	# за машиной. Закончив проход, стрела должна успеть сложиться.
 	var approaching:=not preview.is_zero_approx()
@@ -85,7 +92,8 @@ func tick(dt: float, working: bool, target: Vector3,preview:=Vector3.ZERO,speed:
 			_last_target=hover if _spread<=.0 else _last_target.lerp(hover,1.-exp(-18.*dt))
 	var running := _hold > 0.0
 	var deployed:=running or _standby>.0
-	_spread = move_toward(_spread, 1.0 if deployed else 0.0, dt * (5.6+5.1*sweep if running else 3.553 if deployed else 1.93))
+	var folding:=4.85 if parking else 1.93
+	_spread = move_toward(_spread, 1.0 if deployed else 0.0, dt * (5.6+5.1*sweep if running else 3.553 if deployed else folding))
 	_rpm = move_toward(_rpm, 1.0 if running else 0.0, dt * (5.0 if running else 1.44))
 	_turn = fposmod(_turn + dt * _rpm * 12.3, TAU)
 	var extension := smoothstep(0.0, 1.0, _spread)

@@ -85,6 +85,7 @@ func _init() -> void:
 	world.air.particles.free()
 	world.air.free()
 	world.train.free()
+	world.winch.free()
 	world.free()
 	print("PIPELINE failures=",failures)
 	quit(failures)

@@ -129,16 +129,32 @@ func cut(alternate:bool=false):
 
 func batch(label:String,pic:bool=false):
 	if failed!="":return
+	# Снимок ждёт кадр, плавильня в это время работает. Обе стороны
+	# расчёта сверяем в одном такте непосредственно вокруг передачи.
+	if pic:await state(label+"_before")
 	var kg:=S.weight(session.d.bag)
 	var water:float=smelter.water
 	var before:float=session.d.money
 	var old:float=smelter.bill
+	var receiver:Dictionary={} if reference else scene.Unload.resolve(scene)
+	var to_body:bool=receiver.get("type","")=="body"
+	var cargo:Array=receiver.dst.stock.duplicate() if to_body else []
+	var start_bag:Array=session.d.bag.duplicate()
 	var p:=scene.prompt() as String
-	if pic:await state(label+"_before")
+	var sold:float=session.d.sold
+	var bins:Array=receiver.dst.stock.duplicate() if receiver.has("dst") else []
 	_press("transfer")
 	presses+=1
-	await _advance(9)
 	var after:=S.weight(session.d.bag)
+	if not reference:
+		var old_water:float=.0 if to_body else water
+		check(absf(session.d.sold-sold-old_water)<.00001,"нажатие продаёт ровно готовые литры")
+		check(absf(session.d.money-before-(.0 if to_body else old))<.00001,"изменение счёта в такт передачи")
+		if receiver.type=="wire":
+			for sort in bins.size():
+				check(absf(bins[sort]+start_bag[sort]-session.d.bag[sort]-receiver.dst.stock[sort])<.00001,"баланс рукава, сорт "+str(sort))
+			print("Рукав № %03d   до нажатия %.5f л на %.5f ₽   продано %.5f л за %.5f ₽   принято %.5f кг"%[receiver.via+1,water,old,session.d.sold-sold,session.d.money-before,kg-after])
+	await _advance(9)
 	road.append([label,kg-after,water,session.d.money-before,session.d.hits,walked,p])
 	if pic:await state(label+"_after")
 	if not reference:
@@ -148,7 +164,11 @@ func batch(label:String,pic:bool=false):
 		if label=="mixed" and old>.001:
 			check(scene.ui.cash_rows.any(func(m):return scene.ui._cash_title(m).begins_with("Продано ") and scene.ui._cash_title(m).ends_with(" л воды")),"выплата названа отдельно")
 	if not check(kg<.001 or after<kg-.00001,"передача "+label+" у "+str(player.position)):return
-	check(absf(session.d.money-before-old)<.00001,"оплата относится к уже готовой воде")
+	if to_body:
+		check(absf(session.d.money-before)<.00001 and smelter.bill>=old,"погрузка в кузов не продаёт воду на базе")
+		for k in cargo.size():
+			check(absf(cargo[k]+start_bag[k]-receiver.dst.stock[k]-session.d.bag[k])<.00001,"передача в кузов по сорту "+str(k))
+	else:check(absf(session.d.money-before-old)<.00001,"оплата относится к уже готовой воде")
 	accounting()
 
 func rolling():

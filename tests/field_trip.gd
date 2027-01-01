@@ -109,7 +109,8 @@ func _fail(reason:String) -> void:
 	if failed.is_empty():
 		failed=reason
 		_release()
-		_flush()
+		if session!=null and player!=null and smelter.has("stock") and not folder.is_empty():_flush()
+		else:printerr(reason)
 
 func _advance(n:int=1) -> void:
 	for i in range(n):

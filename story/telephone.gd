@@ -42,7 +42,9 @@ func install(is_far:bool,clickable:=false)->void:
 	panel.slab(Vector3(0,0,.033),Vector3(.456,.733,.077),.033,WOOD,Basis.IDENTITY,.012)
 	panel.slab(Vector3(0,0,.071),Vector3(.42,.691,.027),.03,Color("#875034"),Basis.IDENTITY,.01)
 	plates.slab(Vector3(0,-.041,.103),Vector3(.273,.388,.082),.031,EBON,Basis.IDENTITY,.02)
-	plates.slab(Vector3(0,-.044,.143),Vector3(.245,.351,.019),.027,DEEP if far else Color("#7d362b"),Basis.IDENTITY,.006)
+	# Обе линии под напряжением. Цвет корпуса и огонька не оценивает
+	# выбор игрока, аппараты различимы по биркам и номерам.
+	plates.slab(Vector3(0,-.044,.143),Vector3(.245,.351,.019),.027,DEEP,Basis.IDENTITY,.006)
 	bronze.face_frame(Vector3(.0,-.045,.154),.216,.304,.004,.0035,BRASS)
 	for sy in [-1,1]:
 		for sx in [-1,1]:
@@ -61,8 +63,8 @@ func install(is_far:bool,clickable:=false)->void:
 	clack.round_part(Vector3(0,.094,.0),Vector3(.011,.013,.011),GOLD)
 	clack.join(hammer,P.STEEL)
 	bronze.slab(Vector3(.0,-.285,.093),Vector3(.354,.068,.025),.012,BRASS,Basis.IDENTITY,.004)
-	plates.slab(Vector3(.0,-.285,.107),Vector3(.327,.051,.009),.007,DEEP if far else EBON)
-	P.type(self,"ДАЛЬНЯЯ" if far else "МЕСТНАЯ",Vector3(.0,-.284,.113),.282,.028,LINEN,Basis.IDENTITY,2,true)
+	plates.slab(Vector3(.0,-.285,.107),Vector3(.327,.051,.009),.007,DEEP)
+	P.type(self,"РЕСТОРАН   II" if far else "РЕСТОРАН   I",Vector3(.0,-.284,.113),.282,.028,LINEN,Basis.IDENTITY,2,true)
 	var pivot:=Vector3(.0,-.079,.168)
 	plates.disc(pivot,.101,.027,BLACK,42)
 	bronze.disc(pivot+Vector3.BACK*.016,.094,.009,BRASS,42)
@@ -83,7 +85,7 @@ func install(is_far:bool,clickable:=false)->void:
 	lamp_mat.emission_enabled=true
 	lamp_mat.roughness=.21
 	lamp=diode.node(self,lamp_mat,false)
-	flash=P.omni(self,Vector3(0.,.066,.262),Color("#ffb953") if far else Color("#fbd89b"),.0,.62)
+	flash=P.omni(self,Vector3(0.,.066,.262),Color("#ffb953"),.0,.62)
 	hook=P.pivot(self,Vector3(-.124,.079,.114))
 	var seat:=P.new()
 	seat.rod(Vector3.ZERO,Vector3(-.052,0,.067),.013,BRASS)
@@ -96,6 +98,19 @@ func install(is_far:bool,clickable:=false)->void:
 	bronze.join(self,P.STEEL)
 	_handpiece()
 	if clickable:
+		# На расстоянии руки печать с циферблата не различить в полутьме.
+		# Повторяем клише на бумажной бирке сбоку от звонка.
+		var tag:=P.pivot(self,Vector3(.289,.054,.096),Basis(Vector3.BACK,-.056))
+		var slip:=P.new()
+		slip.slab(Vector3(-.051,.105,-.027),Vector3(.153,.032,.019),.008,BRASS)
+		slip.disc(Vector3(-.117,.105,-.016),.009,.008,COPPER)
+		slip.slab(Vector3(0.,0.,-.012),Vector3(.223,.247,.018),.009,LINEN)
+		slip.disc(Vector3(.0,.104,.0),.009,.008,COPPER)
+		slip.join(tag,P.PAGE)
+		preload("res://story/post_bay.gd").imprint(tag,Vector3(0,-.008,.001),.201,far)
+		var paper=G.collider(tag,Vector3(.0,.0,-.006),Vector3(.221,.244,.022),"handset",1 if far else 0)
+		paper.collision_layer=8
+		paper.collision_mask=0
 		body=G.collider(self,Vector3(-.014,.0,.156),Vector3(.53,.755,.22),"handset",1 if far else 0)
 		body.collision_layer=8
 		body.collision_mask=0
@@ -165,7 +180,7 @@ func pose(at:Vector3,angle:Basis,weight:float,rattle:float)->void:
 	_cable(at+angle*Vector3(.0,-.154,.0))
 
 func pulse(power:float)->void:
-	var color:=Color("#ffab32") if far else Color("#ff6943")
+	var color:=Color("#ffab32")
 	lamp_mat.albedo_color=Color("#672b12").lerp(color,power)
 	lamp_mat.emission=color
 	lamp_mat.emission_energy_multiplier=power*2.15

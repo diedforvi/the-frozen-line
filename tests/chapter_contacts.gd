@@ -79,6 +79,28 @@ func _test_receiver(s):
 			var rim:Vector3=s.prop.handle.to_global(U*.126+Basis(Vector3.RIGHT,-.21).z*.072)
 			_measure("Посадка трубки",rim.distance_to(s.passenger.to_global(Vector3.LEFT*.094)))
 
+func _test_plug(s):
+	var deck=s.deck
+	var p:Vector3=deck.plug.position
+	if id=="patch":
+		if at>=.82 and at<=2.54:
+			var hand:=_hand(s.glove,1)
+			var center:Vector3=deck.plug.to_global(Vector3.BACK*.091)
+			_measure("Штекер",hand.global_position.distance_to(center),.0005)
+			_measure("Штекер / ось",1.-absf(hand.global_basis.y.dot(deck.plug.global_basis.z)),.0001)
+		if at<=1.09:_measure("Резерв",p.distance_to(deck.PARK))
+		if at>1.45 and at<1.98:_measure("Переход над гайкой",maxf(.0,deck.RIGHT.z+.07-p.z))
+	if id!="patch" or at>=2.32:
+		_measure("Штекер / в гнезде",p.distance_to(deck.RIGHT))
+	if p.z<deck.PARK.z+.053:
+		var dx:=minf(absf(p.x-deck.PARK.x),absf(p.x-deck.RIGHT.x))
+		_measure("Штекер / выравнивание",dx,.001)
+	if id=="patch":
+		var skin:PackedVector3Array=deck.cord.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var tail:Vector3=deck.plug.position+Vector3.BACK*.184
+		_measure("Кабель / обжим",absf(skin[0].distance_to(tail)-.008),.0005)
+		_measure("Кабель / розетка",absf(skin[-1].distance_to(deck.WIRE)-.008),.0005)
+
 func go():
 	viewport=SubViewport.new()
 	viewport.own_world_3d=true
@@ -86,7 +108,7 @@ func go():
 	root.add_child(viewport)
 	lens=Camera3D.new()
 	viewport.add_child(lens)
-	for k in ["platform","switchboard","receiver"]:
+	for k in ["platform","switchboard","receiver","exchange"]:
 		setpiece=load("res://story/"+k+".gd").new()
 		viewport.add_child(setpiece)
 		if k=="platform":setpiece.configure("post",{},false)
@@ -102,6 +124,7 @@ func go():
 					"platform":_test_platform(setpiece)
 					"switchboard":_test_switch(setpiece)
 					"receiver":_test_receiver(setpiece)
+					"exchange":_test_plug(setpiece)
 		setpiece.free()
 		lens.environment=null
 	for k in peak:

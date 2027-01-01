@@ -46,6 +46,9 @@ void fragment(){
 	float n=speckle(floor(FRAGCOORD.xy))-.5;
 	col+=n*grain*(.31+col);
 	if(finder>.01){
+		// В широком окне оправа и метки сохраняют размер кадра 16:9.
+		// Та же проекция ограничивает снежинки в flake.gdshader.
+		p.x*=max(1.,VIEWPORT_SIZE.x*(9./16.)/VIEWPORT_SIZE.y);
 		float radius=length(p*vec2(1.43,.93));
 		float edge=1.-smoothstep(.963,1.15,radius);
 		float cut=1.-smoothstep(1.102,1.139,radius);

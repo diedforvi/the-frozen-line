@@ -1,0 +1,122 @@
+{
+  "метод": "Две копии одного контрольного сохранения с купленным резонатором. Сцены пропускаются. Сравнение из рабочего проекта до финальных правок подсказок.",
+  "проверки": 2763,
+  "ошибки": [],
+  "route": {
+    "seconds": 2995.56666667,
+    "active": 2678.43333333,
+    "story": 46.58333333,
+    "engine_time": 3.25,
+    "jumps": 0.0,
+    "loads": 17.0,
+    "movement": 9.0600996,
+    "earned": 48186604.7678122,
+    "sales": 21030157.5845855,
+    "spent": 3749267,
+    "max_error": 1.2e-07,
+    "cash": 44437337.7678118,
+    "stops": [
+      {
+        "place": 1.0,
+        "done": 1.0,
+        "duration": 205.0
+      },
+      {
+        "place": 32.0,
+        "done": 32.0,
+        "duration": 56.0
+      },
+      {
+        "place": 100.0,
+        "done": 100.0,
+        "duration": 56.0
+      }
+    ]
+  },
+  "late": {
+    "seconds": 2978.98333333,
+    "active": 2661.05,
+    "story": 29.98333333,
+    "engine_time": 33.25,
+    "jumps": 4.0,
+    "loads": 18.0,
+    "movement": 9.0600996,
+    "earned": 48186656.2321217,
+    "sales": 21030164.1189953,
+    "spent": 3749267,
+    "max_error": 1.2e-07,
+    "cash": 44437389.2321213,
+    "stops": [
+      {
+        "place": 1.0,
+        "done": 499.0,
+        "duration": 205.0
+      },
+      {
+        "place": 32.0,
+        "done": 499.0,
+        "duration": 56.0
+      },
+      {
+        "place": 100.0,
+        "done": 499.0,
+        "duration": 56.0
+      }
+    ]
+  },
+  "relief_straight": {
+    "active": 1061.64999998,
+    "seconds": 1090.76666667,
+    "cleared": 500,
+    "checks": 2388,
+    "had_story": true,
+    "loads": 46,
+    "max_error": 5e-08,
+    "max_water_error": 1e-08,
+    "movement": 9.0600996,
+    "fees": 12955150.0,
+    "sold": 21081202.7671173,
+    "ride": true,
+    "concurrent": []
+  },
+  "relief_detour": {
+    "active": 1061.51666665,
+    "seconds": 1093.98333333,
+    "cleared": 500,
+    "checks": 2440,
+    "had_story": false,
+    "loads": 49,
+    "max_error": 5e-08,
+    "max_water_error": 1e-08,
+    "movement": 9.0600996,
+    "fees": 12955150.0,
+    "sold": 21081202.7671173,
+    "ride": true,
+    "concurrent": [
+      {
+        "active": 2.96666667,
+        "after": 208,
+        "before": 207,
+        "duration": 5.51666667,
+        "kg": 32958.39074319,
+        "place": 1
+      },
+      {
+        "active": 4.7,
+        "after": 219,
+        "before": 218,
+        "duration": 5.1,
+        "kg": 65957.14695999,
+        "place": 32
+      },
+      {
+        "active": 2.63333333,
+        "after": 226,
+        "before": 225,
+        "duration": 3.03333333,
+        "kg": 69162.28790986,
+        "place": 100
+      }
+    ]
+  }
+}

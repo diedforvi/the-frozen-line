@@ -176,6 +176,9 @@ func rim(tin:Transform3D,radial:Vector3,offset:Vector3,tuck:float,pressure:float
 	var high:=.0026 if side>0. else .0
 	position=tin*(radial.normalized()*reach+U*(.01685+.03353*side+high)+offset)
 	_flat(.01755+high+.006*(1.-pressure),.037,(.097 if side>.0 else .142)*pressure)
+	# Когда подушечка уходит за обод, основание большого пальца
+	# поворачивается в ладонь. Сгиб распределён между двумя суставами.
+	thumb.position=Vector3((.025-.004*tuck)*side,.0375-.002*tuck,.008-.0042*tuck)
 	var angle:=tuck*PI*.5
 	var outside:=Vector3(.0,-cos(angle),sin(angle))
 	var pad:=Vector3(.025*side,.0575-.0111*cos(angle),.043+high+.0215*sin(angle))
@@ -183,9 +186,9 @@ func rim(tin:Transform3D,radial:Vector3,offset:Vector3,tuck:float,pressure:float
 	# стенку, затем поворачивается и упирается в нижнюю плоскость.
 	if side>0.:
 		var under:=clampf(1.25*tuck-.25,.0,1.)
-		pad+=Vector3(.0,-.00882*tuck+.00213*sin(PI*under),-.0076*tuck)
+		pad+=Vector3(.0,-.00833*tuck+.00213*sin(PI*under),-.0078*tuck)
 	else:
-		pad+=Vector3(.0,-.004*tuck,-.005*tuck)
+		pad+=Vector3(.0,-.0049*tuck,-.0046*tuck)
 	_opposition(pad,outside,-U+R*.161*side)
 	bones.update_pose()
 

@@ -1,13 +1,15 @@
 extends SceneTree
 ## Штатный выход при активных фоновых дорожках. Только отдельный профиль
-## scripts/qa_package.py, драйвер Dummy и режим без окна. Партия не создаётся.
+## scripts/qa_package.py, драйвер Dummy. Для окна требуется ключ window. Партия не создаётся.
 
 func _initialize() -> void:
 	var place:=OS.get_user_data_dir().replace("\\","/")
-	if DisplayServer.get_name()!="headless" or not "/.cache/qa-" in place or not "/title_probe/home/" in place or FileAccess.file_exists("user://railway.sav"):
+	var display:=DisplayServer.get_name()!="headless"
+	if display!=OS.get_cmdline_user_args().has("window") or not "/.cache/qa-" in place or not "/title_probe/home/" in place or FileAccess.file_exists("user://railway.sav"):
 		printerr("Требуется отдельный профиль --isolated title_probe без игровых данных")
 		quit(2)
 		return
+	if display:root.unfocusable=true
 	call_deferred("_probe")
 
 func _probe() -> void:

@@ -1,5 +1,5 @@
 extends "res://ui/episode.gd"
-const PHASE={"permit":"Ждёт снятия ограждения","work":"Работает","unload":"Везёт лёд","waiting":"Ждёт груз","travel":"В пути","done":"Зона чиста","blocked":"Нет приёмника","collect":"Забирает груз"}
+const PHASE={"permit":"Ждёт проверки линии","work":"Работает","unload":"Везёт лёд","waiting":"Ждёт груз","travel":"В пути","done":"Зона чиста","blocked":"Нет приёмника","collect":"Забирает груз"}
 var capture:=""
 var was:=""
 var settings_tab:=0
@@ -19,7 +19,7 @@ func show_page(which:String,focus:int=-1) -> void:
 	# Полноэкранный планшет закрывает мир. Не отправляем всю долину
 	# на GPU в паузе. У витрины свой независимый трёхмерный SubViewport.
 	# При беседе и короткой паузе человек и окружение остаются в кадре.
-	get_viewport().disable_3d=SCOPE.has(which) or which=="episode"
+	get_viewport().disable_3d=SCOPE.has(which) or which in ["episode","line"]
 	buttons.clear()
 	capture=""
 	offset=0
@@ -82,6 +82,11 @@ func show_page(which:String,focus:int=-1) -> void:
 			slot.save_path=run.save_path
 			if slot.load_save(): resume={"player":slot.d.player,"money":slot.d.money}
 	if which!="" and was=="": notes.clear()
+	# В депо подтверждаем выбор сразу. На линии ту же цель показывает
+	# закреплённая цена. Подтверждение сохраняем при скрытых подсказках.
+	if which=="" and was!="" and prefs.opts.hints and run.d.objective:
+		for n in notes.duplicate():
+			if n.tone=="pin":notes.erase(n)
 	if which=="title": notes.clear()
 	queue_redraw()
 
@@ -185,6 +190,13 @@ func click(e:InputEvent) -> void:
 func _action(act:String,data:Variant) -> void:
 	if _work_action(act,data) or _bag_button(act,data) or _station_action(act,data):return
 	match act:
+		"case_help","case_answer","case_hide":_request_help(act,data)
+		"case_branch":
+			if data in [52,65]:
+				run.d.chapter.pick=data
+				S.Chapter.track(run.d,true)
+				if run.d.marker in [52,65]:run.d.marker=data
+				buttons.clear()
 		"case_pick":
 			case_index=data
 			call_page=-1
@@ -373,12 +385,16 @@ func _slider_value(item:Dictionary,mx:float) -> void:
 func _draw() -> void:
 	if not game: return
 	begin()
+	if page=="line":
+		link_panel.draw(self,game.dispatch)
+		return
 	if page=="episode":
 		_movie()
 		return
 	if page=="":
 		draw_hud()
 		_on_line()
+	elif page=="evidence":_read_letter()
 	elif page=="title": draw_title()
 	elif page=="routes": _saved_routes()
 	elif page=="dialogue": _talk_panel()
@@ -388,6 +404,9 @@ func _draw() -> void:
 	if page!="dialogue":draw_notes()
 
 func _popup() -> void:
+	if page=="victory" and run.d.chapter.line.credits:
+		preload("res://ui/line_titles.gd").credits(self)
+		return
 	panel(0.,0.,size.x,size.y,Color("#081614ad"),0)
 	var tx:=center.x-265.
 	var ty:=center.y-266.
@@ -644,7 +663,7 @@ func _preferences() -> void:
 	middle(x+867.,y+461.,369.,"ОРИГИНАЛЬНАЯ МУЗЫКА   /   03",14,SUB,heavy)
 
 func _help() -> void:
-	_tabs(["Первые шаги","Инструменты","Логистика","Исследование","Проекты","Наряды","Иней","На линии"],help_index,"help_page")
+	_tabs(["Первые шаги","Инструменты","Логистика","Вагоны","Проекты","Наряды","Иней","На линии","Связь"],help_index,"help_page")
 	var groups:Array=[
 		[["Снимите корку","Подойдите к бирюзовому льду. Цельтесь в разные точки. Оранжевый прицел означает, что инструмент достаёт до льда."],
 		["Сдайте лёд","У жаровни нажмите %s. Готовую воду можно продать при следующей сдаче. После включения света в № 001 поищите приёмный рукав у второго вагона."%prefs.label("transfer")],
@@ -661,7 +680,7 @@ func _help() -> void:
 		[["Двери","Отколите лёд с жёлтой ручки. Нажмите %s. Уберите лёд под дверью по отметкам. Когда выедут ступеньки, очистите проём до плеч и выше."%prefs.label("interact")],
 		["Тайники","Включите фонарь клавишей %s. Загляните за мебель и поищите маленький рычаг на перегородке. Находки приносят кристаллы и детали."%prefs.label("light")],
 		["Карта","Клавиша %s открывает карту. Можно поставить метку или вернуться к пройденному вагону. На каждом участке есть письмо и маяк."%prefs.label("map")],
-		["Запуск","Завершите главу «Свет в окнах» в журнале и освободите все 500 вагонов. В кабине № 500 поверните ключ под табличкой «Пуск». После рейса можно вернуться на линию."]],
+		["Запуск","Ведите дело Ильи через путевую связь (%s). Для пуска нужны ответ бригады, открытые ворота и 500 чистых вагонов. Ключ в кабине № 500. После рейса можно вернуться."%prefs.label("dispatch")]],
 		[["Дрон «Стриж»","Улучшите рюкзак и ботинки. Укажите дрону приёмник в разделе «Цех». Сначала он забирает полный рюкзак. Потом можно менять порог и запускать целое звено."],
 		["Лебёдка «Якорь»","Наведитесь на лёд и нажмите %s. Чтобы отцепиться, нажмите ещё раз. Развивайте трос, чтобы попасть на крышу, закрепиться у уступа или перелететь на соседний вагон."%prefs.label("winch")],
 		["Контур «Гейзер»","Мотор плавит лёд в дороге. Накопите пар и включите разгон. Удерживайте %s при работе захватом, чтобы увеличить выемку."%prefs.label("sprint")],
@@ -677,7 +696,11 @@ func _help() -> void:
 		[["Рамы на карте","Знак П отмечает пульт. Оставьте «Борей» или «Вихрь» справа от поезда. Освободите один из двух рычагов и нажмите %s. Рама отправит лёд в кузов."%prefs.label("interact")],
 		["Два привода","Пустите раму с «Эхом» в руках, чтобы добраться дальше. Тут же возьмите «Тайфун» и ещё раз нажмите %s на том же рычаге для ускорения."%prefs.label("interact")],
 		["Гребёнка","У моста найдите зубцы. На ходу держите %s и %s. Подруливайте, удерживая белую черту в полосе. За пропущенным льдом можно вернуться задним ходом."%[prefs.label("jump"),prefs.label("secondary")]],
-		["Ручная работа","Нажмите %s «Эхом» по металлу обшивки. Звук найдёт лёд за стенкой. На крыше «Тайфун» тем же приёмом отгружает срез прямо в кузов рядом."%prefs.label("secondary")]]
+		["Ручная работа","Нажмите %s «Эхом» по металлу обшивки. Звук найдёт лёд за стенкой. На крыше «Тайфун» тем же приёмом отгружает срез прямо в кузов рядом."%prefs.label("secondary")]],
+		[["Путевая связь","Нажмите %s, чтобы выйти к бригаде или вернуться в машину. В разделе «Материалы» остаются находки, с которыми уже можно работать."%prefs.label("dispatch")],
+		["Кабель под током","Вдоль поезда идёт линия связи. Перед сцепкой оставьте лёд у красного флажка. После проверки следующей секции техника продолжит работу."],
+		["Паровой кожух","У жёлтых стоек с № 109 держите %s и %s. Езжайте под соплами. Для толстого льда зажмите %s у янтарных делений, на тонком отпустите."%[prefs.label("jump"),prefs.label("secondary"),prefs.label("sprint")]],
+		["Парная скоба","Впереди табличка с двумя номерами? Сбавьте газ. В середине полосы нажмите одновременно %s и %s. Следующая скоба потребует нового пуска."%[prefs.label("primary"),prefs.label("secondary")]]]
 	]
 	var illustrations:Array=[
 		[["tools",0],["factory",0],["tools",1],["tech","bag"]],
@@ -687,7 +710,8 @@ func _help() -> void:
 		[["tech","swift"],["tech","winch"],["tech","geyser"],["tech","dispatch"]],
 		[["tech","post"],["tech","pilot"],["tech","pilot_blade"],["vehicles",5]],
 		[["item",-1],["item",-4],["item",-2],["item",7]],
-		[["vehicles",4],["tools",8],["vehicles",5],["tools",9]]
+		[["vehicles",4],["tools",8],["vehicles",5],["tools",9]],
+		[["tech","post"],["tech","relay"],["vehicles",4],["vehicles",5]]
 	]
 	for j in range(4):
 		var x:=bx+j%2*652.

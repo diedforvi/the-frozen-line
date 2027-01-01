@@ -2,6 +2,7 @@ extends RefCounted
 ## Отдельная смена каждого жителя. Координаты и оставшаяся часть пути
 ## хранятся в партии. При загрузке он продолжает прежнюю работу.
 const Resident=preload("res://station/resident.gd")
+const Channel=preload("res://story/channel.gd")
 const Pickup=preload("res://story/pickup.gd")
 var pickup:Pickup
 const Course=preload("res://station/course.gd")
@@ -59,6 +60,7 @@ func wait_for_strip(resume:=false)->void:
 	person.get_parent().add_child(pickup)
 	pickup.join_clerk(person)
 	pickup.catch_edge(who.timer,who.elapsed,course.run.d.player+Vector3.UP*1.57)
+	_reply()
 
 func _by_door(dt:float,p:Vector3)->bool:
 	if not pickup:return false
@@ -67,6 +69,7 @@ func _by_door(dt:float,p:Vector3)->bool:
 	var left:bool=who.timer<.0 and (who.elapsed>=28. or p.distance_squared_to(who.pos)>58.)
 	if not left and who.timer<Pickup.LAST:
 		pickup.catch_edge(who.timer,who.elapsed,p+Vector3.UP*1.57)
+		_reply()
 		return true
 	pickup.restore_body()
 	pickup=null
@@ -200,7 +203,19 @@ func _place(p:Vector3,dt:float,initial:bool=false,speed:float=0.) -> void:
 		if who.job not in ["verify","radio","walk","carry"]:
 			facing=see(p)
 		person.pose(dt,who.elapsed,who.job,who.stride,speed,(p if is_clerk else Course.Plan.SHOP*p)+Vector3.UP*1.6,facing,initial or not last_visible)
+		if is_clerk:_reply()
 	last_visible=visible_range
+
+# Голос может запоздать, пока звучит предыдущее сообщение. Для
+# обеих реакций берём те же часы, что у реплики и субтитров, в том
+# числе когда громкость убрана или Вера уже отошла от вагона.
+func _reply()->void:
+	var chapter:Dictionary=course.run.d.get("chapter",{})
+	var queue:Array=chapter.get("radio",[])
+	if queue.is_empty() or queue[0] not in ["safe","catch"]:return
+	var t:float=chapter.get("cursor",.0)
+	var row:=Channel.sentence(Channel.LINES[queue[0]],t)
+	if row.size()>=5:person.portrait.say(Pickup.aperture(row[4],t-row[0]))
 
 func see(p:Vector3) -> bool:
 	if who.pos.distance_squared_to(p)>3.14*3.14:return false
@@ -211,10 +226,12 @@ func see(p:Vector3) -> bool:
 func face(p:Vector3) -> void:
 	if pickup:
 		pickup.focus(who.elapsed,p+Vector3.UP*1.61,.0)
+		_reply()
 		return
 	var d:Vector3=(p if is_clerk else Course.Plan.local(p))-who.pos
 	person.rotation.y=atan2(-d.x,-d.z)
 	person.pose(0.,who.elapsed,"talk",who.stride,0.,p+Vector3.UP*1.62,true,true)
+	if is_clerk:_reply()
 
 func tick(dt:float,p:Vector3) -> void:
 	var speed:=0.
@@ -232,4 +249,3 @@ func tick(dt:float,p:Vector3) -> void:
 		var angle:float=atan2(-to.x,-to.z) if alt else who.idle_yaw
 		who.yaw=rotate_toward(who.yaw,angle,dt*3.55)
 	_place(p,dt,false,speed)
-

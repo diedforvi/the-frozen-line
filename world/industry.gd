@@ -39,6 +39,7 @@ var pilot:=Pilot.new(self)
 const Gauge=preload("res://core/frost_gauge.gd")
 var dial:=Gauge.new()
 var comb:=preload("res://core/comb.gd").new()
+var tandem:=preload("res://core/twin_head.gd").new()
 var engaged:=false
 const MachineModel=preload("res://works/machine.gd")
 const FoundryInlet=preload("res://works/foundry/inlet.gd")
@@ -224,8 +225,12 @@ func dismount() -> void:
 	var id:int=run.d.riding
 	if id<0: return
 	var v=run.vehicle(id)
+	tandem.cancel(run.d)
 	pilot.stop()
 	run.d.riding=-1
+	# Пока линия молчит, запоминаем только последнюю машину игрока.
+	# Участок бригады и спецтехника в рейсе к маяку не привязаны.
+	run.d.chapter.beacon=id
 	dial=Gauge.new()
 	engaged=false
 	v.drive=0.
@@ -302,6 +307,7 @@ func guard_actions():
 	# Удерживаемая кнопка не должна одновременно управлять насадкой.
 	_guard_main=Input.is_action_pressed("primary")
 	_guard_roof=Input.is_action_pressed("secondary")
+	tandem.down=_guard_main and _guard_roof
 
 func drive(dt:float) -> void:
 	var v=run.vehicle(run.d.riding)
@@ -335,7 +341,11 @@ func drive(dt:float) -> void:
 		mark=0.
 	cooldown=maxf(0.,cooldown-dt)
 	pilot.snow(v,old,dt)
+	var paired:=roof and (request_work or primary and not _guard_main)
+	var toward:=Pilot.heading(v)*(-1 if speed<-.12 or Input.is_action_pressed("south") else 1)
+	var coupled:=tandem.tick(self,v,dt,paired,toward)
 	if pilot.active(): pilot.after_move(v)
+	elif coupled:engaged=not run.d.tandem.is_empty()
 	elif comb.held:
 		comb.advance(self,v,old)
 	elif manual and not comb.guard:
@@ -379,6 +389,9 @@ func work(v:Dictionary,i:int,roof:bool=false,automatic:bool=false,cut_z:float=IN
 	if roof:
 		aim=Vector3(0,4.52,cut_z if is_finite(cut_z) else v.pos.z)
 		shape=pilot.portal(i,shape)
+		if not automatic and S.Chapter.RouteLine.warm(run.d,i):
+			shape.z*=1.62
+			shape.y*=1.16
 	if vehicles.has(k): vehicles[k].model.portal(pilot.span(i) if roof and pilot.run_enabled("pilot_roof") else Vector2.ZERO)
 	if run.d.mods.has("cutter"): shape*=1.26
 	var governor:bool=automatic and pilot.regulated(v,i)

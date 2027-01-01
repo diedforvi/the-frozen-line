@@ -1,6 +1,7 @@
 extends RefCounted
 ## «Проводник». Автомат ведёт находящуюся под игроком машину по обычному
 ## маршруту экипажа. Поезд остаётся на месте, предметы и лёд живут в мире.
+const Ch=preload("res://core/chapter.gd")
 const C = preload("res://core/catalog.gd")
 const F = preload("res://fleet/layout.gd")
 const Corridor = preload("res://fleet/corridor.gd")
@@ -256,10 +257,10 @@ func assignment(v:Dictionary,a:Dictionary,away:=false) -> Vector3:
 	if not a.clearing: return end
 	# На обратном рейсе оставляем охраняемый участок бригаде. В зачёт
 	# освобождённых вагонов он попадёт только после фактического среза.
-	while run.clear_fraction(a.step) >= 1. or (a.step==C.COUNT-1 and run.d.chapter.crew_hold and a.target!=a.step):
+	while run.clear_fraction(a.step) >= 1. or (a.direction<0 and a.target!=a.step and Ch.waiting(run.d,a.step)):
 		if a.step == a.target: return end
 		a.step += a.direction
-	if not away and a.step==C.COUNT-1 and run.d.chapter.crew_hold:return end
+	if Ch.waiting(run.d,a.step):return Vector3(a.step,-C.STEP*a.step,-C.STEP*a.step)
 	# Обработанная крыша или бок могут изменить ближайший участок в том
 	# же вагоне. Берём следующую точку только из уже загруженного поля.
 	var center := -C.STEP*float(a.step)
@@ -310,6 +311,16 @@ func steer(v:Dictionary,dt:float,top:float) -> Vector3:
 		_phase = "Расчистка"
 		return v.pos
 	var job := assignment(v,a)
+	if a.clearing and Ch.waiting(d,a.step):
+		# Маршрут остаётся на пульте. Возобновляем с текущей позиции.
+		_phase="Проверка линии"
+		_hint=Ch.objective(d)
+		_work=-1
+		_planned=false
+		_failures=0
+		host.speed=.0
+		a.speed=.0
+		return v.pos
 	_work = int(job.x)
 	_cut_z = job.z
 	var goal := job.y
@@ -330,8 +341,6 @@ func steer(v:Dictionary,dt:float,top:float) -> Vector3:
 			_ready = true
 			a.stage = "cut"
 			_phase = "Расчистка"
-		elif a.clearing and a.target==C.COUNT-1 and d.chapter.crew_hold:
-			_at_sign(v)
 		else:
 			_finish(v,"Проводник · прибыли к № %03d" % (a.target+1))
 	return pos
@@ -344,8 +353,10 @@ func after_move(v:Dictionary):
 			_finish(v,"Кузов полон · разгрузите лёд",true)
 			return
 		var amount:float = host.work(v,_work,run.enabled("pilot_roof"),true,_cut_z)
-		if _work==C.COUNT-1 and run.d.chapter.crew_hold and run.d.pilot.target==_work:
-			_at_sign(v)
+		if Ch.waiting(run.d,_work):
+			_ready=false
+			_planned=false
+			_failures=0
 			return
 		run.d.pilot.settle = minf(.209,host.cooldown*.43)
 		_failures = 0 if amount > .0 else _failures+1

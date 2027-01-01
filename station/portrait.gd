@@ -1,8 +1,12 @@
 extends RefCounted
 ## Голова, ворот, шапки и очки. Высота глаз отсчитывается от шеи.
 const T=preload("res://station/tailor.gd")
-const G=preload("res://world/geometry.gd")
-const IRIS=Color("#354b42")
+const EXPRESSION=preload("res://station/expression.gdshader")
+const EYE=Vector3(.033,.0894,-.0813)
+const CORNEA=Vector3(.0197,.01131,.00511)
+const OPTIC_AXIS=Vector3(.0,.0,-.0034)
+const RADIUS=Vector3(.01415,.01194,.0)
+static var _faces:={}
 const PALE=Color("#ddd2b9")
 const INK=Color("#221d1d")
 const BRASS=Color("#b68a50")
@@ -22,64 +26,34 @@ var gaze:Node3D
 var eyes:=[]
 var pupils:=[]
 var motion:Node3D
-var smile:Node3D
+var smile:MeshInstance3D
 var rng:=RandomNumberGenerator.new()
+
+var feeling:=Vector3.ZERO
+var attention:=Vector3.INF
+
+func _material(part:int)->ShaderMaterial:
+	var mat:=ShaderMaterial.new()
+	mat.shader=EXPRESSION
+	mat.set_shader_parameter(&"region",part)
+	mat.set_shader_parameter(&"mechanic",timur)
+	return mat
 
 func make(parent:Node3D,mechanic:bool) -> void:
 	timur=mechanic
-	rng.seed=4581 if timur else 2891
-	var d:=T.new()
-	if timur:
-		skin=Color("#b77554")
-		shade=Color("#884c3a")
-		lips=Color("#733829")
-		brows=Color("#35241f")
-		hair=Color("#3e3029")
-	d.round_part(Vector3(0.,-.022,.011),Vector3(.053,.102,.056),shade,16,8)
-	# Слегка приплюснутая впереди форма щёк и лба.
-	d.loft([[-.011,.016,.028,-.033],[-.006,.037,.053,-.031],[.007,.054,.068,-.022],
-		[.035,.069,.078,-.01],[.065,.077,.089,-.001],[.084,.081,.088,.002],
-		[.099,.081,.084,.005],[.118,.082,.088,.004],[.149,.082,.089,.009],
-		[.179,.073,.077,.011],[.207,.056,.061,.012],[.221,.015,.022,.005]],skin,32,.0,.861)
-	# Переносье с невысоким кончиком. Румянец на морозе.
-	d.loft([[.046,.009,.006,-.089],[.051,.016,.012,-.093],[.057,.015,.019,-.094],
-		[.064,.012,.017,-.094],[.087,.01,.011,-.085],[.111,.012,.009,-.078],
-		[.12,.008,.003,-.079]],skin.lerp(lips,.151),18)
-	for s in [-1,1]:
-		var rot:=Basis(Vector3.UP,-s*.29)
-		d.round_part(Vector3(s*.078,.066,.005),Vector3(.014,.032,.018),skin.lerp(lips,.16),13,7)
-		d.round_part(Vector3(s*.086,.067,.002),Vector3(.008,.019,.011),shade,11,6)
-		d.round_part(Vector3(s*.051,.063,-.060),Vector3(.021,.017,.007),skin.lerp(lips,.12),14,7,Basis(Vector3.UP,-s*.64))
-		d.round_part(Vector3(s*.011,.052,-.096),Vector3(.008,.005,.008),skin.lerp(lips,.12),11,6)
-		d.round_part(Vector3(s*.0088,.0483,-.098),Vector3(.004,.0019,.0042),shade.darkened(.11),9,5)
-		# Веко, линия брови и отдельный подвижный зрачок.
-		var a:=Vector3(s*.033,.089,-.077)
-		d.round_part(a+Vector3(.0,.002,.001),Vector3(.021,.0116,.0065),shade.lerp(skin,.41),14,8,rot)
-		d.round_part(a+Vector3(.0,.01,.0007),Vector3(.021,.0071,.0065),skin,14,7,rot)
-		var b:=a+Vector3(.0,.019,-.0046)
-		d.cord([b+Vector3(-.017*s,.001,-.002),b+Vector3(-.006*s,.005,-.0015),b+Vector3(.007*s,.006,.003),
-			b+Vector3(.015*s,.005,.006),b+Vector3(.022*s,.0,.01)],.0037 if timur else .00286,brows)
-		var white:=T.new()
-		white.round_part(Vector3.ZERO,Vector3(.0158,.0068,.0048),Color("#ece1c8"),16,7)
-		white.half_ring(Vector3(.0,.0,-.0009),Vector2(.0162,.0072),.11,PI-.17,.00166,brows,12)
-		var eye:=white.build(parent,a+Vector3(0.,.0004,-.0043),13.)
-		eye.basis=rot
+	face=MeshInstance3D.new()
+	parent.add_child(face)
+	smile=MeshInstance3D.new()
+	parent.add_child(smile)
+	for i in 2:
+		var eye:=MeshInstance3D.new()
+		parent.add_child(eye)
 		eyes.append(eye)
-		var eye_d:=T.new()
-		eye_d.round_part(Vector3(0.,0.,-.0034),Vector3(.0066,.0064,.0025),brows if timur else IRIS,12,7)
-		eye_d.round_part(Vector3(.0,.0,-.0052),Vector3(.0033,.0036,.0012),INK,10,5)
-		eye_d.round_part(Vector3(.0016,.0023,-.0063),Vector3.ONE*.0013,PALE,8,4)
-		pupils.append(eye_d.build(eye,Vector3.ZERO,12.))
-	var lower:=T.new()
-	lower.round_part(Vector3(.0,-.0027,.0),Vector3(.017,.0048,.0032),lips,15,7)
-	lower.half_ring(Vector3(.0,.006,-.0016),Vector2(.022,.0074),-PI+.14,PI-.28,.0016,lips.darkened(.5),15)
-	d.round_part(Vector3(-.008,.032,-.089),Vector3(.0112,.0039,.0038),lips,12,6,Basis(Vector3.BACK,.08))
-	d.round_part(Vector3(.008,.032,-.089),Vector3(.0112,.0039,.0038),lips,12,6,Basis(Vector3.BACK,-.08))
-	smile=lower.build(parent,Vector3(.0,.029,-.089),15.)
-	if timur:_beard(d)
-	else:_locks(d)
-	face=d.build(parent,Vector3.ZERO,35.)
-	# Небольшие различия и в профиль, и в фас.
+		var center:=Node3D.new()
+		eye.add_child(center)
+		pupils.append(center)
+	dress()
+	rng.seed=1772 if timur else 2891
 	if timur:
 		parent.scale=Vector3(1.09,1.055,1.097)
 		_fur(parent)
@@ -87,18 +61,151 @@ func make(parent:Node3D,mechanic:bool) -> void:
 		parent.scale=Vector3(1.053,1.034,1.057)
 		_peaked(parent)
 
-func _beard(d) -> void:
-	d.loft([[-.036,.022,.016,-.038],[-.029,.046,.048,-.033],[-.011,.067,.067,-.026],
-		[.01,.076,.085,-.013],[.017,.074,.083,-.012],[.024,.072,.077,-.009]],hair,26,.004,.88)
+## Лица используют единый комплект сеток на персонажа, даже если
+## житель загружен из уже упакованной сцены. Поза у каждого своя.
+func dress() -> void:
+	if timur:
+		skin=Color("#b77554")
+		shade=Color("#884c3a")
+		lips=Color("#733829")
+		brows=Color("#402a20")
+		hair=Color("#3e3029")
+	if not _faces.has(timur):
+		rng.seed=4581 if timur else 2891
+		var globe:=T.new()
+		globe.round_part(Vector3.ZERO,CORNEA,skin.lerp(shade,.051),32,18)
+		_faces[timur]=[_shape(),globe.finish(_material(1)),_mouth()]
+	var parts:Array=_faces[timur]
+	face.mesh=parts[0]
+	face.visibility_range_end=35.
+	smile.mesh=parts[2]
+	smile.position=Vector3(.0,.029,-.0893)
+	smile.visibility_range_end=15.
+	smile.extra_cull_margin=.013
+	for i in 2:
+		var side:=float(i*2-1)
+		var eye:MeshInstance3D=eyes[i]
+		eye.mesh=parts[1]
+		eye.transform=Transform3D(Basis(Vector3.UP,-side*.29),EYE*Vector3(side,1.,1.))
+		eye.visibility_range_end=15.
+		# У старого узла зрачка оставляем опорную точку. Радужка
+		# теперь проецируется на роговицу и скрывается за веками.
+		if pupils[i] is MeshInstance3D:pupils[i].mesh=null
+	tick(.0,Vector2.ZERO,false)
+
+func _shape()->ArrayMesh:
+	var d:=T.new()
+	d.round_part(Vector3(0.,-.022,.011),Vector3(.053,.102,.056),shade,16,8)
+	# Слегка приплюснутая впереди форма щёк и лба.
+	d.loft([[-.011,.016,.028,-.033],[-.006,.037,.053,-.031],[.007,.054,.068,-.022],
+		[.013,.0587,.0717,-.018],[.024,.0651,.0745,-.014],[.035,.069,.078,-.01],
+		[.049,.073,.0831,-.005],[.065,.077,.089,-.001],[.084,.081,.088,.002],
+		[.099,.081,.084,.005],[.118,.082,.088,.004],[.149,.082,.089,.009],
+		[.179,.073,.077,.011],[.207,.056,.061,.012],[.221,.015,.022,.005]],skin,48,.0,.861)
+	# Переносье с невысоким кончиком. Румянец на морозе.
+	d.loft([[.046,.009,.006,-.089],[.051,.016,.012,-.093],[.057,.015,.019,-.094],
+		[.064,.012,.017,-.094],[.087,.01,.011,-.085],[.111,.012,.009,-.078],
+		[.12,.008,.003,-.079]],skin.lerp(lips,.151),28)
 	for s in [-1,1]:
-		d.round_part(Vector3(s*.061,.028,-.026),Vector3(.021,.051,.056),hair,15,9,Basis(Vector3.BACK,-s*.315))
-		d.cord([Vector3(s*.002,.042,-.094),Vector3(s*.017,.041,-.093),Vector3(s*.029,.032,-.09),Vector3(s*.045,.015,-.076)],.008,hair)
-		for j in 17:
-			var a:=j*.081
-			var p:=Vector3(s*(.012+.061*sin(a)),-.009+.064*sin(a),-.091*cos(a)-.003)
-			d.tube(p,p+Vector3(-.009*s,-rng.randf_range(.017,.038),.002),.007,.002,hair.lerp(GREY,rng.randf()*.51),7)
-		d.round_part(Vector3(s*.072,.104,.017),Vector3(.022,.048,.061),hair,12,7)
-	d.round_part(Vector3(0.,.095,.055),Vector3(.085,.069,.064),hair,15,9)
+		d.round_part(Vector3(s*.078,.066,.005),Vector3(.014,.032,.018),skin.lerp(lips,.16),13,7)
+		d.round_part(Vector3(s*.086,.067,.002),Vector3(.008,.019,.011),shade,11,6)
+		d.round_part(Vector3(s*.011,.052,-.096),Vector3(.008,.005,.008),skin.lerp(lips,.12),11,6)
+		d.round_part(Vector3(s*.0088,.0483,-.098),Vector3(.004,.0019,.0042),shade.darkened(.11),9,5)
+		_eyebrow(d,s)
+	if timur:_beard(d)
+	else:_locks(d)
+	return d.finish(_material(0))
+
+func _eyebrow(d:T,s:int)->void:
+	var tint:=brows
+	tint.a=.25
+	const N:=10
+	for i in 19:
+		var t:=float(i)/18.
+		var x:=.013+t*.043
+		var k:=sin(t*PI)
+		var y:=.105+.0042*t+.0043*k-.0023*smoothstep(.71,1.,t)
+		var z:=.004-.086*pow(1.-pow(x/.081,2.32),.43)-.0018
+		var weight:=(.00298 if timur else .00211)*(.49+.74*pow(k,.48))*(1.12-.445*t)
+		for j in N:
+			var angle:=j*TAU/N
+			var n:=Vector3(-s*.37*cos(angle),sin(angle),cos(angle))
+			d._put(Vector3(s*x,y,z)+Vector3(.0,weight*n.y,.00191*n.z),n,tint)
+		if i>0:
+			var start:=d.verts.size()-2*N
+			if s==1:d._bridge(start,start+N,N)
+			else:d._bridge(start+N,start,N)
+
+func _mouth()->ArrayMesh:
+	# Участки идут от верхней губы через тёмный зазор к нижней.
+	# Канал A задаёт, насколько далеко точка следует за челюстью.
+	const N:=29
+	var d:=T.new()
+	var edge:=lips.darkened(.19)
+	var lower:=lips.lerp(skin,.26)
+	var gum:=Color("#421f1b")
+	var profile:=[
+		[.0062,.0014,skin,.0],[.0053,-.0009,edge,.0],[.0033,-.0031,lips,.0],
+		[.0013,-.00422,edge,.0],[.00039,-.00319,gum,.0],
+		[.00021,-.00248,Color("#9c7156"),.119],[.00009,-.00242,Color("#b98e72"),.202],
+		[-.00012,-.00233,Color("#321511"),.225],[-.0004,-.00241,gum,.815],
+		[-.00081,-.00378,edge,.924],[-.00242,-.00438,lower,.955],
+		[-.00441,-.00327,lower,.92],[-.00603,-.00041,lips,.884],
+		[-.00782,.00163,skin,.739]]
+	for i in profile.size():
+		var row:Array=profile[i]
+		for k in N:
+			var u:=float(2*k)/(N-1)-1.
+			var bow:=pow(1.-u*u,.618)
+			var cupid:=.00123*exp(-pow((absf(u)-.284)*5.7,2.))
+			var h:float=row[0]*(.094+.906*bow)+.00077*u*u
+			if i in [0,1,2]:h+=cupid
+			var z:float=row[1]*bow+.00497*u*u
+			var tint:Color=row[2].lerp(edge,.57*smoothstep(.6,1.,absf(u)))
+			tint.a=row[3]
+			var slope:=.54-.246*float(i) if i<4 else (.58-.311*float(i-9) if i>8 else .0)
+			d._put(Vector3(.022*u,h,z),Vector3(.32*u,slope,-1.),tint)
+			if i>0 and k>0:
+				var p:=i*N+k
+				d.tris.append_array(PackedInt32Array([p-N-1,p,p-N,p-N-1,p-1,p]))
+	return d.finish(_material(2))
+
+func _beard(d:T) -> void:
+	# Форма подбородка и мягкие пряди, уводящие контур к бакенбардам.
+	d.loft([[-.036,.016,.018,-.054],[-.034,.028,.034,-.047],[-.029,.042,.047,-.041],
+		[-.019,.06,.061,-.032],[-.006,.069,.076,-.02],[.003,.073,.083,-.014],
+		[.013,.074,.082,-.012],[.019,.072,.077,-.009],[.025,.07,.07,-.007]],hair,42,.0021,.928)
+	for s in [-1,1]:
+		var rot:=Basis(Vector3.BACK,-s*.315)
+		d.round_part(Vector3(s*.061,.028,-.026),Vector3(.021,.051,.056),hair,21,12,rot)
+		d.round_part(Vector3(s*.072,.104,.017),Vector3(.022,.048,.061),hair,15,8)
+		for j in 15:
+			var a:=.028+j*.089
+			var x:=sin(a)
+			var p:=Vector3(s*.072*x,.002+.064*x*x,-.094+.055*x*x)
+			var tip:=p+Vector3(-s*.018*x,-.036-.005*x+rng.randf_range(-.004,.003),.011+.028*x*x)
+			var mid:=p.lerp(tip,.5)+Vector3(s*.006,.0,-.004)
+			var tint:=hair.lerp(GREY,rng.randf()*.42)
+			d.loft([[tip.y,.0019,.0019,tip.z,tip.x],
+				[mid.y,.0062,.0061,mid.z,mid.x],[p.y,.0075,.0067,p.z,p.x],
+				[p.y+.011,.003,.003,p.z+.011,p.x]],tint,9)
+	d.round_part(Vector3(0.,.095,.055),Vector3(.085,.069,.064),hair,19,10)
+	# Верхняя губа видна при разговоре даже из-под опущенных усов.
+	const N:=12
+	for i in 45:
+		var u:float=(i-22.)/22.
+		var k:=absf(u)
+		var dip:=exp(-u*u*129.)
+		var p:=Vector3(.044*u,.042-.025*pow(k,2.14)-.0011*dip,-.0933+.0139*u*u)
+		var width:float=.0079-.0043*pow(k,7.)-.0018*dip
+		for j in N:
+			var angle:=j*TAU/N
+			var normal:=Vector3(u*(.625*sin(angle)-.57*cos(angle)),sin(angle),cos(angle))
+			var tint:=hair.lerp(brows,.39-.28*sin(angle))
+			d._put(p+Vector3(.0,width*normal.y,width*normal.z),normal,tint)
+		if i>0:
+			var start:=d.verts.size()-2*N
+			d._bridge(start+N,start,N)
 
 func _locks(d) -> void:
 	d.round_part(Vector3(.0,.09,.062),Vector3(.095,.116,.067),hair,16,9)
@@ -165,12 +272,51 @@ func _fur(parent:Node3D) -> void:
 	d.tube(Vector3(-.035,.177,-.118),Vector3(.035,.177,-.118),.011,.012,INK,8)
 	d.build(parent,Vector3.ZERO,46.)
 
-func tick(t:float,focus:Vector2,speaking:bool) -> void:
-	var phase:=fposmod(t*1.214+(.0 if timur else 2.4),5.24)
-	var openness:=clampf(absf(phase-.091)/.078,.045,1.)
-	for m in eyes:m.scale.y=openness
-	for p in pupils:
-		p.position.x=clampf(focus.x*-.0081,-.005,.005)+sin(t*3.)*.0006
-		p.position.y=clampf(focus.y*.007,-.0025,.0025)
-	smile.position.y=.029-(.001+.0018*absf(sin(t*11.))) if speaking else .029
+## Для обычного движения используем направление поворота. Когда
+## собеседник рядом, каждому глазу нужна отдельная точка схождения.
+func tick(t:float,focus:Vector2,speaking:bool,target:=Vector3.INF) -> void:
+	var jaw:float=.15+.32*absf(sin(t*11.)) if speaking else .0
+	var mood:=Vector3(.126*float(speaking),.066,.12*float(speaking))
+	look(t,target,mood,.0 if speaking else -1.,focus)
+	say(jaw)
 
+## Чувство задаётся высотой бровей, напряжением переносицы и
+## движением уголков губ. Веки работают независимо от наклона головы.
+func look(t:float,target:Vector3,mood:Vector3,close:float,offset:=Vector2.ZERO) -> void:
+	attention=target
+	feeling=mood
+	if close<.0:
+		var phase:=fposmod(t+(.031 if timur else 2.384),4.859)
+		close=smoothstep(.0,.067,phase)*(1.-smoothstep(.082,.181,phase))
+	var inverse:=Basis.IDENTITY
+	if target.is_finite():
+		inverse=face.global_basis.orthonormalized().transposed()
+	for i in 2:
+		var eye:MeshInstance3D=eyes[i]
+		var side:=float(i*2-1)
+		var aim:=Vector3(-offset.x,offset.y,-1.).normalized()
+		if target.is_finite():
+			aim=inverse*(target-eye.to_global(OPTIC_AXIS)).normalized()
+		# Роговицы развёрнуты слегка наружу. Берём начало оптической
+		# оси в плоскости краёв век и переносим точку на выпуклость.
+		var desired:=aim*RADIUS
+		desired.x=clampf(desired.x,-.00882,.00882)
+		desired.y=clampf(desired.y,-.00753,.00542)
+		var p:=desired
+		for j in 3:
+			var r:=Vector2(p.x/CORNEA.x,p.y/CORNEA.y)
+			p.z=-CORNEA.z*sqrt(maxf(.02,1.-r.length_squared()))
+			p.x=(desired.x-eye.basis.z.x*(p.z-OPTIC_AXIS.z))/eye.basis.x.x
+		pupils[i].position=p
+		var open:=1.+.118*mood.x-.181*mood.y-.139*maxf(.0,mood.z)
+		open-=.38*maxf(.0,-aim.y)
+		open=clampf(open,.432,1.148)*(1.-close)
+		eye.set_instance_shader_parameter(&"pupil",Vector4(p.x*1000.,p.y*1000.,open,side))
+
+func say(jaw:float) -> void:
+	jaw=clampf(jaw,.0,1.)
+	smile.position.y=.029-.0045*jaw
+	smile.scale=Vector3(1.-.139*jaw,1.+1.748*jaw,1.)
+	var state:=Vector4(feeling.x,feeling.y,feeling.z,jaw)
+	face.set_instance_shader_parameter(&"expression",state)
+	smile.set_instance_shader_parameter(&"expression",state)

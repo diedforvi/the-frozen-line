@@ -3,8 +3,8 @@ const G=preload("res://world/geometry.gd")
 var env:=Environment.new()
 var sun:=DirectionalLight3D.new()
 var sky_mat:=ShaderMaterial.new()
-var particles:=GPUParticles3D.new()
-var snow_settings:=ParticleProcessMaterial.new()
+var particles:GPUParticles3D
+var snow_settings:ParticleProcessMaterial
 var mountains:=preload("res://landmarks/ridges.gd").new()
 var daylight:=1.0
 var wind:=0.22
@@ -12,6 +12,13 @@ var time:=0.0
 var timer:=0.
 var quality:=1
 var draw_snow:=true
+
+# В главном меню живёт отдельная позёмка с привязкой к колёсам.
+# Не регистрируем второй, постоянно невидимый эмиттер и его материал.
+func _init(local_snow:=true) -> void:
+	if local_snow:
+		particles=GPUParticles3D.new()
+		snow_settings=ParticleProcessMaterial.new()
 
 func _ready() -> void:
 	var world:=WorldEnvironment.new()
@@ -43,7 +50,7 @@ func _ready() -> void:
 	sun.shadow_normal_bias=1.6
 	sun.light_angular_distance=.7
 	add_child(mountains)
-	_flakes()
+	if particles:_flakes()
 	update_sky(9.2,0)
 
 func settings(level:int,snow:bool) -> void:
@@ -51,13 +58,14 @@ func settings(level:int,snow:bool) -> void:
 	sun.shadow_enabled=quality>0
 	sun.directional_shadow_max_distance=95. if level==2 else 56.
 	draw_snow=snow
-	particles.amount= [490,1250,2380][level]
+	if particles:particles.amount=[490,1250,2380][level]
 
 func follow(pos:Vector3,delta:float,hour:float,weather:int,tunnel:bool,distance:float=INF) -> void:
 	mountains.follow(pos,distance)
-	particles.position=pos+Vector3(-wind*2.,7.,0.)
-	particles.emitting=not tunnel
-	particles.visible=draw_snow and not tunnel
+	if particles:
+		particles.position=pos+Vector3(-wind*2.,7.,0.)
+		particles.emitting=draw_snow and not tunnel
+		particles.visible=draw_snow and not tunnel
 	time+=delta
 	timer+=delta
 	if timer>.13:
@@ -65,11 +73,17 @@ func follow(pos:Vector3,delta:float,hour:float,weather:int,tunnel:bool,distance:
 		wind=move_toward(wind,[.22,.065,1.,.38][weather],.01)
 		update_sky(hour,weather)
 
+static func sun_height(altitude:float)->float:
+	return smoothstep(-.18,.34,altitude)
+
+static func daylight_at(hour:float)->float:
+	return sun_height(sin((hour-6.)*TAU/24.))
+
 func update_sky(hour:float,weather:int) -> void:
 	var theta=(hour-6.)*TAU/24.
 	var altitude:=sin(theta)
 	var dir:=Vector3(cos(theta)*.78,altitude,-.53).normalized()
-	daylight=smoothstep(-.18,.34,altitude)
+	daylight=sun_height(altitude)
 	var sunset:=1.-smoothstep(.0,.40,absf(altitude-.06))
 	sky_mat.set_shader_parameter("sunlight",dir)
 	sky_mat.set_shader_parameter("day",daylight)
@@ -85,8 +99,9 @@ func update_sky(hour:float,weather:int) -> void:
 	env.fog_density=.0031+wind*.004+(.005 if weather==3 else 0.)
 	env.fog_light_color=Color("#51668b").lerp(Color("#c0def3"),daylight).lerp(Color("#ffa880"),sunset*.45)
 	env.fog_light_energy=lerpf(.6,1.06,daylight)
-	particles.amount_ratio=clampf(wind*1.2,.09,1.)
-	snow_settings.gravity=Vector3(wind*1.8,-.38-wind*.22,.09)
+	if particles:
+		particles.amount_ratio=clampf(wind*1.2,.09,1.)
+		snow_settings.gravity=Vector3(wind*1.8,-.38-wind*.22,.09)
 
 func _flakes() -> void:
 	particles.amount=1250
