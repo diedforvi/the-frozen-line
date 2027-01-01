@@ -5,6 +5,7 @@ const Ice=preload("res://ice/ice.gd")
 const Exhibits=preload("res://world/exhibits.gd")
 const Service=preload("res://world/service.gd")
 const Car=preload("res://train/car.gd")
+const Finish=preload("res://addons/veronika_atmosphere/carriages/route_finish.gd")
 const Landscape=preload("res://world/landscape.gd")
 const SkyLight=preload("res://world/atmosphere.gd")
 
@@ -21,6 +22,7 @@ var air=SkyLight.new()
 var run
 var cars:Dictionary={}
 var services:Dictionary={}
+var finish:Finish
 var fields:Dictionary={}
 var detailed:Dictionary={}
 var remote:Dictionary={}
@@ -43,16 +45,22 @@ func setup(session) -> void:
 	add_child(air)
 	add_child(land)
 	add_child(train)
+	if not (OS.get_cmdline_user_args().has("--no-veronika-atmosphere") or OS.get_cmdline_user_args().has("--no-veronika-carriages")):
+		finish=Finish.new()
+		finish.name="CarriageFinish"
+		add_child(finish)
 
-func settings(level:int,snow:bool) -> void:
+func settings(level:int,snow:bool,motion:bool=true) -> void:
 	air.settings(level,snow)
+	air.set_route_mood(motion)
+	if finish:finish.apply_quality(level)
 	radius=[6,9,12][level]
 	land.radius=[2,3,4][level]
 	land.powder.detail=level
 	current=-999
 	land.origin=-999
 
-func sync(pos:Vector3,delta:float,force:bool=false) -> void:
+func sync(pos:Vector3,delta:float,force:bool=false,mood_active:bool=true) -> void:
 	if current_limit!=Chapter.limit(run.d):release_head()
 	if run.d.quarry.active and (pos.z> -138. or monolith): _load_monolith()
 	elif monolith: _release_monolith()
@@ -63,7 +71,7 @@ func sync(pos:Vector3,delta:float,force:bool=false) -> void:
 	if land.halt:
 		land.halt.leaving(pos)
 		if land.halt.is_inside(pos):inside=true
-	air.follow(pos,delta,run.d.clock,run.d.weather,C.zone(index)==6 or inside)
+	air.follow(pos,delta,run.d.clock,run.d.weather,C.zone(index)==6 or inside,INF,float(run.d.elapsed) if mood_active else -1.0,force)
 	land.decoration.weather(air.daylight,air.wind,air.draw_snow and not inside)
 	land.tick(pos,air.daylight<.52,force,.0 if force else delta)
 	land.powder.tick(pos,delta)
@@ -77,12 +85,14 @@ func sync(pos:Vector3,delta:float,force:bool=false) -> void:
 		if node.side_post and absi(node.index-index)<=1:node.side_post.update(fields[node.index])
 		node.tick()
 	if index!=current or force:
+		if finish:finish.set_focus_index(index)
 		current=index
 		var clock=Time.get_ticks_usec()
 		for i in cars.keys():
 			var dist:int=absi(i-current)
 			if dist>radius:
 				_store(i)
+				if finish:finish.unbind_car(i)
 				cars[i].queue_free()
 				fields[i].queue_free()
 				cars.erase(i)
@@ -137,6 +147,7 @@ func _create(i:int,detail:bool) -> void:
 
 func _car(i:int,detail:bool) -> void:
 	if cars.has(i):
+		if finish:finish.unbind_car(i)
 		cars[i].visible=false
 		cars[i].queue_free()
 	var car=Car.new()
@@ -156,6 +167,7 @@ func _car(i:int,detail:bool) -> void:
 		car.add_child(service)
 		service.install(run,i)
 		services[i]=service
+		if finish:finish.consider(i,car)
 
 func _lamps(i:int)->void:
 	var enabled:bool=run.d.get("permits",{}).get("lights",false) and run.d.cars.get(i,{}).get("powered",false)

@@ -22,6 +22,15 @@ var waiting:=[]
 var ice_key:=""
 var shadow:=-1.
 var indoor:=false
+const YardDecor=preload("res://addons/veronika_atmosphere/station_life/yard_dressing.gd")
+var yard_decor:YardDecor
+var decor_quiet:=true
+var decor_motion:=true
+
+func set_decor_context(quiet:bool,motion:bool)->void:
+	decor_quiet=quiet
+	decor_motion=motion
+	if yard_decor:yard_decor.context(quiet or H.quiet(run.d) or conversation.index>=0,motion)
 
 func install(local,n:int)->void:
 	zone=n
@@ -33,6 +42,10 @@ func install(local,n:int)->void:
 	if n==0:yard.contact.connect(run.sound.emit)
 	Modules.finish(zone)
 	yard.mount(self,Modules.key(zone))
+	if YardDecor.allowed() and (YardDecor.Markup.FLOOR.has(zone) or YardDecor.Markup.PEOPLE.has(zone)):
+		yard_decor=YardDecor.new()
+		add_child(yard_decor)
+		yard_decor.install(zone)
 	waiting=yard.rounds.keys()
 	if n<2:
 		ice_key=["chute","foot_b"][n]
@@ -63,6 +76,9 @@ func here(pos:Vector3)->bool:
 
 func tick(dt:float,pos:Vector3,day:float,force:bool)->void:
 	if not yard:return
+	if yard_decor:
+		yard_decor.context(decor_quiet or H.quiet(run.d) or conversation.index>=0,decor_motion)
+		yard_decor.step(dt,pos,force)
 	var p:=pos-global_position
 	var eye:=pos+Vector3.UP*1.619
 	indoor=is_inside(pos)
@@ -96,6 +112,7 @@ func tick(dt:float,pos:Vector3,day:float,force:bool)->void:
 		var duty:=Duty.new()
 		duty.install(self,id,_course(id),state)
 		residents[id]=duty
+		if yard_decor:yard_decor.resident(id,duty.person)
 		if not force and absf(p.z)>42.:break
 	if absf(p.z)>76.:
 		for duty in residents.values():duty.person.visible=false

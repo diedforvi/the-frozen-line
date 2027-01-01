@@ -67,6 +67,9 @@ func tick(dt:float,p:Vector3,eye:Vector3,t:float,instant:bool=false)->void:
 			if path.size()>1:a.wait=maxf(.0,a.wait-dt)
 			a.yaw=rotate_toward(a.yaw,path[a.leg][1],dt*4.2)
 	job="walk" if moving else path[a.leg][2]
+	# A base-pose LOD may skip this frame. Retire presentation offsets
+	# immediately when native movement, attention or work takes over.
+	if person.decor_active and (moving or a.distance>.001 or close or job not in ["watch","idle"]):person.clear_decor_pose()
 	person.rotation.y=a.yaw
 	if instant or t>=next_pose:
 		var stride_speed:=1. if moving or a.distance>.001 else .0

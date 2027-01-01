@@ -91,7 +91,7 @@ func _world() -> void:
 	route=Route.new()
 	add_child(route)
 	route.setup(run)
-	route.settings(prefs.opts.quality,prefs.opts.snow)
+	route.settings(prefs.opts.quality,prefs.opts.snow,bool(prefs.opts.motion))
 
 func _clear_world() -> void:
 	draisine.stop_ride(self)
@@ -193,7 +193,7 @@ func begin(restore:bool=false,prologue:bool=false) -> bool:
 func configure() -> void:
 	if not test_mode: prefs.save_options()
 	prefs.apply(get_viewport())
-	if route: route.settings(prefs.opts.quality,prefs.opts.snow)
+	if route: route.settings(prefs.opts.quality,prefs.opts.snow,bool(prefs.opts.motion))
 	if journey:journey.configure(prefs.opts)
 	if player: player.camera.fov=prefs.opts.fov
 
@@ -327,6 +327,7 @@ func visit_quarry(shape:int=-1,kind:int=-1) -> bool:
 	return true
 
 func open_menu(which:String,focus:int=-1) -> void:
+	if route and which in ["cinema","draisine"]:route.air.leave_route_mood()
 	if ui.page=="line" and which!="line":dispatch.left()
 	if which in ["settings","help"] and ui.page in ["pause","title"]: paused_from=ui.page
 	if playing and ui.page=="": paused_from=""
@@ -338,6 +339,7 @@ func open_menu(which:String,focus:int=-1) -> void:
 		player.step_buffer=0.
 	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if fleet: fleet.ghost.visible=false
+	if route and route.land.halt:route.land.halt.set_decor_context(true,bool(prefs.opts.motion))
 	ui.show_page(which,focus)
 	if which=="dialogue":_conversation_view()
 
@@ -1076,7 +1078,7 @@ func _first_departure_pending()->bool:
 
 func _start_departure()->void:
 	open_menu("cinema")
-	route.sync(Vector3(0.,0.,-9980.),0.,true)
+	route.sync(Vector3(0.,0.,-9980.),0.,true,false)
 	player.collision_layer=0
 	player.collision_mask=0
 	film_time=0.
@@ -1135,6 +1137,8 @@ func _physics_process(dt:float) -> void:
 	if prefs.opts.autosave and save_timer>=AUTOSAVE_INTERVAL: save_game()
 
 func _process(dt:float) -> void:
+	if route and route.land.halt:
+		route.land.halt.set_decor_context(not playing or ui.page!="" or draisine.active or chapter.cinematic,bool(prefs.opts.motion))
 	if not playing:
 		if journey:_titles(dt)
 		return
