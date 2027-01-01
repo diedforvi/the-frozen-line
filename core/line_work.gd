@@ -15,6 +15,7 @@ const ORDER={
 }
 const TRACKS=["clock","tracing","telegraph","manifest","beam","reverse","knock","jack","join","horn","kettle","bolts","edge","rewind"]
 const FIXED=["feed","unplug","control","flip","years","folder"]
+const TIMED_PAGES:=["notebook","motion","rewind"]
 const SIGNAL="01101"
 const LEFT=[["Дюжев А.","7","26-18"],["Веденина С.","6","31-47"],["Беляева З.","6","30-04"],["Макаров А.","5","24-01"]]
 const RIGHT=[["Макаров А.","6","24-03"],["Белова З.","6","30-04"],["Дюжев П.","7","26-18"],["Веденина С.","6","31-47"]]
@@ -27,6 +28,9 @@ const LATE:="1"
 static func new_board(n:int,page:=0)->Dictionary:
 	var b:={"n":n,"page":page,"x":0,"y":0,"a":-1,"b":-1,"tap":"","flag":false,"rec":0,"heard":false}
 	match ORDER[n][page]:
+		"window":
+			# В старой закладке на этой странице уже шёл разговор.
+			b.notebook=true
 		"tracing":
 			b.x=2
 			b.y=-1
@@ -45,10 +49,14 @@ static func good(b:Dictionary)->bool:
 	for k in ["n","page","x","y","a","b","rec"]:
 		if not b.get(k) is int:return false
 	if not ORDER.has(b.n) or b.page<0 or b.page>=ORDER[b.n].size():return false
+	if b.has("notebook") and (ORDER[b.n][b.page]!="window" or not b.notebook is bool):return false
 	if b.x< -6 or b.x>26 or b.y< -6 or b.y>6 or b.a< -1 or b.a>3 or b.b< -1 or b.b>3:return false
 	if not (b.get("flag") is bool and b.get("heard") is bool and b.get("tap") is String):return false
 	if b.tap.length()>5 or not b.tap.replace("0","").replace("1","").is_empty():return false
 	var k:=part(b)
+	if b.has("paused_at"):
+		if b.n!=10 or k not in TIMED_PAGES:return false
+		if typeof(b.paused_at) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(b.paused_at) or b.paused_at<0. or b.paused_at>9.5:return false
 	var x:=range_x(k)
 	if b.x<x.x or b.x>x.y or absi(b.y)>(3 if k in ["tracing","bolts"] else 0):return false
 	if k=="knock" and b.tap.length()>3:return false
@@ -58,6 +66,7 @@ static func good(b:Dictionary)->bool:
 	return true
 
 static func part(b:Dictionary)->String:
+	if b.get("notebook",false):return "notebook"
 	return ORDER[b.n][b.page] if not b.is_empty() else ""
 
 static func stage(b:Dictionary)->int:

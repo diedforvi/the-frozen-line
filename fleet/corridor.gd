@@ -150,9 +150,10 @@ func _world(run, v:Dictionary):
 		if zone == 3: _barrier(z,10.,11.36-_half.x-CLEAR,20.)
 		if side > .0:
 			if i <= 1: _barrier(z,10.,11.06-_half.x-CLEAR,20.)
-			if i%2 == 0 or zone in [0,4,6]:
-				# Дальше фонаря остаётся слишком мало места для манёвра.
-				_barrier(z-5.8,.115,(9.95 if i == 0 else 10.45)-.115-_half.x-CLEAR,20.)
+			var lamp:=C.lamp_x(i)
+			if lamp>.0:
+				# Колёса проходят рядом с цоколем, он шире самой стойки.
+				_barrier(z+C.LAMP_Z,C.LAMP_BASE,lamp-C.LAMP_BASE-_half.x-CLEAR,20.)
 		else:
 			if not zone in [3,6] and i%2 == 0: _object(Vector3(-9.45,0.,z+8.),.39,.39)
 			if i%5 == 0: _object(Vector3(-5.4,0.,z+9.),.37,.18)

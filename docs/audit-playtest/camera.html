@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сравнение двух записей</title>
+<style>
+  :root { color-scheme: dark; font: 18px/1.5 system-ui, sans-serif; color: #e6ece9; background: #172424 }
+  body { max-width: 39rem; margin: 3vh auto; padding: 1.3rem }
+  h1 { font-size: 1.8rem; margin: 0 0 .6rem }
+  fieldset { border: 1px solid #6d8584; border-radius: .5rem; margin: 1rem 0; padding: .8rem 1rem }
+  button, select, textarea { font: inherit; color: inherit; border-radius: .3rem; background: #263d3d; border: 1px solid #8a9e9c; padding: .35rem .65rem }
+  button { cursor: pointer; margin: .25rem .25rem .25rem 0 }
+  button:disabled { opacity: .48; cursor: default }
+  :focus-visible { outline: 3px solid #f5ca79; outline-offset: 3px }
+  textarea { display: block; width: 100%; box-sizing: border-box }
+  video { display: block; width: 100%; aspect-ratio: 8/5; background: #0c1516; margin-bottom: .6rem }
+  label { display: block; margin: .45rem 0 }
+  #status { min-height: 1.5rem; color: #b1dbd4 }
+  [hidden] { display: none }
+</style>
+</head>
+<body>
+<h1>Сравнение двух записей</h1>
+<p>Выберите код, который дал ведущий. По контрольной записи установите удобную громкость. Оставьте её такой же для A и B.</p>
+<label for="person">Код участника <select id="person"></select></label>
+<button id="reference">▶ Контрольная запись</button>
+<fieldset><legend>Прослушивание</legend>
+<button id="first">▶ Запись A</button>
+<button id="second" disabled>▶ Запись B</button>
+<button id="stop" disabled>Остановить</button>
+<div role="status" id="status"></div>
+</fieldset>
+<form id="form">
+<fieldset id="questions" disabled><legend>Ваше впечатление</legend>
+<label for="event">Какое действие вы услышали? <textarea id="event" rows="2"></textarea></label>
+<label for="choice">Какой вариант лучше подходит этому действию?
+<select id="choice" required>
+<option value="">Выберите ответ</option><option>A</option><option>B</option>
+<option>Оба одинаково</option><option>Ни один</option><option>Затрудняюсь ответить</option>
+</select></label>
+<label for="comment">Что вы заметили? <textarea id="comment" rows="2"></textarea></label>
+<label for="device">На каком устройстве слушали?
+<select id="device"><option>Наушники</option><option>Динамики</option><option>Другое</option></select></label>
+<p>Ответ сохранится файлом на этом компьютере.</p>
+<button id="download" type="submit">Сохранить ответ</button>
+</fieldset>
+</form>
+<fieldset id="with-picture" hidden>
+<legend>Тот же момент в игре</legend>
+<video id="film" playsinline preload="none"></video>
+<button id="film-a">▶ Сцена A</button>
+<button id="film-b" disabled>▶ Сцена B</button>
+<button id="film-stop" disabled>Остановить</button>
+<div role="status" id="film-status"></div>
+<label for="picture-note">Как прозвучало действие в кадре? <textarea id="picture-note" rows="2"></textarea></label>
+<button id="finish" disabled>Сохранить ответ со сценой</button>
+</fieldset>
+<script>
+"use strict";
+const element = id => document.getElementById(id);
+const person = element("person");
+for (let i=1;i<=8;i++) person.add(new Option("P"+String(i).padStart(2,"0")));
+const audio = new Audio();
+const counts = {reference:0, first:0, second:0};
+const sequence = [];
+let current = "";
+let ready = false;
+// Смена порядка между участниками. Четыре человека слышат каждый вариант первым.
+const newFirst = [false,true,true,false,true,false,false,true];
+function version(key) {
+  if (key === "reference") return "../stations/new/snow.wav";
+  const recent = key === "first" ? newFirst[person.selectedIndex] : !newFirst[person.selectedIndex];
+  return "../stations/"+(recent ? "new" : "old")+"/hood.wav";
+}
+const labels = {reference:"Контрольная запись",first:"Запись A",second:"Запись B"};
+const film = element("film");
+let firstAnswer = null;
+let angle = "";
+const watched = [];
+function stop() {
+  audio.pause();
+  current = "";
+  element("stop").disabled = true;
+}
+async function play(key) {
+  stop();
+  person.disabled = true;
+  audio.src = version(key);
+  current = key;
+  element("status").textContent = labels[key];
+  element("stop").disabled = false;
+  try { await audio.play(); }
+  catch (error) {
+    if (error.name === "AbortError") return;
+    stop();
+    element("status").textContent = "Не удалось открыть запись. Проверьте соседнюю папку stations.";
+  }
+}
+audio.addEventListener("ended",()=>{
+  if (!current) return;
+  counts[current]++;
+  sequence.push(current);
+  element("status").textContent = labels[current]+" прослушана.";
+  stop();
+  element("second").disabled = counts.first === 0;
+  ready = counts.first > 0 && counts.second > 0;
+  element("questions").disabled = !ready;
+});
+function save(answer, filename) {
+  const address = URL.createObjectURL(new Blob([JSON.stringify(answer,null,2)], {type:"application/json"}));
+  const link = document.createElement("a");
+  link.href=address;
+  link.download=filename;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(address),3000);
+}
+for (const key of ["reference","first","second"]) element(key).onclick = () => play(key);
+element("stop").onclick = () => { stop(); element("status").textContent="Остановлено."; };
+element("form").onsubmit = event => {
+  event.preventDefault();
+  if (!ready || !element("choice").value) return;
+  stop();
+  firstAnswer = {participant:person.value, device:element("device").value,
+    action:element("event").value, choice:element("choice").value, comment:element("comment").value,
+    completed:{...counts}, sequence:[...sequence], versionA:newFirst[person.selectedIndex] ? "new" : "old"};
+  save(firstAnswer, "слух-"+person.value+".json");
+  for (const id of ["reference","first","second","questions"]) element(id).disabled=true;
+  element("with-picture").hidden=false;
+  element("status").textContent="Ответ подготовлен для сохранения.";
+  element("film-a").focus();
+};
+function stopFilm() {
+  film.pause();
+  element("film-stop").disabled = true;
+}
+for (const tag of ["a","b"]) element("film-"+tag).onclick = async () => {
+  stopFilm();
+  angle = tag.toUpperCase();
+  const recent = (tag === "a") === newFirst[person.selectedIndex];
+  film.src = recent ? "take-1.mov" : "take-2.mov";
+  element("film-stop").disabled = false;
+  element("film-status").textContent = "Сцена "+angle;
+  try { await film.play(); }
+  catch (error) {
+    if (error.name === "AbortError") return;
+    stopFilm();
+    element("film-status").textContent = "Не удалось открыть сцену. Ведущий может показать запись в видеопроигрывателе.";
+  }
+};
+film.addEventListener("ended",()=>{
+  watched.push(angle);
+  element("film-stop").disabled = true;
+  element("film-b").disabled = !watched.includes("A");
+  element("finish").disabled = !watched.includes("B");
+  element("film-status").textContent="Сцена "+angle+" просмотрена.";
+});
+element("film-stop").onclick=()=>{stopFilm();element("film-status").textContent="Остановлено.";};
+element("finish").onclick=()=>{
+  save({...firstAnswer, pictureComment:element("picture-note").value, viewed:watched}, "кадр-"+person.value+".json");
+  element("film-status").textContent="Ответ со сценой подготовлен для сохранения.";
+};
+</script>
+</body>
+</html>

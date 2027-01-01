@@ -89,7 +89,12 @@ func wire()->void:
 		var dx:float=0 if j==0 else b.x*28.
 		write(42.,py-70.,(["КОМИССИЯ","ВАГОННЫЙ САМОПИСЕЦ"] if horn else ["ТЕЛЕФОН СОНИ","ПРИЁМНИК НА КУХНЕ"])[j],17,col)
 		var pulses:=[[196.+dx,124.]] if horn else [[196.+dx,24.],[288.+dx,90.],[450.+dx,14.],[498.+dx,11.],[530.+dx,8.],[550.+dx,5.]]
-		_wave(42.,py,710.,pulses,col,j,horn and j==0)
+		var ending:float=preload("res://story/line_foley.gd").MESSAGE_END
+		var limit:=ending if not horn and j==0 else 710.
+		_wave(42.,py,limit,pulses,col,j,horn and j==0)
+		if not horn and j==0:
+			seg(42.+ending,py-22.,42.+ending,py+22.,SHEET,2.)
+			mid(44.+ending,py+5.,132.,"Конец",16,PALE)
 		if j==0:
 			for m in pulses:
 				seg(42.+m[0],py-51.,42.+m[0],py+270.,Color(SHEET,.48),1.)
@@ -132,8 +137,10 @@ func commission()->void:
 		ruled(110.,260.,36.)
 		write(51.,138.,"19:09      По зимней дороге к автобусам.",20)
 		write(51.,210.,"19:10      Телефон. Вызов из убежища.",20,SEAL)
-		write(51.,246.,"               Девочка спрашивает про ботинки.",20,SEAL)
-		write(51.,320.,"19:11      Отключение питания. Обрыв связи.",20)
+		write(51.,246.,"               Над путями трещит карниз.",20,SEAL)
+		write(51.,320.,"19:11      Б. Веденин снял питание. Связь оборвалась.",20)
+		write(51.,391.,"Через трое суток по координатам Веденина",18,INK)
+		write(51.,419.,"пробурили сорок метров сплошного камня.",18,INK)
 		seal(Vector2(551.,384.),"КОПИЯ")
 		write(51.,469.,"В деле комиссии середина вырезана",19,INK)
 
@@ -182,7 +189,7 @@ func kitchen()->void:
 		poly([Vector2(130.,262.),Vector2(224.,368.),Vector2(565.,368.),Vector2(667.,270.)],NIGHT,5.)
 		for x in [227.,567.]:screw(x,355.,15.)
 		rect(274.,350.,237.,48.,COAL,6)
-		mid(281.,382.,222.,"16.02.2041",22,GLOW)
+		mid(281.,382.,222.,"15.02.2041" if k=="second" else "16.02.2041",22,GLOW)
 		for j in 16:seg(149.+32.*j,411.,149.+32.*j,433.,COAL,13.)
 		for n in [2,3,4,8,11,13]:seg(149.+32.*n,411.,149.+32.*n,433.,DIM,11.)
 		if k=="phone":dot(565.,62.,7.,Color("#ed7756"))

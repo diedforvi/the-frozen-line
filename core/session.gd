@@ -1,4 +1,5 @@
 extends RefCounted
+const Halts=preload("res://core/halts.gd")
 const Chapter=preload("res://core/chapter.gd")
 const Rarities=preload("res://core/rarities.gd")
 const Power=preload("res://core/power.gd")
@@ -53,6 +54,14 @@ static func device(kind:int, pos:Vector3, id:int) -> Dictionary:
 		"zone":C.index_at(pos.z),"reach":1,"target":C.index_at(pos.z),"phase":"work","wait":0.,
 		"from":-1,"to":-1,"anchor":pos,"moves":0,"trips":0,"spent":0.,"busy":false,"travel":0.,"rot":0.}
 
+static func fit_work_zone(worker:Dictionary,length:int)->void:
+	# Заказ хранит выбранную длину. В текущую зону попадают только
+	# существующие вагоны. У полигона ровно одна цель с индексом −1.
+	worker.plan_length=clampi(length,1,C.COUNT)
+	worker.reach=1 if worker.zone==-1 else mini(worker.plan_length,C.COUNT-worker.zone)
+	# Указатель вслед за последним вагоном означает «работа закончена».
+	worker.target=clampi(worker.target,worker.zone,worker.zone+worker.reach)
+
 func _init() -> void:
 	reset()
 
@@ -61,7 +70,7 @@ func reset() -> void:
 	var levels := {}
 	for key in C.UPGRADES: levels[key]=0
 	d = {
-		"version":VERSION,"chapter":Chapter.fresh(),"trip_notes":[],"haul_m":.0,"snow_pass":{},"snow_cut":{},"ledger":[],"personal":Post.fresh(),"lantern":false,"money":0.0, "earned":0., "sold":0., "melted":0., "mined":0., "auto_kg":0.,"shift_kg":0.,
+		"version":VERSION,"halts":{},"chapter":Chapter.fresh(),"trip_notes":[],"haul_m":.0,"snow_pass":{},"snow_cut":{},"ledger":[],"personal":Post.fresh(),"lantern":false,"money":0.0, "earned":0., "sold":0., "melted":0., "mined":0., "auto_kg":0.,"shift_kg":0.,
 		"manual":0., "hits":0,"trips":0,"elapsed":0., "bag":empty(), "tool":0, "tools":[0],
 		"levels":levels,"vehicles":[], "stations":[device(0,Vector3(6.7,0.,10.4),0)], "next_id":1,
 		"player":Vector3(4.18,.05,7.15),"yaw":1.05,"pitch":.094,"riding":-1,"pilot":{},"pilot_light":false,"shift":{},"trial":{},"tandem":{},"rail_frame":{},"rail_kg":0.0,"comb_kg":.0,
@@ -73,29 +82,52 @@ func reset() -> void:
 		"delivered":{}, "first_ramp":false, "boards":{}, "lit":0, "started":{}, "wish":{}, "research":{}, "inactive":{}, "restored":{}, "salt_kg":0., "network_litres":0., "network_contracts":0,
 		"quarry":{"active":false,"kind":0,"shape":0,"seed":0,"state":{},"progress":0.,"count":0,"medals":{},"kg":0.},
 		"production":empty(), "processed":empty(),"swift":Tech.swift_state(), "won":false, "ride_played":false, "objective":true, "tutorial":"",
-		"records":0, "certificate":0,"marker":-1, "zone_clear":[0,0,0,0,0,0,0,0], "saved_at":0
+		"records":0, "certificate":0,"marker":-1,"halt_pin":[], "zone_clear":[0,0,0,0,0,0,0,0], "saved_at":0
 	}
 
 func has_save() -> bool:
 	return FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path+".bak")
 
 func write_save() -> bool:
-	d.saved_at = int(Time.get_unix_time_from_system())
+	var previous:Variant=d.saved_at
+	d.saved_at=int(Time.get_unix_time_from_system())
 	var tmp := save_path+".tmp"
+	if not _write_snapshot(tmp) or not _install_snapshot(tmp):
+		d.saved_at=previous
+		return false
+	from_backup=false
+	return true
+
+func _write_snapshot(tmp:String)->bool:
 	var file := FileAccess.open(tmp,FileAccess.WRITE)
 	if not file: return false
-	file.store_buffer("FRZN".to_ascii_buffer())
-	file.store_var(d)
-	file.flush()
-	var ok := file.get_error()==OK and file.get_length()>100
+	var ok:=file.store_buffer("FRZN".to_ascii_buffer()) and file.store_var(d)
+	if ok:file.flush()
+	ok=ok and file.get_error()==OK
 	file.close()
-	if not ok: return false
-	if FileAccess.file_exists(save_path):
-		# При восстановлении сохраняем исправную резервную копию.
-		var old:=save_path+(".bad" if from_backup else ".bak")
-		if DirAccess.rename_absolute(save_path,old)!=OK: return false
-	if DirAccess.rename_absolute(tmp,save_path)!=OK: return false
-	from_backup=false
+	if not ok:return false
+	# Носитель мог принять только префикс последнего буфера. Длину
+	# Variant сверяем с закрытым файлом до перемещения обеих копий.
+	file=FileAccess.open(tmp,FileAccess.READ)
+	if not file or file.get_length()<=8 or file.get_buffer(4).get_string_from_ascii()!="FRZN":return false
+	return file.get_32()==file.get_length()-8
+
+func _install_snapshot(tmp:String)->bool:
+	if not FileAccess.file_exists(save_path):return DirAccess.rename_absolute(tmp,save_path)==OK
+	# При восстановлении не трогаем исправный резерв. При обычной записи
+	# держим обе старые копии до последнего переименования.
+	var old:=save_path+(".bad" if from_backup else ".bak")
+	var prior:=old+".%d.%d.tmp"%[OS.get_process_id(),Time.get_ticks_usec()]
+	var had_old:=FileAccess.file_exists(old)
+	if had_old and DirAccess.rename_absolute(old,prior)!=OK:return false
+	if DirAccess.rename_absolute(save_path,old)!=OK:
+		if had_old:DirAccess.rename_absolute(prior,old)
+		return false
+	if DirAccess.rename_absolute(tmp,save_path)!=OK:
+		if not FileAccess.file_exists(save_path) and DirAccess.rename_absolute(old,save_path)==OK:
+			if had_old:DirAccess.rename_absolute(prior,old)
+		return false
+	if had_old:DirAccess.remove_absolute(prior)
 	return true
 
 func load_save() -> bool:
@@ -109,11 +141,24 @@ func load_save() -> bool:
 		if size<=0 or size>file.get_length()-8:continue
 		file.seek(4)
 		var loaded = file.get_var(false)
+		# Каждая попытка работает со своим декодированным снимком. В 1.2
+		# попадал одноразовый импульс aim. Вода, выручка и груз с 1.2
+		# обязательны, поэтому восстанавливать их догадкой здесь нельзя.
+		if loaded is Dictionary and loaded.get("version")==VERSION and loaded.get("stations") is Array:
+			for item in loaded.stations:
+				if item is Dictionary:item.erase("aim")
 		if _valid(loaded):
 			reset()
 			d.merge(loaded,true)
-			# В 1.2 одноразовый импульс модели иногда попадал в сохранение.
-			for device_state in d.stations:device_state.erase("aim")
+			for station in d.stations:
+				if station.kind<3 or station.zone==-1:continue
+				# Старый перенос к хвосту оставлял часть зоны за составом,
+				# а перенос оттуда сохранял укороченную зону. Законченную
+				# работу не расширяем, даже если следующий заказ длиннее.
+				var plan:int=station.get("plan_length",station.reach)
+				var ongoing:bool=station.phase not in ["done","home","await_capacity"]
+				if station.zone+station.reach>C.COUNT or (ongoing and station.reach<mini(plan,C.COUNT-station.zone)):
+					fit_work_zone(station,plan)
 			Chapter.migrate(d,not loaded.has("chapter"))
 			Power.migrate(d)
 			Post.migrate(d)
@@ -159,6 +204,7 @@ func _valid(value:Variant) -> bool:
 		if typeof(value.get(key,0.)) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(value.get(key,0.)) or value.get(key,0.)<.0:return false
 	if not value.get("next_id",1) is int or value.get("next_id",1)<1:return false
 	if value.get("tutorial","") not in ["","port","melter","clear","skip"]:return false
+	if not Halts.valid(value.get("halts",{})) or not Halts.valid_pin(value.get("halt_pin",[])):return false
 	if not Post.valid(value):return false
 	if not value.get("cars",{}) is Dictionary or not value.get("progress",{}) is Dictionary:return false
 	for i in value.get("cars",{}):
@@ -181,9 +227,73 @@ func _valid(value:Variant) -> bool:
 			if key not in P.DB: continue
 			var lv=value.research[key]
 			if not lv is int or lv<0 or lv>P.limit(key): return false
-	for b in value.stations+value.vehicles:
-		if not b is Dictionary or not b.has_all(["id","kind","pos","stock","active"]): return false
-		if not b.pos is Vector3 or not b.pos.is_finite() or not _valid_stock(b.stock): return false
+	return _valid_equipment(value.stations,value.vehicles,value.get("next_id",1))
+
+static func _finite_number(value:Variant)->bool:
+	return typeof(value) in [TYPE_FLOAT,TYPE_INT] and is_finite(value)
+
+static func _valid_equipment(stations:Array,vehicles:Array,next_id:int)->bool:
+	var by_id:={}
+	for station in stations:
+		if not _valid_device(station,false) or by_id.has(station.id) or station.id>=next_id:return false
+		by_id[station.id]=station.kind
+	if stations[0].id!=0 or stations[0].kind!=0:return false
+	for station in stations:
+		if station.kind!=2:continue
+		if station.from==station.to or by_id.get(station.from)!=1 or by_id.get(station.to) not in [0,1]:return false
+	var owned:={}
+	for vehicle_state in vehicles:
+		if not _valid_device(vehicle_state,true) or owned.has(vehicle_state.kind):return false
+		owned[vehicle_state.kind]=true
+	return true
+
+static func _valid_device(record:Variant,mobile:bool)->bool:
+	if not record is Dictionary:return false
+	if not record.get("id") is int or record.id<0 or not record.get("kind") is int:return false
+	var kinds:int=C.VEHICLES.size() if mobile else C.BUILD.size()
+	if record.kind<0 or record.kind>=kinds:return false
+	if record.has("vehicle")!=mobile or (mobile and not is_same(record.vehicle,true)):return false
+	for key in ["pos","anchor"]:
+		if not record.get(key) is Vector3 or not record[key].is_finite():return false
+	if not _valid_stock(record.get("stock")):return false
+	for key in ["water","bill","spent","travel"]:
+		if not _finite_number(record.get(key)) or record[key]<0.:return false
+	if record.travel>1. or not _finite_number(record.get("rot")) or not _finite_number(record.get("wait")):return false
+	# Таймер робота может перейти через ноль на длину текущего такта.
+	for key in ["active","busy"]:
+		if not record.get(key) is bool:return false
+	for key in ["from","to","trips","moves","zone","target","reach"]:
+		if not record.get(key) is int:return false
+	if record.trips<0 or record.moves<0 or record.reach<1 or record.reach>C.COUNT:return false
+	var drill:bool=not mobile and record.kind in [3,5]
+	var first:int=-1 if drill else 0
+	if record.zone<first or record.zone>=C.COUNT:return false
+	if drill:
+		if record.zone==-1 and record.reach!=1:return false
+		if record.target<record.zone or record.target>record.zone+record.reach:return false
+	elif record.target<0 or record.target>=C.COUNT:return false
+	if not _valid_device_options(record):return false
+	if mobile:return record.get("phase")=="work"
+	match record.kind:
+		2:
+			return record.get("phase")=="work" and _finite_number(record.get("length")) and record.length>0.
+		3,5:
+			return record.get("phase") in ["work","permit","travel","unload","blocked","done","home","await_capacity"]
+		4:
+			return record.get("phase") in ["work","waiting","collect","unload","blocked","home"]
+		_:
+			return record.get("phase")=="work"
+
+static func _valid_device_options(record:Dictionary)->bool:
+	for key in ["network","delivered","pumped","intercepted","heat"]:
+		if record.has(key) and (not _finite_number(record[key]) or record[key]<0.):return false
+	for key in ["standby","reversing","extend"]:
+		if record.has(key) and not record[key] is bool:return false
+	if record.has("drive") and not _finite_number(record.drive):return false
+	if record.has("destination") and not record.destination is int:return false
+	if record.has("reroutes") and (not record.reroutes is int or record.reroutes<0):return false
+	if record.has("mask") and (not record.mask is int or record.mask<0 or record.mask>63):return false
+	if record.has("plan_length") and (not record.plan_length is int or record.plan_length<1 or record.plan_length>C.COUNT):return false
 	return true
 
 func car_data(i:int) -> Dictionary:
@@ -438,6 +548,7 @@ func progress(i:int, part:float,source:String="past") -> void:
 	var prev:float=d.progress.get(i,0.)
 	if part<=prev: return
 	d.progress[i]=part
+	if not d.halts.is_empty():Halts.at_car(d,i)
 	d.train += part-prev
 	if part>=1.:
 		Power.switch_on(self,i,false)
@@ -584,7 +695,7 @@ func melt(s:Dictionary,delta:float,drive_efficiency:float=1.,network:bool=false)
 func seconds_to_water(s:Dictionary) -> int:
 	return ceili(weight(s.stock)/value("melt"))
 
-func goal() -> String:
+func goal(handle_clear:=false) -> String:
 	if d.won:
 		if d.quarry.active: return "Полигон · «"+quarry_title()+"»   ·   %d%%"%floori(d.quarry.progress*100.)
 		if d.quarry.count==0: return "Выберите ледяной монолит на карте"
@@ -602,20 +713,24 @@ func goal() -> String:
 		if weight(d.bag)>=value("bag")-.01: return "Разгрузите рюкзак"
 		return "Заполните рюкзак льдом" if d.sold<1. else "На скребок ещё %s" % C.money(ceilf(C.TOOLS[1][1]-d.money))
 	var i:=C.index_at(d.player.z)
+	var clear:=clear_fraction(i)>=1.
 	if Rarities.LOTS.has(i) and not d.discoveries.has(i):
-		if not d.cars.get(i,{}).get("open",false):return "Освободите вход в особый вагон"
+		if not d.cars.get(i,{}).get("open",false):
+			return "Откройте дверь особого вагона" if clear or handle_clear else "Освободите вход в особый вагон"
 		if not Power.on(d,i):return "Включите щиток в особом вагоне"
 		return "Осмотрите прибор справа от входа"
 	if d.assignment>=0 and Jobs.next(d,d.assignment)>=0:
 		var dest:=Jobs.next(d,d.assignment)
 		return "№ %03d   ·   "%(dest+1)+Jobs.SITES[dest][0]
 	var step:=Power.intro(self,i)
-	if not step.is_empty():return step[1]
+	if not step.is_empty():return "Откройте дверь вагона" if step[0]==0 and handle_clear else step[1]
 	if Chapter.visiting(d,i):return Chapter.objective(d)
 	if d.finds==0:
 		if d.cars.get(i,{}).get("open",false):
 			if absf(d.player.x)<1.55: return "Найдите чемодан в вагоне"
+			if clear:return "Войдите в вагон и найдите чемодан"
 			return "Расчистите проём от порога до крыши"
+		if clear or handle_clear:return "Откройте дверь и найдите чемодан"
 		return "Освободите ручку двери и найдите чемодан"
 	var task:=Power.after_power(self,i)
 	if task!="" and (i<2 or d.lit<=2):return task

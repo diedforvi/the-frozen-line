@@ -63,7 +63,7 @@ func build(kind:int,point:Vector3) -> bool:
 		return false
 	if not run.buy(C.BUILD[kind][1],C.BUILD[kind][0]): return false
 	var s=run.new_device(kind,point)
-	if kind>=3: s.reach=3
+	if kind>=3:S.fit_work_zone(s,3)
 	s.rot=PI if run.d.player.z>point.z else 0.
 	run.sound.emit("place")
 	layout_changed.emit()
@@ -128,6 +128,7 @@ func relocate(id:int,near:Vector3) -> bool:
 		p.phase="work"
 		p.zone=C.index_at(near.z)
 		p.target=p.zone
+		if p.kind>=3:S.fit_work_zone(p,p.get("plan_length",p.reach))
 		p.wait=0.
 		layout_changed.emit()
 		run.notify("Оборудование рядом с вами","good")
@@ -138,11 +139,10 @@ func relocate(id:int,near:Vector3) -> bool:
 func set_zone(s:Dictionary,index:int,length:int) -> void:
 	if s.is_empty() or s.kind<3: return
 	var quarry:bool=index==-1 and length==0 and s.kind!=4 and run.d.quarry.active
-	s.zone=-1 if quarry else clampi(index,0,499)
-	s.plan_length=1 if quarry else clampi(length,1,500)
-	s.reach=mini(s.plan_length,500-s.zone)
-	if quarry: s.extend=false
+	s.zone=-1 if quarry else clampi(index,0,C.COUNT-1)
 	s.target=s.zone
+	S.fit_work_zone(s,1 if quarry else length)
+	if quarry: s.extend=false
 	s.wait=0.
 	s.active=true
 	s.phase="unload" if S.weight(s.stock)>.001 else "work"
@@ -272,7 +272,7 @@ func _drop(s:Dictionary,dt:float) -> void:
 	var loc:Vector3=dst.pos+Vector3(0.,(3.92 if dst.has("vehicle") else (2.34 if dst.kind==0 else 1.48)),1.24)
 	if _fly(s,loc,dt):
 		net.reserve(s,{})
-		var total:=S.move_stock(s.stock,dst.stock,run.room(dst))
+		var total:=S.move_stock(s.stock,dst.stock,net.drop_space(dst))
 		if total>0.:
 			s.trips+=1
 			s.delivered=s.get("delivered",0.)+total
@@ -345,13 +345,18 @@ func _end_zone(s:Dictionary) -> void:
 		if start<C.COUNT:
 			var radius:float=run.amount("relay_link")-minf(69.,run.amount("relay_link")*.07)
 			var pos:=Vector3(0.,2.,-20.*start)
-			var available:bool=not nearest(pos,[0,1],radius).is_empty()
-			if not available:
-				for v in net.decks():
-					if v.pos.distance_to(pos)<radius:available=true;break
-			if available:
+			var intake:int=net.relay_intake(pos,radius)
+			if intake==Network.RelayIntake.READY:
 				set_zone(s,start,length)
 				run.notify("Эстафета  ·  робот № %d перешёл к вагону № %03d" % [s.id,start+1],"good")
+				return
+			if intake==Network.RelayIntake.FULL or s.phase=="await_capacity":
+				# Приёмник, которого уже ждут, можно выключить или увезти.
+				# Оставляем заказ в очереди до его возвращения либо смены зоны игроком.
+				if s.phase!="await_capacity":
+					run.notify("Эстафета  ·  для вагона № %03d освободите приёмник"%(start+1),"warn")
+				s.phase="await_capacity"
+				s.wait=.7
 				return
 			run.notify("Вагон № %03d  ·  нужен приёмник ближе %d м"%[start+1,roundi(radius)],"warn")
 	if run.enabled("relay_return") and s.pos.distance_to(s.anchor)>.06:

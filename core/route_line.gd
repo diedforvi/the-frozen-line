@@ -17,6 +17,10 @@ const OBJECTS:={
 ## Год относится к порядку первого ответа, а не к номеру вагона.
 const POSTS:=[0,6,20,31,52,65,84,99,109,126,148,179,193,202,235,249,257,280,284,319,343,352,382,409,438,461,486]
 const LIMIT:=-7.65
+# Сохраняем вариант впервые открытой страницы. Сам текст принадлежит
+# сценарию и не копируется в файл вместе с каждой партией.
+const REPLIES:={"meet":["counter","call"],"picture":["bus"],"lift":["early"],
+	"jack":["known","intro"],"exit":["called"]}
 
 static func fresh()->Dictionary:
 	return {"version":1,"done":0,"pieces":{},"held":{},"visits":[],"route":[],
@@ -29,12 +33,18 @@ static func valid(v:Dictionary)->bool:
 	if not v.has("line"):return true
 	var a:Variant=v.line
 	if not a is Dictionary or a.get("version")!=1:return false
+	var replies:Variant=a.get("replies",{})
+	if not replies is Dictionary or replies.size()>REPLIES.size():return false
+	for k in replies:
+		if not REPLIES.has(k) or not replies[k] is String:return false
+		if replies[k]!="" and replies[k] not in REPLIES[k]:return false
 	for key in ["done","at","first","side","focus","pending","shown","ending"]:
 		if not a.get(key) is int:return false
 	if a.done<0 or a.done>7 or (a.done>0 and not v.exchange):return false
 	if a.first not in [-1,0,1] or a.side not in [-1,0,1,2] or a.at< -1 or a.at>=500:return false
 	for key in ["offline","early","drive","doors","old_run","returned","credits"]:
 		if not a.get(key) is bool:return false
+	if a.has("gate_memory") and (not a.doors or a.gate_memory not in ["early","arrival","late"]):return false
 	for flag in ["call_done","flipped","tip"]:
 		if a.has(flag) and not a[flag] is bool:return false
 	if not a.get("route_choice",-1) is int or not a.get("route_page",0) is int:return false
@@ -206,6 +216,13 @@ static func record(d:Dictionary,n:int)->void:
 	flush(d,n==9)
 	if n==9:d.chapter.crew_hold=false
 
+## Вариант рассказа закрепляется в момент открытия. Для прежней партии
+## доступны флаг раннего открытия и та фраза, которую показала бы 1.5.0.
+static func gate_memory(a:Dictionary)->String:
+	if a.has("gate_memory"):return a.gate_memory
+	if a.early:return "early"
+	return "arrival" if a.done<6 else "late"
+
 static func migrate(d:Dictionary)->void:
 	var v:Dictionary=d.chapter
 	var imported:bool=not v.has("line")
@@ -223,6 +240,8 @@ static func migrate(d:Dictionary)->void:
 			# Уже выполненный пуск не требуется доказывать заново.
 			a.doors=true
 		elif d.cleared>=limit(d):a.pending=step(d)
+	if a.doors and not a.has("gate_memory"):
+		a.gate_memory=gate_memory(a)
 	if step(d)==LAST or d.won:v.crew_hold=false
 	if imported and v.crew_hold and locked(d,499):a.held[499]=true
 

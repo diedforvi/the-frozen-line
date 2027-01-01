@@ -1,4 +1,4 @@
-extends "res://ui/records.gd"
+extends "res://ui/stop_book.gd"
 ## Разговор использует тот же слой, что остальные меню. И время, и
 ## производственные цепочки останавливаются на весь срок чтения.
 const Local=preload("res://station/course.gd")
@@ -27,8 +27,15 @@ func _map() -> void:
 	var names:=["Железная дорога","Иней   ·   %d / 5"%local.flags().count(true)]
 	if run.d.won:names.append("Ледовый полигон")
 	if S.Jobs.active(run.d,"shift"):names.append("Вторая смена")
-	_tabs(names,names.size()-1 if group==3 else (2 if group==1 else (1 if group==2 else 0)),"station_tab")
-	if group==1 and run.d.won:_quarry()
+	var ids:=range(names.size())
+	var selected_id:int=ids.back() if group==3 else (2 if group==1 else (1 if group==2 else 0))
+	if not Stops.quiet(run.d):
+		names.insert(1,"Станции   ·   %d / 8"%Stops.completed(run.d))
+		ids.insert(1,8)
+		if group==4:selected_id=8
+	_tabs(names,ids.find(selected_id),"station_tab",ids)
+	if group==4 and not Stops.quiet(run.d):_stops()
+	elif group==1 and run.d.won:_quarry()
 	elif group==2:_station_page(local)
 	else:_rail_view()
 
@@ -123,8 +130,7 @@ func _station_action(act:String,data:Variant)->bool:
 			last_stamp=-1
 		"station_follow":
 			if notebook<0:return false
-			local.track(-1 if local.state.selected==notebook else notebook)
-			if local.state.selected==notebook:local.state.guide=""
+			local.follow(-1 if local.state.selected==notebook else notebook)
 		"station_help":
 			if notebook<0:return false
 			local.suggest(notebook)
@@ -231,9 +237,9 @@ func _stamp_face(at:Vector2,num:int,r:float,gold:bool=false)->void:
 	var tint:=Color("#77603c") if gold else VERMILION
 	draw_circle(at,r,tint,true,-1.,true)
 	draw_arc(at,r-4.,0.,TAU,48,ENAMEL,1.35,true)
-	draw_set_transform(at,0.,Vector2.ONE*r/72.)
+	sheet_pose(at,r/72.)
 	_rubber_stamp(Vector2.ZERO,num,ENAMEL)
-	draw_set_transform(Vector2.ZERO)
+	sheet_pose()
 
 func _manifest(start:Vector2,local,interactive:bool)->void:
 	var x:=start.x

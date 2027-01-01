@@ -162,14 +162,16 @@ func notes(id:int)->Array:
 			if state.sources.has("rule"):book.append([RULE,state.sources.rule])
 			if state.heard:book.append([STRIP,state.sources.get("strip",strip_text())])
 			if seen.has("log") or seen.has("air"):
-				book.append(["Вызовы с поста","Ольховую вызывают каждый вечер в 19:10. Время ответа в журнале так и не появилось."])
+				var calls:="Ольховую вызывают каждый вечер в 19:10. Графа ответа пока пуста."
+				if run.d.chapter.line.doors:calls="Синим карандашом Вера вписала в графу ответа первое слово с Ольховой — «Слышу»."
+				book.append(["Вызовы с поста",calls])
 			if seen.has("keys") and state.winding==0:book.append(["На обороте ключа","Для местной пробы надо вернуть три сигнала в том же порядке. Контакты различаются длиной."])
 			if state.verified:book.append(["Ответ принят","Реле сработало. Рычаг разблокирован."])
 			if fixed():book.append(["Перед мастерской","Крыло поднялось. Тимур открыл доступ к станку для правки кромки."])
 		3:
 			if seen.has("mail"):book.append(["Почтовый штамп","Вера записывает груз с вагона № 001. Пустая проба не оставляет отметки."])
 			if shipped():book.append(["Вагон № 001","Почтовая линия проверена. Запись об отправке доступна на вокзале."])
-			if state.signed:book.append(["Квитанция","В журнале под шестью пустыми строками появился штамп «Принято»."])
+			if state.signed:book.append(["Квитанция","В журнале вызовов стоит штамп «Принято»."])
 		4:
 			if seen.has("yard"):book.append(["Записка на щитке","«Вер, оставь лампы по тропе. Из-за ёлок не видно дома»."])
 			if state.grid:book.append(["Вокзал","После включения зала под напряжением и линия дома обходчика."])
@@ -203,7 +205,7 @@ func suggest(id:int)->void:
 	state.help[id]=0 if n==3 else n+1
 	state.help_for[id]=_stage(id)
 	if n==2:
-		state.guide=""
+		clear_guide()
 		state.selected=id
 		state.accepted[id]=true
 		if id==1:state.pointed=false
@@ -262,9 +264,20 @@ func mark_choice()->bool:
 	if state.guess not in range(3) or state.part:return false
 	state.selected=1
 	state.help[1]=0
-	state.guide=""
 	state.pointed=not state.pointed
+	if state.pointed:clear_guide()
 	return true
+
+# Новый указатель выбирает игрок. Автоматический переход к следующему
+# делу через track() не должен снимать поставленную на карте метку.
+func clear_guide()->void:
+	state.guide=""
+	state.guide_for=-1
+	run.d.halt_pin=[]
+
+func follow(id:int)->void:
+	track(id)
+	if state.selected>=0:clear_guide()
 
 func track(id:int) -> void:
 	if id!=1:state.pointed=false

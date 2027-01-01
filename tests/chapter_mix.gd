@@ -11,6 +11,18 @@ var last_frame:=""
 var cue:={}
 var scene_names:=[]
 var test_sample:=false
+var spoken_frames:=0
+var caption_frames:=0
+var front:=0
+
+func _inspect()->void:
+	if not (m.caption if m.cinematic else m.channel.caption).is_empty():caption_frames+=1
+	for slot in [0,1]:
+		if m.sound.pools[slot].stream!=null:spoken_frames+=1
+	for j in range(2,m.sound.pools.size()):
+		if m.sound.pools[j].playing:
+			front+=1
+			break
 
 func _stamp(tag:String,elapsed:=.0):
 	var t:float=float(Time.get_ticks_usec()-created)*1.e-6
@@ -39,6 +51,7 @@ func _keyframes():
 	for id in Ch.CLIPS:
 		m.start(id,true)
 		while m.cinematic:
+			_inspect()
 			if m.shot!=last_frame:
 				last_frame=m.shot
 				_stamp(last_frame)
@@ -52,6 +65,7 @@ func _keyframes():
 		v.heard.erase(id)
 		Ch.offer(run.d,id)
 	while not v.radio.is_empty():
+		_inspect()
 		var label:String=v.radio.front()
 		# Готовый к выдаче вызов бывает в очереди до конца паузы.
 		# Время отсчитываем от старта самих субтитров и звука.
@@ -69,6 +83,7 @@ func go():
 	test_sample=args.has("sample")
 	scene.prefs.opts.autosave=false
 	scene.prefs.opts.music=.0
+	scene.prefs.opts.voice=.94
 	scene.audio.setup(scene.prefs.opts,false)
 	scene.audio.music.stop()
 	scene.begin()
@@ -89,7 +104,14 @@ func go():
 	take.set_recording_active(false)
 	await frames(6)
 	var wave:=take.get_recording()
-	var file:="res://.cache/contact140/"+("sample" if test_sample else "mix")
+	var output:="user://mix/" if "private" in args else "res://.cache/contact140/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
+	var file:=output+("sample" if test_sample else "mix")
+	print("MIX captions=",caption_frames," effects=",front," speech=",spoken_frames," · ",ProjectSettings.globalize_path(file))
+	check(spoken_frames==0,"речевые дорожки не запускались")
+	for code in m.sound.saved:
+		check(code!="broken" and not (code.begins_with("v") and code.substr(1).is_valid_int()),"в кэше нет речи "+code)
+	check(front>0 and (test_sample or caption_frames>800),"есть предметные звуки и субтитры")
 	if wave!=null:
 		print("Запись ",wave.get_length()," с   ",wave.mix_rate," Гц")
 		check(wave.get_length()>3.,"записаны звуковые кадры")

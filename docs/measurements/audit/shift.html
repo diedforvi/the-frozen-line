@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Длительная смена · Замёрзший поезд</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1b19;--card:#182d29;--line:#3a574f;--gold:#ffca88;--green:#87e8b9;--paper:#f6f1e4;--dim:#b1c8bd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,nav{max-width:1072px;padding:0 36px;margin:auto}
+header{background:#10211f;border-bottom:1px solid var(--line)}
+nav,.controls,.track{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav{min-height:64px;font-weight:650}
+a{color:var(--green);text-underline-offset:4px}
+h1{font-size:clamp(30px,5.5vw,46px);margin:28px 0 6px;line-height:1.13;letter-spacing:-.03em}
+p{margin:6px 0 18px;max-width:84ch;color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 24px}
+select,input,summary{font:inherit;cursor:pointer}
+select{max-width:100%;margin-left:10px;padding:9px 26px 9px 12px;border:1px solid #5f8176;border-radius:8px;color:var(--paper);background:#10211f}
+.controls label{display:grid;gap:4px;flex:auto;min-width:0}
+.controls label[hidden],#power[hidden]{display:none}
+.controls select{margin-left:0;min-width:0}
+#power{color:var(--gold);font-size:14px;margin:12px 0 0}
+label{color:var(--dim);font-size:15px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#graph{display:block;width:100%;height:265px;cursor:crosshair;margin-top:8px;touch-action:pan-y}
+svg text{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:var(--dim)}
+.track{margin:6px 0 14px}
+input[type=range]{accent-color:var(--gold);min-height:28px;flex:auto;width:120px}
+.track label{font-weight:600;min-width:106px;color:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:right;border-top:1px solid var(--line);padding:8px 0 8px 10px}
+th{font-weight:600;color:var(--dim)}
+thead th{font-size:14px}
+th:first-child{text-align:left;padding-left:0}
+thead th:first-child span{display:block}
+tbody th{font-weight:650}
+#stats tr:first-child th,#records td:nth-child(2){color:var(--green)}
+#stats tr:last-child th,#records td:last-child{color:var(--gold)}
+#stats th::before{display:inline-block;content:'';width:24px;border-top:3px solid;margin:0 10px 4px 0}
+#stats tr:last-child th::before{border-top-style:dashed}
+#records tr[aria-current]{background:#273e37}
+#meaning{font-size:14px;margin:12px 0 0}
+details{margin:18px 0 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+summary{font-weight:650}
+details table{margin-top:16px}
+aside{font-size:14px;margin:20px 0 46px;color:var(--dim)}
+aside a{margin-right:18px;display:inline-block}
+@media(max-width:640px){
+ main,nav{padding:0 16px}nav{gap:6px;font-size:14px;min-height:54px}
+ h1{margin-top:20px}.card{padding:16px 12px}.controls label{width:100%;display:flex;flex-direction:column;gap:4px}
+ select{font-size:16px;margin:0;width:100%}#graph{height:196px}
+ th,td{font-size:14px}.track{gap:4px}#summary thead{display:none}
+ #stats tr{display:grid;grid-template-columns:repeat(3,1fr)}
+ #stats th{grid-column:1/-1;padding-bottom:0}
+ #stats td{text-align:left;border:0;padding:4px 0 10px}
+ #stats td::before{display:block;content:attr(data-label);font-size:12px;color:var(--dim)}
+ #records th,#records td{font-size:13px;padding-left:4px}
+}
+</style>
+</head>
+<body>
+<header><nav><a href="../../audit.html#T-04">Замёрзший поезд · T-04</a><a href="../../stations.html">Станции и заезды</a></nav></header>
+<main>
+<h1>Длительная смена</h1>
+<p id="setup">В каждом цикле загружается одна и та же база из 23 установок и трёх машин. После работы открывается карта, затем игра сохраняет маршрут и возвращается на титульный экран.</p>
+<noscript>Графику нужен JavaScript. <a href="../../../PERFORMANCE.md">Открыть текстовый отчёт</a></noscript>
+<section class="card" aria-label="Сравнение двух сборок">
+<div class="controls">
+<label id="candidate-label" hidden>Сравнить с исходной версией<select id="candidate"></select></label>
+<label>Этап<select id="phase">
+<option value="base">База в работе</option><option value="map">Карта · 2 с</option><option value="title">Главное меню · 6 с</option>
+</select></label>
+<label>Показатель<select id="metric">
+<option value="rss_mib">Память процесса · МиБ</option>
+<option value="p50">Время кадра · p50, мс</option>
+<option value="p95">Время кадра · p95, мс</option>
+<option value="p99">Время кадра · p99, мс</option>
+<option value="max">Самый долгий кадр · мс</option>
+<option value="over34">Кадры дольше 34 мс</option>
+<option value="objects">Объекты</option>
+<option value="nodes">Узлы сцены</option>
+<option value="resources">Ресурсы</option>
+<option value="orphans">Узлы вне дерева сцены</option>
+</select></label>
+</div>
+<p id="power" role="status" hidden></p>
+<svg id="graph" role="img" aria-label="Значения по циклам. Числа приведены в таблице под графиком."></svg>
+<div class="track"><label for="slider" id="cycle">Цикл</label><input id="slider" type="range" min="1" value="4" step="1"></div>
+<table id="summary" aria-label="Выбранный цикл и медианы двух интервалов">
+<thead><tr><th scope="col">Сборка</th><th scope="col" id="current">Цикл</th><th scope="col">Циклы 4–7</th><th scope="col" id="tail">Последние четыре</th></tr></thead>
+<tbody id="stats" aria-live="polite"></tbody>
+</table>
+<p id="meaning"></p>
+</section>
+<details>
+<summary>Все циклы в таблице</summary>
+<table aria-label="Данные выбранного этапа"><thead><tr id="labels"></tr></thead><tbody id="records"></tbody></table>
+</details>
+<aside>
+<p>Первые три цикла служат для прогрева. Два столбца справа показывают медианы четырёх циклов после прогрева и четырёх последних. Прогоны сделаны по очереди на одном Mac с рендерером Metal Mobile и виртуальным аудиодрайвером. Системная нагрузка могла меняться.</p>
+<a href="../../../PERFORMANCE.md">Условия и выводы</a><a href="soak.json">Измерения по этапам</a><a href="exits.json">Закрытия на Mac</a>
+</aside>
+</main>
+<script src="cycles.js"></script>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const {setup}=shiftData;
+const pair=shiftData.pair.slice();
+const candidate=byId('candidate');
+const builds=[pair[0],shiftData.previous].filter(Boolean);
+if(builds.length>1){
+ builds.forEach((build,i)=>candidate.add(new Option(build.build,i)));
+ byId('candidate-label').hidden=false;
+}
+const count=setup.cycles,slider=byId('slider'),graph=byId('graph'), phase=byId('phase'),metric=byId('metric');
+const tones=['#87e8b9','#ffca88'];
+const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3});
+const num=n=>Number.isFinite(n)?fmt.format(n):'нет замера';
+const mid=arr=>{
+  const ns=arr.filter(Number.isFinite).sort((a,b)=>a-b),k=ns.length/2;
+  if(!ns.length)return null;
+  return ns.length%2 ? ns[Math.floor(k)] : (ns[k-1]+ns[k])/2;
+};
+const descriptions={
+ rss_mib:'Последний полный замер RSS внутри этапа. Часть памяти может занимать системный кэш. Пропущенный отсчёт показан разрывом линии.',
+ max:'Максимальный интервал между соседними кадрами на основном потоке за этот этап.',
+ over34:'Число интервалов длиннее 34 мс за выбранный этап. Этапы длятся разное время.',
+ objects:'Число объектов в движке в конце этапа, включая узлы и ресурсы.',
+ nodes:'Число узлов в конце этапа по счётчику движка.',
+ resources:'Число загруженных ресурсов к концу этапа.',
+ orphans:'Счётчик узлов вне дерева сцены в конце этапа. Один такой узел сам по себе ещё не доказывает утечку.'
+};
+slider.max=String(count);
+phase.options[0].textContent+=' · '+setup.work_seconds+' с';
+byId('tail').textContent='Циклы '+(count-3)+'–'+count;
+if(location.hash==='#title'){
+ phase.value='title';metric.value='p95';slider.value=String(count);
+}
+function selectBuild(){
+ pair[0]=builds[Number(candidate.value)];
+ const mixed=pair.some(build=>Object.keys(build.power||{}).length>1);
+ byId('power').hidden=!mixed;
+ byId('power').textContent=mixed?'Во время этого прогона менялся источник питания Mac. По разнице между кривыми нельзя отделить влияние сборки от условий замера.':'';
+ paint();
+}
+function cell(row,tag,value,label=''){
+ const e=document.createElement(tag);e.textContent=value;
+ if(tag==='th')e.scope=row.id==='labels'?'col':'row';
+ if(label)e.dataset.label=label;
+ row.append(e);
+}
+function svg(tag,attrs,label=''){
+ const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ Object.entries(attrs).forEach(([key,v])=>e.setAttribute(key,v));
+ if(label)e.textContent=label;
+ graph.append(e);
+}
+let hit;
+function paint(){
+ const rows=pair.map(s=>s.readings[phase.value].map(r=>r[metric.value]));
+ const mark=Number(slider.value),width=graph.clientWidth,height=graph.clientHeight;
+ const vs=rows.flat().filter(Number.isFinite);
+ const bottom=vs.length?Math.min(...vs):0,top=vs.length?Math.max(...vs):0;
+ const discrete=['nodes','objects','resources','orphans','over34'].includes(metric.value);
+ const pad=Math.max((top-bottom)*0.1,discrete?1:0.1);
+ const lo=discrete?Math.max(0,Math.floor(bottom-pad)):Math.max(0,bottom-pad);
+ const hi=discrete?lo+4*Math.ceil((top+pad-lo)/4):top+pad;
+ const left=width<500?48:64,right=width-12,x=i=>left+(right-left)*i/(count-1);
+ const y=n=>12+(height-44)*(hi-n)/(hi-lo);
+ hit=pos=>Math.round((pos-left)*(count-1)/(right-left))+1;
+ graph.replaceChildren();
+ svg('rect',{x:left,y:12,width:x(2.5)-left,height:height-44,fill:'#fff',opacity:.055});
+ for(let k=0;k<5;k++){
+  const n=lo+(hi-lo)*k/4;
+  svg('path',{d:'M'+left+' '+y(n)+'H'+right,stroke:'#3a574f'});
+  svg('text',{x:left-8,y:y(n)+4,'text-anchor':'end'},num(Number(n.toFixed(discrete?0:hi-lo<1?2:1))));
+ }
+ const step=width<500?8:4;
+ for(let i=1;i<=count;i++){
+  if(i===1||i%step===0||i===count)svg('text',{x:x(i-1),y:height-9,'text-anchor':'middle'},String(i));
+ }
+ for(let s=0;s<2;s++){
+  let path='',pen='M';
+  rows[s].forEach((n,i)=>{
+   if(!Number.isFinite(n)){pen='M';return;}
+   path+=pen+x(i)+' '+y(n);pen='L';
+  });
+  svg('path',{d:path,stroke:tones[s],fill:'none','stroke-width':s?2.3:2.9,'stroke-dasharray':s?'7 5':'none','stroke-linejoin':'round'});
+ }
+ svg('line',{x1:x(mark-1),x2:x(mark-1),y1:6,y2:height-26,stroke:'#f6f1e4',opacity:.65});
+ const body=byId('stats');body.replaceChildren();
+ byId('cycle').textContent='Цикл '+mark+' из '+count;
+ byId('current').textContent='Цикл '+mark;
+ const vals=rows.map((numbers,s)=>{
+  const n=numbers[mark-1];
+  if(Number.isFinite(n))svg('circle',{cx:x(mark-1),cy:y(n),r:s?3:6,fill:tones[s],stroke:'#10211f','stroke-width':1});
+  const tr=body.insertRow();cell(tr,'th',pair[s].build);
+  cell(tr,'td',num(n),'Цикл '+mark);
+  cell(tr,'td',num(mid(numbers.slice(3,7))),'Циклы 4–7');
+  cell(tr,'td',num(mid(numbers.slice(-4))),byId('tail').textContent);
+  return pair[s].build+' '+num(n);
+ });
+ const title=phase.selectedOptions[0].textContent+'. '+metric.selectedOptions[0].textContent;
+ slider.setAttribute('aria-valuetext','Цикл '+mark+'. '+vals.join('. '));
+ graph.setAttribute('aria-label',title+'. Числа приведены в таблице под графиком.');
+ const pct=metric.value.slice(1);
+ byId('meaning').textContent=descriptions[metric.value]||('У '+pct+' % кадров интервал не больше указанного. Значение включает ожидание лимита 60 кадров в секунду.');
+ const head=byId('labels');head.replaceChildren();
+ cell(head,'th','Цикл');pair.forEach(s=>cell(head,'th',s.build));
+ const table=byId('records');table.replaceChildren();
+ rows[0].forEach((_,i)=>{
+  const tr=table.insertRow();if(i===mark-1)tr.setAttribute('aria-current','true');
+  cell(tr,'th',String(i+1));rows.forEach(r=>cell(tr,'td',num(r[i])));
+ });
+}
+phase.onchange=metric.onchange=slider.oninput=paint;
+candidate.onchange=selectBuild;
+graph.onclick=e=>{slider.value=String(hit(e.clientX-graph.getBoundingClientRect().left));paint()};
+new ResizeObserver(paint).observe(graph);
+selectBuild();
+</script>
+</body>
+</html>

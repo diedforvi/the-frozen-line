@@ -4,6 +4,7 @@ extends RefCounted
 const Ch=preload("res://core/chapter.gd")
 const R=Ch.RouteLine
 const W=Ch.LineWork
+const Text=preload("res://story/line_text.gd")
 const Jobs=preload("res://core/work_orders.gd")
 # После работы у борта можно вернуться с бригадой к верстаку внутри.
 const JOBS_AFTER:={2:3,3:4,5:6}
@@ -148,10 +149,8 @@ func open(which:="",restore:=false)->void:
 	if mode=="last":ending(false)
 	if mode=="record" and review<0:_show("archive")
 	if mode=="sample" and not a.pieces.has(a.get("sample",-1)):_show("call")
-	if restore and kind()=="motion" and a.still>.0:
-		timer=a.still
-		projector.refresh(self)
-		foley.resume_motion(timer)
+	if restore and kind() in W.TIMED_PAGES and a.still>.0:
+		_resume_projection(a.still)
 	if mode in ["solve","last","contact"] and not active_board():_show("call")
 	if mode=="route":scan_route(restore)
 	if mode=="result":filed=a.get("result",R.step(d)-1)
@@ -162,7 +161,7 @@ func open(which:="",restore:=false)->void:
 func bookmark()->void:
 	if game.ui.page!="line":return
 	var a:=state()
-	a.still=minf(9.5,timer) if kind()=="motion" else .0
+	a.still=minf(9.5,timer) if kind() in W.TIMED_PAGES else .0
 	a.retake=model.duplicate(true) if mode=="replay" and replaying else {}
 	a.review=review
 
@@ -183,6 +182,10 @@ func _show(which:String)->void:
 
 func left()->void:
 	if game.run.d.has("chapter"):
+		if mode=="last" and not state().credits and kind() in W.TIMED_PAGES:
+			# В поле можно открыть другую страницу связи. Позиция этой
+			# плёнки хранится вместе с её ручкой, независимо от экрана.
+			model.paused_at=minf(9.5,timer)
 		state().offline=false
 		state().review=-1
 		state().retake={}
@@ -199,15 +202,16 @@ func left()->void:
 
 func close()->void:
 	var back:=back_to
-	if mode=="last" and not replaying and data().won:
-		finish_end()
-		return
+	var paused_viewing:=mode=="last" and not replaying
 	if replaying:
 		replaying=false
 		_show("archive")
 		return
 	if back!="":game.open_menu(back)
 	else:game.close_menu()
+	if paused_viewing:
+		game.run.notify(game.prefs.label("dispatch")+"    Продолжить просмотр")
+		_store()
 
 func visit(index:int=-1,worksite:=false)->void:
 	if game.ui.page not in ["line","casebook"]:return
@@ -287,7 +291,7 @@ func has_gate()->bool:
 func check_gates()->void:
 	var a:=state()
 	a.drive=true
-	a.early=R.step(data())<7
+	if not a.doors:a.early=R.step(data())<7
 	open("gates")
 
 func on_target(i:int)->void:
@@ -380,6 +384,8 @@ func cmd(act:String,p:Variant=null)->void:
 			if p is int:visit_shop(p)
 		"line_back":back()
 		"line_close":close()
+		"line_skip_ending":
+			if mode=="last" and not replaying:finish_end()
 		"line_start":start(R.step(data()))
 		"line_last":
 			if mode=="call" and data().won and R.step(data())==R.LAST and state().old_run and not state().credits:ending(false)
@@ -446,7 +452,9 @@ func _hold(dt:float)->void:
 	if dial>=1.:
 		pressing=false
 		if not gate_power() or not state().call_done:return
+		state().early=R.step(data())<7
 		state().doors=true
+		state().gate_memory=R.gate_memory(state())
 		game.audio.cue("door")
 		_show("rescued")
 		if game.prefs.opts.autosave:game.save_game()
@@ -492,6 +500,14 @@ func _place(b:Dictionary)->void:
 	else:
 		a.board=b
 		_show("solve")
+	var scene:=kind()
+	if replaying and scene=="feed" and a.first>=0:
+		# В старой закладке пересмотра мог остаться чужой выбор.
+		# Подключение второго ввода в игре не меняет запись о первом.
+		model.a=a.first
+	if not replaying and R.REPLIES.has(scene):
+		if not a.has("replies"):a.replies={}
+		if not a.replies.has(scene):a.replies[scene]=Text.wording(self,scene)
 	slide=0.
 	seeking=-1.
 	stop_after=-1.
@@ -508,11 +524,20 @@ func ending(restart:bool)->void:
 	var a:=state()
 	var b:Dictionary=a.board
 	if restart or b.get("n",0)!=10:b=W.new_board(10)
+	var stopped_at:float=b.get("paused_at",.0)
+	b.erase("paused_at")
 	_place(b)
+	if stopped_at>0.:_resume_projection(stopped_at)
+
+func _resume_projection(position:float)->void:
+	timer=position
+	if kind()=="notebook":return
+	projector.refresh(self)
+	foley.resume_motion(timer,kind())
 
 func finish_end()->void:
 	var a:=state()
-	if not data().won:return
+	if not data().won or a.credits and not replaying:return
 	if replaying:
 		replaying=false
 		_show("archive")
@@ -580,9 +605,7 @@ func _go(step:int=1)->void:
 
 func _skip()->void:
 	if not active_board():return
-	if task==10 and not replaying:
-		finish_end()
-		return
+	if task==10 and not replaying:return
 	var i:=W.skip_to(model)
 	if i>page:_go(i-page)
 	elif kind() not in W.TRACKS and kind() not in W.FIXED:_go()
@@ -600,6 +623,10 @@ func _use()->void:
 		game.ui.queue_redraw()
 		return
 	var k:=kind()
+	if k=="notebook":
+		model.erase("notebook")
+		_place(model)
+		return
 	if k=="feed" and not replaying:
 		if a.first<0:
 			a.first=1 if model.a==1 else 0
@@ -672,6 +699,7 @@ func handle(act:String,p:Variant)->void:
 				message=""
 				seeking=-1.
 		"line_pick":
+			if replaying and kind()=="feed" and state().first>=0:return
 			var old_x:int=model.x
 			if p is int and W.choose(model,p):
 				if kind()=="rewind" and old_x!=p:foley.step(p-old_x)

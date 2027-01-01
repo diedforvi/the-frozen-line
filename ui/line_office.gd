@@ -92,7 +92,7 @@ func feed()->void:
 	for i in 2:
 		var x:=212.+376.*i
 		var sel:bool=b.a==i or i==0 and b.a==2
-		var hover:=hit(x-161.,79.,322.,369.,i)
+		var hover:bool=(not q.replaying or a.first<0) and hit(x-161.,79.,322.,369.,i)
 		var glow:Color=KEY if sel or hover else DIM
 		rect(x-161.,79.,322.,369.,Color(INK,.52),9,glow)
 		mid(x-139.,128.,278.,"ПОЧТА" if i==0 else "ПОВОРОТ",20,GLOW if sel else PAPER,u.title)
@@ -169,6 +169,7 @@ func fax()->void:
 func scan()->void:
 	stock(false,true)
 	var rev:bool=k=="reverse"
+	var faint:=Color("#8b9b8e")
 	var value:int=10-b.x if rev else b.x
 	punch(36.,32.,724.)
 	write(54.,88.,"М",17,INK)
@@ -196,13 +197,13 @@ func scan()->void:
 	for i in 11:
 		var x:=89.+62.*i
 		seg(x,424.,x,444.,PALE)
-		mid(x-26.,410.,52.,str(i),17,DIM if rev else PAPER)
-		mid(x-26.,477.,52.,str(10-i),17,PAPER if rev else DIM)
+		mid(x-26.,410.,52.,str(i),17,faint if rev else PAPER)
+		mid(x-26.,477.,52.,str(10-i),17,PAPER if rev else faint)
 		if hit(x-28.,379.,56.,118.,i) or b.x==i:
 			rect(x-25.,379.,50.,115.,Color(KEY,.09),5,KEY)
 			dot(x,433.,7.,GLOW)
-	write(32.,411.,"А",17,DIM if rev else KEY)
-	write(32.,477.,"Б",17,KEY if rev else DIM)
+	write(32.,411.,"А",17,faint if rev else KEY)
+	write(32.,477.,"Б",17,KEY if rev else faint)
 	seg(89.,432.,709.,432.,PALE)
 
 func journal()->void:

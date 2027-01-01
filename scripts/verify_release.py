@@ -2,6 +2,7 @@
 import argparse
 import json
 import plistlib
+import re
 import struct
 from pathlib import Path
 
@@ -42,6 +43,28 @@ def catalog(path: Path):
             assert name not in manifest
             manifest[name] = size
     return manifest
+
+
+def station_requirements():
+    files = {'core/halts.gdc', 'station/stops/stop.gdc', 'station/stops/draisine.gdc',
+             'station/stops/speech.gdc', 'station/stops/tasks.gdc', 'station/stops/yard_talk.gdc', 'station/stops/conversation.gdc',
+             'ui/stop_book.gdc', 'ui/yard_plan.gdc', 'ui/halt_panels.gdc', 'ui/halt_optics_plate.gdc',
+             'story/reels/interview.res', 'story/reels/ticket.res',
+             'audio/foley/field_work.res', 'audio/foley/scene_contacts.res', 'audio/foley/room_tone.res'}
+    files.update('station/models/stop_%03d.scn' % n for n in (1, 66, 149, 194, 236, 281, 353, 500))
+    return files
+
+
+def verify_files(manifest, required):
+    missing = required - set(manifest)
+    assert not missing, sorted(missing)
+    for name in manifest:
+        p = Path(name)
+        assert not SKIP_DIRS.intersection(p.parts), name
+        assert name == ".godot/global_script_class_cache.cfg" or p.suffix not in SKIP_TYPES, name
+        assert 'lost-bitcoin' not in name.lower() and 'railway.sav' not in name, name
+        if 'core/halts.gdc' in required:
+            assert not re.fullmatch(r'(?:v[0-9]+|broken)\.wav(?:\.import|-[0-9a-f]+\.sample)?', p.name), name
 
 
 def main():
@@ -96,14 +119,18 @@ def main():
         required.update('audio/chapter/v%02d.wav.import' % n for n in range(1,41))
         required.update('audio/chapter/'+n+'.wav.import' for n in
                         'air bell broken can glass jack knock pair paper project second snap spin tone'.split())
+    # Состав 1.5.0 на диске проверяется со всеми старыми голосами.
+    # В новых пакетах записи остаются только в исходниках.
+    if 'core/halts.gdc' in mac or 'core/halts.gdc' in win:
+        required -= {'audio/chapter/v%02d.wav.import' % n for n in range(1,57)}
+        required.discard('audio/chapter/broken.wav.import')
+        required |= station_requirements()
+    if args.name=='stations-audit' or args.name.startswith('stations-audit-'):
+        required |= station_requirements() | {'ui/menu_focus.gdc','ui/save_failure.gdc',
+                    'ui/line_land.gdc','ui/talk.gdc','station/stops/modules.gdc','core/slots.gdc',
+                    'world/snow_motion.tres.remap'}
     for manifest in (mac,win):
-        missing = required - set(manifest)
-        assert not missing, sorted(missing)
-        for name in manifest:
-            p = Path(name)
-            assert not SKIP_DIRS.intersection(p.parts), name
-            assert name == ".godot/global_script_class_cache.cfg" or p.suffix not in SKIP_TYPES, name
-            assert 'lost-bitcoin' not in name.lower() and 'railway.sav' not in name, name
+        verify_files(manifest, required)
     # Godot подставляет идентификатор пресета в папку с бинарной сценой.
     def strip_id(name):
         return Path(name).name[-8:] if name.startswith(".godot/exported/") else name

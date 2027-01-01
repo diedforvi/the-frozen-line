@@ -1,11 +1,13 @@
 extends RefCounted
 ## Два раздвижных плеча над сцепкой. Противоположные сопла идут от
 ## стыка к краям вагонов. Одно смыкание рукояток даёт один проход.
-## Катушки закреплены в четырёх конкретных районах линии.
+## На двух озёрных отрезках оптика Зеркальной ловит сигнал до стыка.
 const C=preload("res://core/catalog.gd")
 const R=preload("res://core/route_line.gd")
 # Индексы включительно, номер этапа связи после проверки обратной ветки.
 const SECTORS:=[[128,137,4],[243,254,5],[346,359,8],[396,407,9]]
+const WITH_MIRRORS=SECTORS+[[462,467,9],[481,484,9]]
+const LEAD:=9.
 const CUT:=Vector3(10.65,10.48,4.52)
 const CABLE:=19.75
 const LOOK:=42.
@@ -21,17 +23,26 @@ var runs:=0
 var amount:=.0
 var pairs:=0
 
-static func zone(i:int)->int:
-	if i<128 or i>407:return -1
-	for j in SECTORS.size():
-		if i<SECTORS[j][0]:return -1
-		if i<=SECTORS[j][1]:return j
+static func sectors(d:Dictionary)->Array:
+	return WITH_MIRRORS if d.has("halts") and d.halts.has(7) and d.halts[7].get("done",false) else SECTORS
+
+static func zone(i:int,d:Dictionary={})->int:
+	return _zone(i,sectors(d))
+
+static func _zone(i:int,lines:Array)->int:
+	if i<lines[0][0] or i>lines[-1][1]:return -1
+	for j in lines.size():
+		if i<lines[j][0]:return -1
+		if i<=lines[j][1]:return j
 	return -1
 
-static func link(i:int)->int:
-	var n:=zone(i)
+static func link(i:int,d:Dictionary={})->int:
+	var n:=zone(i,d)
 	if n<0:return -1
-	return i-(i-SECTORS[n][0])%2
+	return i-(i-WITH_MIRRORS[n][0])%2
+
+static func lit(base:int)->bool:
+	return _zone(base,WITH_MIRRORS)>=SECTORS.size()
 
 static func seam(i:int)->float:
 	return -C.STEP*(float(i)+.5)
@@ -49,9 +60,9 @@ static func turns(_i:int)->int:
 	return 5
 
 static func ready(d:Dictionary,base:int)->bool:
-	var n:=zone(base)
-	if n<0 or link(base)!=base:return false
-	return (d.won or R.step(d)>=SECTORS[n][2]) and not R.locked(d,base) and not R.locked(d,base+1)
+	var n:=zone(base,d)
+	if n<0 or (base-WITH_MIRRORS[n][0])%2!=0:return false
+	return (d.won or R.step(d)>=WITH_MIRRORS[n][2]) and not R.locked(d,base) and not R.locked(d,base+1)
 
 static func work(d:Dictionary,i:int)->bool:
 	return d.progress.get(i,.0)<1. or d.progress.get(i+1,.0)<1.
@@ -62,7 +73,11 @@ static func valid(a:Variant)->bool:
 	for k in ["base","kind","step","initial"]:
 		if not a.get(k) is int:return false
 	if a.kind not in [BOREAL,DRIVE] or a.initial not in [1,2]:return false
-	if a.base<0 or link(a.base)!=a.base or a.step<1 or a.step>=turns(a.base):return false
+	if a.step<1 or a.step>=turns(a.base):return false
+	# В файле проверяется геометрия скобы. Разрешение на продолжение
+	# проверяется отдельно в ready перед каждым импульсом.
+	var n:=_zone(a.base,WITH_MIRRORS)
+	if n<0 or (a.base-WITH_MIRRORS[n][0])%2!=0:return false
 	for k in ["left","taken"]:
 		if not a.get(k) is float or not is_finite(a[k]) or a[k]< -.03:return false
 	return a.left<=.32 and a.taken>=.0
@@ -78,14 +93,16 @@ func cancel(d:Dictionary)->void:
 
 func _in_view(d:Dictionary,v:Dictionary,dir:int)->int:
 	var i:=C.index_at(v.pos.z)
-	if i<124 or i>409:return -1
+	var lines:=sectors(d)
+	if i<lines[0][0]-2 or i>lines[-1][1]+2:return -1
 	var closest:float=LOOK+.01
 	var result:=-1
 	# Перед движущейся машиной сначала подсвечивается ближайшая
 	# необработанная пара. При сдаче назад меняется и направление поиска.
-	for lane in SECTORS:
+	for lane in lines:
 		if i<lane[0]-2 or i>lane[1]+2:continue
-		var b:int=clampi(link(clampi(i,lane[0],lane[1])),lane[0],lane[1]-1)
+		var b:=clampi(i,lane[0],lane[1])
+		b-=(b-lane[0])%2
 		for j in [b,b+dir*2,b-dir*2]:
 			if j<lane[0] or j>=lane[1] or not work(d,j):continue
 			var shift:float=(v.pos.z-seam(j))*dir
@@ -99,7 +116,10 @@ func _read(d:Dictionary,v:Dictionary,i:int,dir:int,full:bool)->void:
 		info={}
 		return
 	var diff:float=(v.pos.z-seam(i))*dir
-	var reach:=width(d)
+	# Отражатели дают девять метров только на подходе, с любого конца.
+	# Длина рукава та же. Опоздав, приходится сбросить ход или вернуться.
+	var lead:=LEAD if diff>=.0 and lit(i) else .0
+	var reach:=width(d)+lead
 	var sealed:=not ready(d,i)
 	var active:bool=not d.tandem.is_empty()
 	# На выходе из зоны пуска часть длины шланга уже выбрана.
@@ -108,10 +128,10 @@ func _read(d:Dictionary,v:Dictionary,i:int,dir:int,full:bool)->void:
 	var interval:=ceilf(period(d,v.kind)*hz)/hz
 	var seconds:=interval*(turns(i)-1)
 	if active:seconds=ceilf(d.tandem.left*hz)/hz+interval*(turns(i)-1-d.tandem.step)
-	var margin:=CABLE-1.+(diff if active else minf(diff,.0))
+	var margin:=CABLE-1.+(diff if active else minf(diff,reach if lead>.0 else .0))
 	var safe:=maxf(.0,margin)/maxf(1./hz,seconds)
 	info={"base":i,"live":sealed,"working":active,"step":d.tandem.get("step",0),
-		"distance":diff,"width":reach,"full":full,"flashing":flash>.0,
+		"distance":diff,"width":reach,"lead":lead,"full":full,"flashing":flash>.0,
 		"previous":previous,"finished":finished,"message":report,"inside":absf(diff)<=reach and not sealed and not full and work(d,i),
 		"left":d.progress.get(i,.0),"right":d.progress.get(i+1,.0),
 		"paired":8 in d.tools,"quick":9 in d.tools,"limit":safe}
@@ -138,6 +158,9 @@ func tick(fleet,v:Dictionary,dt:float,chord:bool,dir:int)->bool:
 		return false
 	var active:bool=not d.tandem.is_empty()
 	var base:int=d.tandem.base if active else _in_view(d,v,dir)
+	if active and zone(base,d)<0:
+		cancel(d)
+		return true
 	if not active and base<0:
 		if flash>.0 and previous>=0 and absf(v.pos.z-seam(previous))<LOOK:_read(d,v,previous,dir,false)
 		else:info={}

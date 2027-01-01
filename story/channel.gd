@@ -82,7 +82,6 @@ func reprioritize(d:Dictionary,id:String)->void:
 		v.cursor=.0
 		current=""
 		caption=[]
-		sound.hush()
 	delay=.03
 
 func at_table(far:bool)->void:
@@ -101,7 +100,7 @@ func at_table(far:bool)->void:
 		v.heard.far=true
 		reprioritize(d,"local")
 		game.run.notify("Местный гудок   ·   Сверьте бирку со слепком из дела")
-	sound.emit("jack",.0,-5.)
+	sound.emit("catch",.0,-9.)
 
 func location()->void:
 	var d:Dictionary=game.run.d
@@ -133,7 +132,7 @@ func location()->void:
 		if v.panel and not v.heard.has("far") and not v.radio.has("far"):
 			Ch.dismiss(v,["approach"])
 			reprioritize(d,"far")
-			sound.emit("bell",.0,-16.)
+			sound.emit("cradle",.0,-19.)
 	if not v.ribbon and game._in_saloon(0) and d.riding<0 and d.cars.get(0,{}).get("open",false):
 		Ch.note_edge(d,true)
 
@@ -153,7 +152,6 @@ func tick(dt:float)->void:
 		if not current.is_empty():
 			current=""
 			caption=[]
-			sound.hush()
 		v.cursor=.0
 		return
 	if delay>0.:
@@ -167,19 +165,18 @@ func tick(dt:float)->void:
 		v.cursor=.0
 		current=""
 		caption=[]
-		sound.hush()
 		return
 	if name_tag!=current:
-		sound.hush()
 		if v.pending.has(name_tag):
 			v.cursor=v.pending[name_tag]
 			v.pending.erase(name_tag)
 		current=name_tag
 	if name_tag=="water" and not v.cursor and (game.ui.linked_until>0. or game.ui.goods_life>1.8):return
-	if name_tag=="closed" and v.cursor==.0:sound.emit("jack",.0,-6.)
+	# Переключение очереди субтитров не обрывает слышимый контакт
+	# с рычагом, гнездом и реле. На середине вызова стук не повторяем.
+	if name_tag=="closed" and v.cursor==.0:sound.emit("relay",.0,-8.)
 	v.cursor+=dt
 	var lines:Array=LINES[name_tag]
-	sound.frame(name_tag,v.cursor,lines,false)
 	caption=sentence(lines,v.cursor)
 	if v.cursor>=lines[-1][1]+.27:
 		v.radio.pop_front()
@@ -189,4 +186,3 @@ func tick(dt:float)->void:
 		caption=[]
 		current=""
 		delay=.89
-		sound.hush()

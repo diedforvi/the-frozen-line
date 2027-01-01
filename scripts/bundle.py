@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+from station_preview import preview_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 VER = re.search(r'config/version="([^"]+)"', (ROOT/'project.godot').read_text())[1]
@@ -29,8 +30,10 @@ def marked(line):
     return re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', escape(line).replace('`',''))
 
 
-def manual():
+def manual(preview=False):
     entries=(ROOT/'HOW_TO_PLAY.md').read_text().split('## ')[1:]
+    profile, _ = preview_identity(OUT.name)
+    version_title='СТАНЦИИ · ПРОБНАЯ СБОРКА' if preview else VER
     sections=[]
     for n,entry in enumerate(entries):
         name,*paragraphs=entry.strip().splitlines()
@@ -38,6 +41,10 @@ def manual():
         bullets=False
         for line in paragraphs:
             if not line.strip() or line.startswith('['):continue
+            if preview and line.startswith('Отдельная пробная сборка'):
+                line=f'Эта копия использует папку `{profile}`. Для сравнения версий переносите только копии маршрутов.'
+            if preview and line.startswith('Данные на Mac'):
+                line=line.replace('FrozenLine/', profile+'/').replace('FrozenLine\\', profile+'\\')
             if line.startswith('|'):
                 if '---' in line or 'Действие' in line:continue
                 label,keys=line.strip('|').split('|')
@@ -58,6 +65,8 @@ def manual():
             body.insert(2,'<div class="pair">'+image('line150/dispatch.jpg','Выезд к бригаде по путевой связи')+image('line150/found110.jpg','Осмотр находки у состава')+'</div>')
             body.append('<div class="pair">'+image('line/lever.png','Скоба у второго вагона')+image('line/kitchen.png','Маховик у третьего вагона')+'</div>')
         if n==2:body.append('<div class="pair">'+image('line/journal_far.png','Блокнот Инея')+image('clearing/sample.png','Пробный удар')+'</div>')
+        if n==2 and preview:
+            body.append('<div class="pair">'+image('../stations/yards/1.jpg','Сосновая днём')+image('../stations/yards/night-6.jpg','Горная ночью')+'</div>')
         if n==3:body.append('<div class="pair">'+image('line150/steam.jpg','Выбор напора под паровым кожухом')+image('line150/twin.jpg','Парная скоба на стыке двух вагонов')+'</div>')
         sections.append(f'<section id="s{n}"><h2>{escape(name)}</h2>'+''.join(body)+'</section>')
     return """<!doctype html>
@@ -81,7 +90,7 @@ img{width:100%;display:block;border-radius:10px;height:auto}.pair{display:grid;g
 kbd{font:650 16px system-ui;color:#ffd299;text-align:right}footer{color:#abc2b8;padding:22px 4px 35px}
 @media(max-width:670px){.pair{grid-template-columns:1fr}.key{display:grid;gap:2px}kbd{text-align:left}body{padding:10px;font-size:16px}}
 @media print{nav{display:none}section{break-inside:avoid}*{background:white!important;color:black!important}header div{position:static}header img{display:none}}
-</style><header>"""+image('iney/night_track.png','Станция Иней ночью')+f"""<div><b>ПОЛЯРНАЯ СТРЕЛА &nbsp; / &nbsp; {VER}</b>
+</style><header>"""+image('iney/night_track.png','Станция Иней ночью')+f"""<div><b>ПОЛЯРНАЯ СТРЕЛА &nbsp; / &nbsp; {version_title}</b>
 <h1>Замёрзший поезд</h1>Памятка путейца</div></header>
 <nav><a href="#s0">Начало</a><a href="#s4">Клавиши</a><a href="#s1">Первые вагоны</a><a href="#s2">Иней и депо</a>
 <a href="#s3">Техника и пуск</a><a href="#s5">Сохранения</a></nav>
@@ -91,13 +100,16 @@ kbd{font:650 16px system-ui;color:#ffd299;text-align:right}footer{color:#abc2b8;
 Дело Ильи идёт через весь состав. Если потеряли след, нажмите C. Для первого рейса завершите дело, проверьте ворота и освободите все 500 вагонов.</footer></html>"""
 
 
-def game_zips():
+def game_zips(preview=False):
     app=OUT/'mac/Замёрзший поезд.app'
     exe=OUT/'windows/FrozenLine.exe'
     with (app/'Contents/Info.plist').open('rb') as f:
-        assert plistlib.load(f)['CFBundleShortVersionString']==VER
+        bundle=plistlib.load(f)
+        assert bundle['CFBundleShortVersionString']==VER
+        if preview and bundle['CFBundleIdentifier']!=preview_identity(OUT.name)[1]:
+            raise SystemExit('Ожидалась локальная сборка станций.')
     subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
-    (OUT/'Памятка.html').write_text(manual(),encoding='utf-8')
+    (OUT/'Памятка.html').write_text(manual(preview),encoding='utf-8')
     for platform,game in [('Windows-x64',exe),('macOS',app)]:
         with tempfile.TemporaryDirectory(dir=STAGE) as temp:
             top=Path(temp)/BASE
@@ -169,8 +181,19 @@ def source_zip():
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('kind',choices=['games','source','both'])
+    parser.add_argument('--preview', help='Папка локальной сборки станций, только для games')
     args=parser.parse_args()
+    if args.preview:
+        if args.kind!='games' or not re.fullmatch(r'stations-[a-zA-Z0-9_-]+',args.preview):
+            parser.error('Для локальной сборки укажите games --preview stations-имя')
+        OUT = ROOT/'builds'/args.preview
+        BASE = 'FrozenLine-'+args.preview
+        if OUT.is_symlink() or not OUT.is_dir():
+            parser.error('Не найдена папка пробной сборки')
+        targets = ['Памятка.html',BASE+'-macOS.zip',BASE+'-Windows-x64.zip']
+        if any((OUT/item).exists() or (OUT/item).is_symlink() for item in targets):
+            parser.error('Комплект уже существует. Выберите другую папку сборки.')
     STAGE.mkdir(exist_ok=True,parents=True)
     OUT.mkdir(exist_ok=True,parents=True)
-    if args.kind in ['games','both']:game_zips()
+    if args.kind in ['games','both']:game_zips(bool(args.preview))
     if args.kind in ['source','both']:source_zip()

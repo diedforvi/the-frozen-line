@@ -3,6 +3,9 @@ extends RefCounted
 ## Все расстояния в метрах. Центр вагона i лежит на оси −Z.
 const COUNT := 500
 const STEP := 20.0
+const LAMP_Z := -5.8
+const LAMP_HALF := .115
+const LAMP_BASE := .18
 const NAMES := ["Иней", "Хвойный бор", "Белая долина", "Высокий мост", "Заречье", "Лавинный цирк", "Тоннель № 7", "Озеро Зеркало"]
 const START := [0, 25, 105, 175, 210, 255, 320, 380, 500]
 const REGIONS := [
@@ -107,6 +110,16 @@ static func zone(i:int) -> int:
 	for k in range(7, -1, -1):
 		if i >= START[k]: return k
 	return 0
+
+# Положение фонаря для сцены, наста и автопилота. Кузов шириной 2,4 м
+# проходит даже при объезде установки, когда машину сдвигает с 9,43
+# до 9,93 м. В Инее оставляем свободной тропу дежурной, на мосту — перила.
+static func lamp_x(i:int) -> float:
+	if i<0 or i>=COUNT:return .0
+	if i==0:return 12.96
+	var area:=zone(i)
+	if i%2!=0 and area not in [0,4,6]:return .0
+	return 11.68 if area==3 else 11.46
 
 static func car(i:int) -> int:
 	if i == 499 or i == 249: return 7

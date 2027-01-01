@@ -78,6 +78,11 @@ func save(run:RefCounted) -> bool:
 	var ok:bool=run.write_save()
 	if not ok:
 		run.save_path=original
+		# Если отказ носителя помешал и откату, прежняя запись может
+		# оказаться единственной копией в .bak. Узнаём только те же байты.
+		if not split and original==current and signature.begins_with("main ") and not FileAccess.file_exists(original):
+			var after:=_signature(original)
+			if after=="bak "+signature.trim_prefix("main "):signature=after
 		return false
 	watch(run.save_path)
 	forked=split

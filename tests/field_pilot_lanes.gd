@@ -44,8 +44,8 @@ func _world():
 					var x := absf(p.x)
 					var at := p.z+id*C.STEP
 					free = minf(free,x-size.x*.5-1.62-1.66*C.thickness(id))
-					if side>.0 and absf(at+5.8)<size.z*.5+.115 and (id%2==0 or C.zone(id) in [0,4,6]):
-						free = minf(free,(9.95 if id==0 else 10.45)-x-.115-size.x*.5)
+					if side>.0 and absf(at-C.LAMP_Z)<size.z*.5+C.LAMP_BASE and (id%2==0 or C.zone(id) in [0,4,6]):
+						free = minf(free,C.lamp_x(id)-x-C.LAMP_BASE-size.x*.5)
 					if C.zone(id)==3: free = minf(free,11.36-x-size.x*.5)
 					if signf(p.x)==side: total+=1
 				_ok(free>=-.01 and total==ceili(path.end),"габариты "+label+" %.3f"%free)

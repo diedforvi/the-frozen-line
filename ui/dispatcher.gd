@@ -20,8 +20,9 @@ var picture:=Paper.new()
 # Если добытчик уже ушёл за следующим грузом, покажем, как сократить
 # обратный путь. Напряжение у сцепки и выбранный наряд всегда важнее.
 static func invite(d:Dictionary,i:int)->bool:
-	return i>0 and not d.chapter.panel and d.chapter.pinned and d.chapter.return_to<0 \
-		and d.assignment<0 and (d.tools.size()>1 or d.trips>0)
+	return i>0 and not d.won and not d.chapter.panel and d.chapter.pinned and d.chapter.return_to<0 \
+		and d.assignment<0 and (d.tools.size()>1 or d.trips>0 or d.chapter.ribbon \
+		or d.cars.get(0,{}).get("open",false) or d.progress.get(0,.0)>=1.)
 
 func hud(u,q)->bool:
 	if not q.game:return false
@@ -61,9 +62,7 @@ func hud(u,q)->bool:
 		elif d.cleared<500 and not called and not here:return false
 		else:note="Головная кабина № 500"
 	elif offer:
-		note="№ 001   ·   Проверить щиток"
-		if not Power.on(d,0):
-			note="№ 001   ·   Включить лоток" if not q.game.logistics.port_station(0).is_empty() else "№ 001   ·   Дать ход бригаде"
+		note="Щиток № 001   ·   Путь до № %03d"%R.END[1]
 		action=u.prefs.label("dispatch")+"    Туда и обратно"
 	elif held or (wanted and not direct):
 		note="Кабель под током" if held else ("Секция до № %03d"%R.END[n])
@@ -124,7 +123,9 @@ func draw(u,q)->void:
 	else:u.pill(x+760.,y+20.,"№ %03d    —    %03d"%[1,R.limit(d)])
 	if q.mode not in ["last","replay","archive"]:
 		u.btn(x+969.,y+11.,177.,45.,"Материалы","line_archive",null,"",17)
-	var exit_label:String="Пропустить" if q.mode=="last" else ("К записям" if q.replaying else u.prefs.label("dispatch")+"    Закрыть")
+	if q.mode=="last":
+		u.btn(x+948.,y+11.,198.,45.,"Пропустить эпизод","line_skip_ending",null,"quiet",16)
+	var exit_label:String="К записям" if q.replaying else u.prefs.label("dispatch")+"    Закрыть"
 	u.btn(x+1159.,y+11.,158.,45.,exit_label,"line_close",null,"",17)
 	u.rule(x+3.,y+73.,1314.,u.LINE)
 	if q.active_board():
@@ -350,27 +351,22 @@ func _library(u,q,x:float,y:float)->void:
 	var body:String=T.PAGES[cursor] if cursor>=0 else "На старой плёнке Павла — три окна. Я снова у того самого переезда."
 	u.txt(x+42.,y+150.,R.TITLES[cursor] if cursor>=0 else "Дело Павла",31,u.INK,u.title,740.)
 	yy=u.lines(x+44.,y+212.,body,735.,22,u.INK,33.)
-	if cursor==5 and a.first>=0:
+	if cursor==5 and a.first>=0 and a.posts.has(235):
 		u.rule(x+44.,yy+25.,737.,Color(u.PATINA,.3))
-		u.txt(x+44.,yy+70.,"ПОД КРЫШКОЙ    /    %d"%[2015+a.posts.find(235)],16,RUST,u.heavy)
-		u.lines(x+44.,yy+110.,T.slip(a.first),737.,21,u.PATINA,30.)
+		if a.done>=7:
+			u.txt(x+44.,yy+70.,"ПОД КРЫШКОЙ    /    %d"%[2015+a.posts.find(235)],16,RUST,u.heavy)
+			u.lines(x+44.,yy+110.,T.slip(a.first),737.,21,u.PATINA,30.)
+		else:
+			u.txt(x+44.,yy+70.,"ЛЕНТА ЗАРЕЧЬЯ    /    14 ФЕВРАЛЯ %d"%[2015+a.posts.find(235)],16,RUST,u.heavy)
 	if cursor>=3:
 		u.btn(x+44.,y+567.,376.,60.,"Открыть запись","line_review",cursor,"",18)
 		u.txt(x+446.,y+605.,"Повтор без изменения маршрута",16,u.PATINA,u.heavy,342.)
 	else:u.btn(x+44.,y+567.,376.,60.,"Открыть дело Ильи","line_log",null,"",18)
 
-func _gates(u,q,x:float,y:float)->void:
-	var a:Dictionary=q.state()
-	var power:bool=q.gate_power()
-	var hot:bool=a.pieces.has(249) or a.doors
-	var drive:bool=a.drive or a.doors
-	var title:String="Ворота открыты" if a.doors else "Первое положение"
-	u.panel(x,y,811.,681.,u.INK,12,u.LINE)
+func _gate_circuit(u,q,x:float,y:float,hot:bool,drive:bool)->void:
 	u.txt(x+36.,y+54.,"АВАРИЙНОЕ ПИТАНИЕ    /    ТОННЕЛЬ № 7",17,u.BRASS,u.heavy)
 	u.rule(x+36.,y+80.,739.,u.LINE)
-	var offset:float=1. if a.doors else q.dial
-	var fraction:=offset
-	if a.doors and q.mode=="rescued" and u.prefs.opts.motion:fraction=smoothstep(.0,2.4,q.timer)
+	var offset:float=q.dial
 	for idx in 2:
 		var color:Color=u.BRASS if [hot,drive][idx] else u.AMBER
 		var place:=x+88.+idx*466.
@@ -387,9 +383,9 @@ func _gates(u,q,x:float,y:float)->void:
 	for row in 5:
 		for col in 8:
 			var start_light:float=(row+col+1.)/14.
-			u.panel(x+312.+col*24.,y+142.+row*34.,13.,20.,u.AMBER if fraction>start_light else u.CONTROL,1)
+			u.panel(x+312.+col*24.,y+142.+row*34.,13.,20.,u.AMBER if offset>start_light else u.CONTROL,1)
 	for side in [-1,1]:
-		var place:float=x+405.+side*(54.+52.*fraction)
+		var place:float=x+405.+side*(54.+52.*offset)
 		u.panel(place-53.,y+118.,106.,220.,u.CONTROL,5,u.BOUNDARY)
 		for j in 6:u.rule(place-50.,y+135.+j*36.,100.,u.LINE)
 	var center:=Vector2(x+405.,y+463.)
@@ -399,17 +395,35 @@ func _gates(u,q,x:float,y:float)->void:
 	u.draw_line(center-delta*20.,center+delta*43.,MILK,18.,true)
 	u.middle(x+16.,y+598.,779.,"ВОРОТА   /   ХОД",18,MILK,u.heavy)
 	u.bar(x+207.,y+624.,396.,offset,u.BRASS,6.)
+
+func _gates(u,q,x:float,y:float)->void:
+	var a:Dictionary=q.state()
+	var power:bool=q.gate_power()
+	var hot:bool=a.pieces.has(249) or a.doors
+	var drive:bool=a.drive or a.doors
+	var title:String="Ворота открыты" if a.doors else "Первое положение"
+	u.panel(x,y,811.,681.,u.INK,12,u.LINE)
+	if a.doors:
+		u.txt(x+36.,y+54.,"ТОННЕЛЬ № 7    /    У ВОРОТ",17,u.BRASS,u.heavy)
+		u.rule(x+36.,y+80.,739.,u.LINE)
+		picture.gate_reunion(u,Vector2(x+8.,y+108.),R.gate_memory(a),q.timer if q.mode=="rescued" else 4.)
+	else:
+		_gate_circuit(u,q,x,y,hot,drive)
 	x+=836.
 	u.txt(x+15.,y+57.,title,27,u.PAPER,u.title,445.)
 	var words:String
 	if a.doors:
-		words="— Ольховая, я «Иней». Как слышите?\n— Слышу вас, Вера. Как меня?\n\nЛена передаёт в щель тетрадь. Первыми выходят дети из четвёртой. Борис опустился на одно колено. Соня просит полицейских подождать, пока он застегнёт второй сапог."
+		words="Вера   ·   Ольховая, я «Иней». Как слышите?\nСоня   ·   Слышу вас, Вера. Как меня?\n\nЛена передаёт в щель тетрадь. Первыми выходят дети из четвёртой. "
+		var memory:=R.gate_memory(a)
+		if memory=="early":words+="Зоя кутает девочку в одеяло. Когда приезжает Борис, она выводит её к нему. Полицейские встречают всех у выхода."
+		elif memory=="arrival":words+="Борис опускается на одно колено. Девочка бежит к нему в чужих носках. Он достаёт из коробки сапоги."
+		else:words+="Борис опустился на одно колено. Соня просит полицейских подождать, пока он застегнёт второй сапог."
 	elif not power:
-		words="— А вторая лампа у вас где?\n— Да вот она, у меня под носом. Я-то думал, кто мне тут с утра щёлкает.\n\n"+("Откройте крышку на борту у № 250. Тимур у второго привода." if not hot else "Зайдите в кабину № 500. У ключа на стекле схема ворот.")
+		words="Илья   ·   А вторая лампа у вас где?\nТимур   ·   Да вот она, у меня под носом. Я-то думал, кто мне тут с утра щёлкает.\n\n"+("Откройте крышку на борту у № 250. Тимур у второго привода." if not hot else "Зайдите в кабину № 500. У ключа на стекле схема ворот.")
 	elif not a.call_done:
 		words="Тимур на связи из кабины № 250. Оба ввода готовы. Дежурная на линии. До включения убедитесь, что все отошли от створок."
 	else:
-		words="— Снимай, солнышко. Попроси Лену, пусть газету внутрь набьёт. Я за тобой еду.\n\nЗоя подтвердила, что люди в стороне от створок. Тимур держит второй ключ. Открыть ворота можно отсюда. Состав останется на месте."
+		words="Борис   ·   "+T.BOOTS_REPLY+"\n\nЗоя подтвердила, что люди в стороне от створок. Тимур держит второй ключ. Открыть ворота можно отсюда. Состав останется на месте."
 	u.lines(x+17.,y+123.,words,441.,20,u.SILVER,29.)
 	if a.doors:
 		var after:String="Габарит свободен. Второе положение — в кабине № 500." if q.data().cleared==500 else "Вера   ·   Илюш, из города спрашивают, с какой стороны встречать. Я им говорю, всех уже вывели. А они говорят, мы знаем. Мы поезд хотим встретить."
@@ -424,6 +438,25 @@ func _gates(u,q,x:float,y:float)->void:
 		u.txt(x+16.,y+517.,u.prefs.label("interact")+"   Удерживайте клавишу или нажмите кнопку",16,u.AMBER,u.heavy,445.)
 		u.btn(x+14.,y+549.,444.,55.,"Повернуть ключ","line_drive",null,"focus")
 	u.btn(x+14.,y+615.,444.,50.,"К сводке","line_call",null,"quiet")
+
+# У устройства реплики читают без таймера. Больше места отдаём
+# тексту, если под ним не появится подсказка. В длинном разговоре
+# сжимаем отбивки между строками до уменьшения размера букв.
+static func speech_layout(u,words:Array,space:float)->Dictionary:
+	var zoom:float=u.prefs.opts.get("caption_scale",1.)
+	var sz:=roundi(19.*zoom)
+	var tag:=roundi(15.*zoom)
+	var n:=words.size()-3
+	while true:
+		var step:=ceilf(sz*1.28)
+		var total:=0
+		for i in range(3,words.size()):total+=u.paragraph(str(words[i]).get_slice("|",1),452.,sz).size()
+		var height:float=(total-n)*step+n*(sz+6.)+sz*.31
+		var gap:=minf(49.,(space-height)/maxi(1,n-1))
+		if gap>=tag+9. or sz<=18:
+			return {"font":sz,"tag":tag,"step":step,"gap":gap,"last":height+gap*maxi(n-1,0)}
+		sz-=1
+	return {}
 
 func _stage(u,q,x:float,y:float)->void:
 	var k:String=q.kind()
@@ -442,20 +475,21 @@ func _stage(u,q,x:float,y:float)->void:
 	u.txt(px,y+47.,words[1],29,u.PAPER,u.title,460.)
 	var line_y:=y+96.
 	var track:bool=k in W.TRACKS
+	var warning:bool=q.message!="" or (track and not q.replaying and q.help()>0) or k=="feed"
+	var layout:=speech_layout(u,words,330. if warning else 428.)
 	for i in range(3,words.size()):
 		var pair:Array=words[i].split("|")
-		u.txt(px+1.,line_y,pair[0].to_upper(),15,u.AMBER if pair[0]=="Илья" else u.BRASS,u.heavy)
-		line_y=u.lines(px+1.,line_y+28.,pair[1],452.,19,u.PAPER,25.)
-		line_y+=24.
+		u.txt(px+1.,line_y,pair[0].to_upper(),layout.tag,u.AMBER if pair[0]=="Илья" else u.BRASS,u.heavy)
+		line_y=u.lines(px+1.,line_y+layout.font+6.,pair[1],452.,layout.font,u.PAPER,layout.step)
+		line_y+=layout.gap-layout.step
 	if q.message!="":
 		u.lines(px+2.,y+462.,q.message,451.,17,u.WARN,23.,u.heavy)
-	elif q.help()>0 and track:
+	elif track and not q.replaying and q.help()>0:
 		u.lines(px+2.,y+462.,T.SUPPORT[k][q.help()-1],451.,17,u.AMBER,23.,u.heavy)
-	elif k=="feed":
+	elif k=="feed" and not q.replaying:
 		u.lines(px+2.,y+462.,"Почта принимает лёд из кузова. Катушка даёт прогрев для реза крыш. Позже можно подключить обе.",452.,17,u.AMBER,24.)
-	elif k=="boots":
-		u.lines(px+2.,y+462.,"— Снимай, солнышко. Попроси Лену, пусть газету внутрь набьёт. Я за тобой еду.",452.,17,u.AMBER,24.)
-	var caption:String=words[2]
+	var caption:String="Сверить дорожки" if k=="horn" and u.prefs.opts.sound<=.001 else words[2]
+	if k=="feed" and q.replaying:caption="Дальше по записи"
 	u.btn(px,y+549.,455.,57.,caption,"line_next",null,"focus",19)
 	if track and not q.replaying:
 		if q.help()<3:
@@ -470,6 +504,7 @@ func _stage(u,q,x:float,y:float)->void:
 func _tools(u,q,x:float,y:float)->void:
 	var k:String=q.kind()
 	var b:Dictionary=q.model
+	var audible:bool=u.prefs.opts.sound>.001
 	var move:String=u.prefs.label("west")+" • "+u.prefs.label("east")
 	if k in ["tracing","bolts","horn","kettle","edge","rewind","clock","beam","reverse","years"]:
 		var square:bool=k in ["tracing","bolts"]
@@ -479,7 +514,7 @@ func _tools(u,q,x:float,y:float)->void:
 		if k=="edge":info="Двигайте рамку    "+move
 		if k in ["beam","reverse"]:info="Настройка дальности    "+move
 		if k=="years":info="Перемотка    "+move
-		if k in ["horn","kettle"]:u.btn(x,y,191.,51.,"Слушать","line_audio",null,"",18)
+		if k in ["horn","kettle"]:u.btn(x,y,191.,51.,"Слушать" if audible else "Пустить бегунок","line_audio",null,"",18)
 		else:u.txt(x+14.,y+34.,info,17,u.SUB,u.heavy,371.)
 		var left:="←" if square else "−"
 		var right:="→" if square else "+"
@@ -488,17 +523,26 @@ func _tools(u,q,x:float,y:float)->void:
 		for j in items.size():
 			var off:float=x+783.-(items.size()-j)*(width+8.)
 			u.btn(off,y,width,51.,items[j][0],"line_move",items[j][1],"",21 if square else 17)
-		if k=="years":u.btn(x+198.,y,182.,51.,"К Заречью","line_pick",q.state().posts.find(235),"",16)
+		if k=="years" and q.state().posts.has(235):u.btn(x+198.,y,182.,51.,"К Заречью","line_pick",q.state().posts.find(235),"",16)
 		if k in ["horn","kettle"]:u.txt(x+222.,y+33.,"Сдвиг    "+move,16,u.SUB,u.heavy,151.)
 	elif k=="telegraph":
-		for item in [[0.,192.,"•    Короткий",0],[202.,181.,"—    Длинный",1],[392.,150.,"Стереть",-1],[551.,222.,"Слушать ленту",2]]:
-			u.btn(x+item[0],y,item[1],51.,item[2],"line_audio" if item[3]==2 else "line_pick",item[3],"",17)
+		for item in [[0.,192.,"•    Короткий",0],[202.,181.,"—    Длинный",1],[392.,150.,"Стереть",-1]]:
+			u.btn(x+item[0],y,item[1],51.,item[2],"line_pick",item[3],"",17)
+		if audible:u.btn(x+551.,y,222.,51.,"Слушать ленту","line_audio",2,"",17)
+		else:
+			# Количество набранных знаков видно даже без щелчков ключа.
+			# Неверные посылки учитываются наравне с верными.
+			u.middle(x+551.,y+17.,222.,"Звук выключен",15,u.SUB,u.heavy)
+			u.middle(x+551.,y+43.,222.,"Знаков   %d из %d"%[b.tap.length(),W.SIGNAL.length()],18,u.BRASS,u.heavy)
 	elif k=="knock":
 		u.btn(x,y,216.,51.,"Ударить ключом","line_pick",0,"",18)
 		u.btn(x+226.,y,166.,51.,"Сначала","line_pick",-1,"",17)
 		u.right(x+474.,y+36.,290.,"Ударов    "+str(b.tap.length()),19,u.AMBER,u.heavy)
 	elif k=="feed":
-		for i in 3:u.btn(x+i*262.,y,253.,51.,["Почта","Поворот","Поручить Тимуру"][i],"line_pick",i,"selected" if b.a==i else "",17)
+		if q.replaying and q.state().first>=0:
+			u.middle(x,y+31.,779.,"Первое включение   ·   "+["Почта","Поворот"][q.state().first],19,u.BRASS,u.heavy)
+		else:
+			for i in 3:u.btn(x+i*262.,y,253.,51.,["Почта","Поворот","Поручить Тимуру"][i],"line_pick",i,"selected" if b.a==i else "",17)
 	elif k in ["manifest","jack","join"]:
 		u.middle(x,y+31.,779.,{"manifest":"Отметьте по одной строке в каждом листе","jack":"Нажмите на номер для вызова","join":"Отметьте два гнезда. Повторный щелчок снимет провод."}[k],17,u.SUB,u.heavy)
 	else:

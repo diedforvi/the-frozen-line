@@ -91,6 +91,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path, help='Каталог записи chapter_mix')
     parser.add_argument('--report', type=Path, help='Записать результаты в JSON')
+    parser.add_argument('--silent', action='store_true', help='Проверить отсутствие исходной речи в версии с субтитрами')
     args = parser.parse_args()
     mix, rate = pcm(args.folder/'mix.wav')
     cues = json.loads((args.folder/'mix_cues.json').read_text(encoding='utf-8'))
@@ -104,6 +105,17 @@ def main():
                    median_offset=median(r['offset_ms'] for r in rows),
                    max_absolute_ms=max(abs(r['offset_ms']) for r in rows),
                    weakest=min(r['full'] for r in rows))
+    if args.silent:
+        summary['strongest'] = max(r['full'] for r in rows)
+        summary['silent'] = True
+        print('Сверено {entries} строк с {different} записями · {duration:.3f} с, '
+              'максимальное совпадение {strongest:.3f}, перегрузок {clipped}'.format(**summary))
+        if args.report:
+            args.report.write_text(json.dumps(dict(summary=summary, takes=rows), indent=2)+'\n', encoding='utf-8')
+        if (summary['strongest'] >= .25 or summary['clipped'] or not summary['peak']
+                or abs(summary['duration']-summary['clock_sec']) > .1):
+            raise SystemExit('Проверьте дорожки и время сцен')
+        return
     print('Реплик {entries}, записей {different}, длительность {duration:.3f} с, '
           'наибольший сдвиг {max_absolute_ms:.2f} мс, корреляция от {weakest:.3f}'.format(**summary))
     if args.report:

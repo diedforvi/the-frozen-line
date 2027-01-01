@@ -1,9 +1,11 @@
 extends Node
-## Речь и предметные звуки запускаются на том же такте, что и движение.
-## При восстановлении выбираем позицию внутри записи, не повторяем начало.
+## События предметов следуют за движением. Русские реплики читаются
+## с экрана. Прежние исходные записи и метки монтажа остаются на диске.
 const Cuts=preload("res://story/sequence.gd")
-const BED:={"out":["blizzard",-20.,.76],"room":["air",-22.,.79],"line":["tone",-28.,.87],
-	"tv":["tone",-22.5,.803],"wood":["air",-19.,.86],"wire":["tone",-25.8,.94]}
+const Contacts=preload("res://audio/foley/scene_contacts.res")
+const Atmosphere=preload("res://audio/foley/room_tone.res")
+const BED:={"out":["blizzard",-20.,.76],"room":["air",-22.,.79],"line":["tone",-31.,.87],
+	"tv":["tone",-22.5,.803],"wood":["air",-19.,.86],"wire":["tone",-29.3,.94]}
 const LOCAL:=["horn","lock","step0","step1","step3","step4","door","lever","scrape","blizzard"]
 var saved:Dictionary={}
 var game
@@ -24,6 +26,8 @@ func install(host)->void:
 
 func _take(code:String)->AudioStreamWAV:
 	if saved.has(code):return saved[code]
+	var clips:Dictionary=Contacts.get_meta("clips")
+	if clips.has(code):return clips[code]
 	var path:="res://audio/"+("" if code in LOCAL else "chapter/")+code+".wav"
 	var stream:=load(path) as AudioStreamWAV
 	saved[code]=stream
@@ -33,16 +37,17 @@ func _air(bed:String,at:float)->void:
 	if bed==key:return
 	key=bed
 	beds.stop()
-	if bed.is_empty():return
+	if bed.is_empty() or game.prefs.opts.ambient<=.0001:return
 	var b:Array=BED[bed]
-	var src:AudioStreamWAV=_take(b[0]).duplicate()
-	src.loop_mode=AudioStreamWAV.LOOP_FORWARD
-	src.loop_begin=0
-	src.loop_end=roundi(src.get_length()*src.mix_rate)
+	var src:AudioStreamWAV=Atmosphere.get_meta("clips")[b[0]]
 	beds.stream=src
 	beds.pitch_scale=b[2]
 	beds.volume_db=b[1]+linear_to_db(game.prefs.opts.ambient)
-	beds.play(fposmod(at*b[2],src.get_length()))
+	var t:float=at*b[2]
+	if t>=src.get_length():
+		var start:=src.loop_begin/float(src.mix_rate)
+		t=start+fposmod(t-start,src.get_length()-start)
+	beds.play(t)
 
 func hush()->void:
 	track=""
@@ -69,13 +74,15 @@ func freeze(b:bool)->void:
 	if beds.playing:beds.stream_paused=b
 
 func emit(code:String,offset:=.0,db:=.0,pitch:=1.,spoken:=false)->void:
-	if game.audio.disabled:return
-	var volume:float=game.prefs.opts.voice if spoken else game.prefs.opts.sound
+	# В старых настройках может оставаться ненулевой регулятор речи.
+	# Отдельный фрагмент broken тоже содержит человеческие оклики.
+	if game.audio.disabled or spoken or code=="broken" or (code.begins_with("v") and code.substr(1).is_valid_int()):return
+	var volume:float=game.prefs.opts.sound
 	if volume<=.0001:return
 	var src:=_take(code)
 	if src==null or offset>=src.get_length()-.015:return
-	var slot:=0 if spoken else 2
-	var end:=2 if spoken else pools.size()
+	var slot:=2
+	var end:=pools.size()
 	for j in range(slot,end):
 		if not pools[j].playing:
 			slot=j
@@ -86,7 +93,7 @@ func emit(code:String,offset:=.0,db:=.0,pitch:=1.,spoken:=false)->void:
 	chosen.pitch_scale=pitch
 	chosen.play(maxf(offset,0.))
 
-func frame(shot:String,t:float,lines:Array,film:bool)->void:
+func frame(shot:String,t:float,_lines:Array,film:bool)->void:
 	if game.audio.disabled:return
 	if track!=shot or t<last-.006:
 		hush()
@@ -99,8 +106,4 @@ func frame(shot:String,t:float,lines:Array,film:bool)->void:
 				var pitch:float=a[3] if a.size()>=4 else 1.
 				var at:float=a[4] if a.size()>=5 else .0
 				emit(a[1],(t-a[0])*pitch+at,a[2],pitch)
-	elif not lines.is_empty():game.audio._emphasis(6.,.12)
-	for a in lines:
-		if a.size()>=5 and a[0]>last and a[0]<=t and t<=a[1]:
-			emit(a[4],t-a[0],.0,1.,true)
 	last=t

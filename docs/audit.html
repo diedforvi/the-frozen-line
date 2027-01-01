@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка сборки · Замёрзший поезд</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1b19;--sheet:#142824;--lit:#1b3630;--edge:#37534c;--paper:#edf7f0;--dim:#b3cbc2;--green:#94edc2;--amber:#ffd292;--blue:#abdafa}
+*{box-sizing:border-box}
+body{margin:0;color:var(--paper);background:var(--bg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--green);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover,.links a:hover{color:var(--amber)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+code,.rank,.issue-count,.date{font:500 14px/1.4 ui-monospace,"SFMono-Regular",Consolas,monospace}
+main,nav,footer{max-width:1188px;margin:auto;padding-inline:44px}
+header{background:#10231f;border-bottom:1px solid var(--edge)}
+nav,.brand,.links,.bar,.references,.overview,.split,footer{display:flex;align-items:center;gap:22px}
+nav{min-height:70px;justify-content:space-between}
+.brand{font-size:18px;font-weight:750;gap:13px}
+.brand svg{color:var(--amber)}
+.links{flex-wrap:wrap;font-size:15px;gap:10px 24px}
+.links a{color:var(--dim);text-decoration:none;font-weight:600}
+.overview{padding:42px 0 34px;gap:36px;justify-content:space-between}
+.date,.rank{color:var(--amber)}
+.date{text-transform:uppercase;letter-spacing:.07em}
+h1,h2,p{margin:0}
+h1{font-size:clamp(34px,4.2vw,56px);line-height:1.04;letter-spacing:-.038em;margin:12px 0 16px}
+.overview p{color:var(--dim);max-width:65ch;font-size:17px}
+.overview strong{color:var(--paper)}
+.tip{flex:0 0 310px;background:var(--sheet);border-left:3px solid var(--amber);padding:17px 20px 19px;font-size:15px;color:var(--dim)}
+.tip b{display:block;color:var(--amber);font-size:16px;margin-bottom:4px}
+.tip a{display:inline-block;margin-top:8px}
+fieldset{border:0;padding:0;margin:0}
+.bar{align-items:flex-end;gap:14px;display:grid;grid-template-columns:1fr 9.5em minmax(12em,.85fr) auto}
+input,select,button{appearance:auto;background:var(--sheet);font:inherit;color:inherit;border:1px solid #5b7a70;border-radius:6px;min-height:44px;padding:8px 11px;max-width:100%}
+input,select{width:100%;margin-top:5px}
+input::placeholder{color:#a7c0b7}
+label{color:var(--dim);font-size:14px;font-weight:550;min-width:0}
+input,select{color:var(--paper);font-weight:400;font-size:16px}
+button,summary,select{cursor:pointer}
+button{color:var(--green);font-weight:550;padding:8px 17px}
+button:hover,summary:hover{background:#204137}
+button:disabled{opacity:.55;cursor:default}
+.split{min-height:64px;justify-content:space-between;gap:10px}
+.issue-count{font-weight:600}
+#expand{padding:3px 4px;border:0;background:transparent}
+#expand:hover{text-decoration:underline;text-underline-offset:4px}
+[hidden]{display:none!important}
+#register{border-block:1px solid var(--edge)}
+.entry{--tag:var(--green);background:var(--sheet);scroll-margin-top:14px}
+.entry+.entry{border-top:1px solid var(--edge)}
+.entry[open] summary{background:var(--lit)}
+.entry:target{box-shadow:inset 3px 0 var(--amber)}
+.people,.observe{--tag:var(--blue)}
+.windows,.measure{--tag:var(--amber)}
+.later{--tag:var(--dim)}
+summary{list-style:none;padding:17px 20px;display:grid;grid-template-columns:49px 96px 1fr auto 16px;align-items:center;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary code{color:var(--dim);font-size:15px}
+.rank{font-size:15px;font-weight:700}
+.entry:not([data-priority="P1"]) .rank{color:var(--dim)}
+.subject{font-weight:600;font-size:17px}
+.status{color:var(--tag);font-size:14px;font-weight:600;margin-inline:8px 14px}
+.cross{position:relative;width:14px;height:14px;color:var(--dim)}
+.cross::before,.cross::after{content:"";position:absolute;background:currentColor;top:6px;left:0;width:14px;height:2px}
+.cross::after{transform:rotate(90deg)}
+details[open] .cross::after{content:none}
+.body{padding:21px 6% 23px 8%;color:var(--dim)}
+dl{display:grid;gap:12px 22px;grid-template-columns:163px minmax(0,1fr);margin:0}
+dt{font-weight:600;color:var(--paper)}
+dd{margin:0;max-width:76ch;overflow-wrap:anywhere}
+.references{justify-content:flex-end;flex-wrap:wrap;font-size:14px;gap:8px 20px;margin-top:18px}
+.references a:last-child{color:var(--dim)}
+figure{max-width:720px;margin:18px auto 0}
+img{display:block;width:100%;height:auto;border-radius:6px}
+figcaption{font-size:14px;margin-top:6px}
+#none{padding:26px 0;font-size:18px}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:35px 0}
+h2{font-size:22px;line-height:1.28;margin-bottom:10px}
+.notes p,.hash p{color:var(--dim)}
+.notes a{display:inline-block;margin-top:10px}
+.hash{border-top:1px solid var(--edge);padding:0 0 26px}
+.hash summary{font-weight:650;grid-template-columns:1fr auto;padding:18px 4px;font-size:18px}
+.hash dl{margin-bottom:13px}
+.hash code{font-size:14px}
+footer{padding-block:26px 40px;border-top:1px solid var(--edge);font-size:15px;flex-wrap:wrap;gap:12px 25px}
+@media(max-width:940px){
+ main,nav,footer{padding-inline:26px}
+ .overview{gap:20px;align-items:flex-start}
+ .tip{flex-basis:260px}
+ .bar{grid-template-columns:1fr 7.8em 13em auto;gap:10px}
+ summary{grid-template-columns:42px 83px 1fr 16px;gap:3px 10px;padding:13px 15px}
+ .status{grid-column:3/4;margin:0}
+ .entry .cross{grid-column:4;grid-row:1/3}
+ .body{padding:18px 24px}
+ dl{grid-template-columns:139px minmax(0,1fr)}
+}
+@media(max-width:740px){
+ .overview,.notes{display:grid;grid-template-columns:minmax(0,1fr)}
+ .overview{padding:25px 0}
+ nav{align-items:flex-start;flex-direction:column;gap:12px;padding-block:16px}
+ .links{gap:7px 19px}
+ .bar{grid-template-columns:minmax(0,1fr) auto}
+ .bar label:first-child{grid-row:1;grid-column:1/-1}
+ .bar label:nth-child(2){grid-column:2;grid-row:2}
+ .bar label:nth-child(3){grid-column:1;grid-row:2}
+ .bar button{grid-column:1/-1}
+ .overview p{font-size:16px}
+}
+@media(max-width:550px){
+ main,nav,footer{padding-inline:16px}
+ .bar{grid-template-columns:minmax(0,1fr) 97px}
+ .date{font-size:12px}
+ .entry summary{grid-template-columns:auto 1fr 16px;gap:5px 12px}
+ .entry .subject,.status{grid-column:1/3}
+ .subject{font-size:16px}
+ .entry .cross{grid-column:3;grid-row:1}
+ .body{padding:14px 15px 20px}
+ dl{display:block}dd{margin-bottom:14px}
+ .references{justify-content:flex-start}
+ .issue-count,#expand{font-size:14px}
+ .notes{gap:23px;margin-block:26px}
+}
+@media(max-width:389px){
+ .bar{display:flex;align-items:stretch;flex-direction:column}
+ .split{gap:2px;flex-wrap:wrap}
+ .date{letter-spacing:.01em}
+}
+@media print{
+ body,dd,p,dt,code,.rank,.subject,.status,.date,a,.tip,.tip b,.overview strong,summary code{color:#111!important}
+ nav,.bar,.cross,#expand,figure,.hash,.references,footer{display:none}
+ main{padding:0}
+ .entry,.tip,body,.entry[open] summary{background:white}
+ .entry{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header>
+<nav aria-label="Документация проекта">
+<div class="brand">
+<svg viewBox="0 0 42 46" width="31" height="34" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 1 40 12v22L21 45 2 34V12Z"/><g id="arm"><path d="M21 8v15m-4-12 4 4 4-4"/></g><use href="#arm" transform="rotate(60 21 23)"/><use href="#arm" transform="rotate(120 21 23)"/><use href="#arm" transform="rotate(180 21 23)"/><use href="#arm" transform="rotate(240 21 23)"/><use href="#arm" transform="rotate(300 21 23)"/></svg>
+Замёрзший поезд
+</div>
+<div class="links"><a href="stations.html#visits">Заезды</a><a href="measurements/audit/shift.html">Нагрузка</a><a href="audit-playtest/README.md">Плейтест</a></div>
+</nav>
+</header>
+<main>
+<div class="overview">
+<div>
+<div class="date">01.01.2027 &nbsp; / &nbsp; <!-- name -->stations-audit-2<!-- /name --></div>
+<h1>Проверка сборки</h1>
+<p>Программный маршрут охватил <strong><!-- wagons -->500<!-- /wagons --> вагонов</strong> и восемь станций. В основной серии прошли <strong><!-- total -->132<!-- /total --> запуска</strong> на данных Mac и Windows в Godot на Mac. Оценки новых игроков пока не собирались.</p>
+</div>
+<aside class="tip"><b>До выпуска на Windows</b>Требуется запуск на ПК. Через Wine проверили старт без графики. Нужно проверить ввод, графику, звук, загрузку и выход.<br><a href="#T-03">Перейти к приёмке</a></aside>
+</div>
+<fieldset id="filters" class="bar" hidden aria-label="Фильтры замечаний">
+<label>Поиск по замечаниям<input type="search" id="query" placeholder="Например, робот или T-02" autocomplete="off"></label>
+<label>Приоритет<select id="rank"><option value="">Любой</option><option>P1</option><option>P2</option><option>P3</option><option>Идея</option></select></label>
+<label>Результат<select id="state">
+<option value="">Все результаты</option>
+<option value="checked">Проверено в игре</option>
+<option value="people">Правка ждёт оценки</option>
+<option value="observe">Нужны наблюдения</option>
+<option value="windows">Нужен ПК</option>
+<option value="measure">Нужен разбор</option>
+<option value="later">Отложено</option>
+</select></label>
+<button id="reset" type="button">Сбросить</button>
+</fieldset>
+<div class="split"><span class="issue-count" id="count" role="status">23 замечания</span><button id="expand" hidden type="button">Раскрыть все</button></div>
+<section id="register" aria-label="Результаты по замечаниям"><!-- entries -->
+<details class="entry checked" id="T-01" data-priority="P1" data-state="checked">
+<summary><span class="rank">P1</span><code>T-01</code><span class="subject">Отказ записи и выход из игры</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>При отказе записи игра повторяла её почти на каждом такте. При выходе можно было застрять.</dd><dt>Что изменилось</dt><dd>Следующая автоматическая попытка через 30 игровых секунд. F5 доступна сразу. При выходе можно остаться, повторить запись или выйти без неё. Проверены оба пути выхода, отказ более двух минут, повтор, возврат к движению и загрузка в другом процессе.</dd><dt>Граница проверки</dt><dd>Проверки имитируют запрет записи и исчерпание файловой квоты. Физический отказ накопителя не воспроизводился.</dd></dl><figure><a href="measurements/audit/save-failure.png"><img width="960" height="540" loading="lazy" src="measurements/audit/save-failure.png" alt="При отказе записи первым выбрано «Остаться»."></a><figcaption>При отказе записи первым выбрано «Остаться».</figcaption></figure>
+<div class="references"><a href="#T-01">Ссылка на T-01</a></div></div></details>
+<details class="entry checked" id="T-02" data-priority="P1" data-state="checked">
+<summary><span class="rank">P1</span><code>T-02</code><span class="subject">Выбор между основным файлом и резервом</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>Загрузчик выбирал основной файл без обязательного поля воды при рабочем резерве.</dd><dt>Что изменилось</dt><dd>Проверяются поля и допустимые состояния установки, транспорта и соединений до выбора копии. При повреждении читается резерв. Проверены старые данные, одна или обе неисправные копии, неполная запись, откат переименования и повторный запуск.</dd><dt>Граница проверки</dt><dd>Если обе копии непригодны, маршрут не открывается. Значения груза не восстанавливаются догадкой.</dd></dl>
+<div class="references"><a href="measurements/audit/supplement.json">Перенос сохранений</a><a href="#T-02">Ссылка на T-02</a></div></div></details>
+<details class="entry checked" id="STORY-01" data-priority="P1" data-state="checked">
+<summary><span class="rank">P1</span><code>STORY-01</code><span class="subject">Пауза при закрытии первого просмотра</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>Escape и клавиша связи засчитывали незавершённый просмотр.</dd><dt>Что изменилось</dt><dd>Обычное закрытие ставит эпизод на паузу. Для пропуска есть отдельная команда. Проверены выход, назначенная клавиша, смена раздела, F5, повторный запуск, пропуск и естественное завершение.</dd><dt>Граница проверки</dt><dd>Техническая проверка пройдена.</dd></dl>
+<div class="references"><a href="#STORY-01">Ссылка на STORY-01</a></div></div></details>
+<details class="entry windows" id="T-03" data-priority="P1" data-state="windows">
+<summary><span class="rank">P1</span><code>T-03</code><span class="subject">Приёмка на компьютере с Windows</span>
+<span class="status">Нужен ПК</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Исходное замечание</dt><dd>В материалах нет нативного прогона нового EXE на Windows.</dd><dt>Подготовлено</dt><dd>Проверены структура x64 и ресурсы, подготовлены <a href="windows-acceptance.md">инструкция и сценарий приёмки</a>.</dd><dt>До выпуска</dt><dd><strong>Барьер перед выпуском на Windows.</strong> Нужен физический ПК с Windows, проверка ввода, звука, графики, перезапуска и выхода на точном ZIP кандидата.</dd></dl>
+<div class="references"><a href="measurements/audit/builds.json">Хеши обоих архивов</a><a href="#T-03">Ссылка на T-03</a></div></div></details>
+<details class="entry checked" id="EC-03" data-priority="P2" data-state="checked">
+<summary><span class="rank">P2</span><code>EC-03</code><span class="subject">Ожидание робота у полного склада</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>При заполненном складе робот принимал следующий участок и успевал добыть груз.</dd><dt>Что изменилось</dt><dd>Робот ждёт места до перехода. Проверены склад без выхода, лента, второй склад, передвижной приёмник и его отъезд, восстановление после загрузки. Сверены масса шести сортов и однократная сдача.</dd><dt>Граница проверки</dt><dd>Техническая проверка пройдена.</dd></dl>
+<div class="references"><a href="#EC-03">Ссылка на EC-03</a></div></div></details>
+<details class="entry people" id="GP-02" data-priority="P2" data-state="people">
+<summary><span class="rank">P2</span><code>GP-02</code><span class="subject">Текущая работа и личная покупка</span>
+<span class="status">Правка ждёт оценки</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>После освобождения ручки, плавки или выбора покупки рюкзак мог показывать другую ближайшую цель.</dd><dt>Что изменилось</dt><dd>«Сейчас на линии» следует тому же действию, что и прицел. «Личная покупка» показывает отдельно выбранное приобретение. Проверены новая партия, продажа, закрепление, отказ от обучения и перезапуск.</dd><dt>Граница проверки</dt><dd>Проверить у новичков различие между доступом в вагон и полной расчисткой.</dd></dl>
+<div class="references"><a href="audit-playtest/README.md">Оценка с игроками</a><a href="#GP-02">Ссылка на GP-02</a></div></div></details>
+<details class="entry checked" id="ST-01" data-priority="P2" data-state="checked">
+<summary><span class="rank">P2</span><code>ST-01</code><span class="subject">Возврат к командам у № 066</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>На двух предметах у № 066 после загрузки менялись две команды и действие Enter.</dd><dt>Что изменилось</dt><dd>Сохраняются вид страницы и код ответа. Проверены обе команды на каждой странице, заголовок, текст, результат Enter, старые записи и отсутствие повторной награды.</dd><dt>Граница проверки</dt><dd>Техническая проверка пройдена.</dd></dl>
+<div class="references"><a href="#ST-01">Ссылка на ST-01</a></div></div></details>
+<details class="entry checked" id="ST-02" data-priority="P2" data-state="checked">
+<summary><span class="rank">P2</span><code>ST-02</code><span class="subject">Наблюдения и попытка в журнале у № 149</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>У № 149 одна находка не отражалась в журнале, две скрывали текущую попытку.</dd><dt>Что изменилось</dt><dd>Наблюдения и пробный вариант видны независимо. Два порядка осмотра, смена выбора и повторное открытие десяти записей. Правильный вариант заранее не отмечается.</dd><dt>Граница проверки</dt><dd>Техническая проверка пройдена.</dd></dl>
+<div class="references"><a href="#ST-02">Ссылка на ST-02</a></div></div></details>
+<details class="entry people" id="ST-04" data-priority="P2" data-state="people">
+<summary><span class="rank">P2</span><code>ST-04</code><span class="subject">Увеличение надписей на приборах</span>
+<span class="status">Правка ждёт оценки</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>Увеличение текста сохраняло прежний размер приборов.</dd><dt>Что изменилось</dt><dd>Кнопка «Рассмотреть крупно» и клавиша 0 открывают увеличенный вид с прокруткой. Проверены 22 осмотра при двух размерах окна и двух размерах текста, клавиатура и возврат к сохранённой позиции без вызова подсказки.</dd><dt>Граница проверки</dt><dd>Полезность увеличения для слабовидящего игрока ещё не измерялась.</dd></dl>
+<div class="references"><a href="measurements/audit/zoom.png">Посмотреть увеличенный прибор</a><a href="audit-playtest/README.md">Оценка с игроками</a><a href="#ST-04">Ссылка на ST-04</a></div></div></details>
+<details class="entry checked" id="STORY-02" data-priority="P2" data-state="checked">
+<summary><span class="rank">P2</span><code>STORY-02</code><span class="subject">Сохранение первого варианта встречи</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>Один из трёх ранних вариантов менялся при более позднем повторе.</dd><dt>Что изменилось</dt><dd>При первом просмотре запоминается вариант. Текст и рисунок согласованы. Три порядка сверены по кадрам до и после загрузки. Текущие приглашения продолжают обновляться.</dd><dt>Граница проверки</dt><dd>В старом сохранении без отметки закрепляется доступный на момент перехода вариант. Утраченный первоначальный порядок не всегда можно восстановить.</dd></dl>
+<div class="references"><a href="#STORY-02">Ссылка на STORY-02</a></div></div></details>
+<details class="entry people" id="STORY-03" data-priority="P2" data-state="people">
+<summary><span class="rank">P2</span><code>STORY-03</code><span class="subject">Пауза и жест между репликами</span>
+<span class="status">Правка ждёт оценки</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>По сценарию и на экране подтверждён пропущенный переход.</dd><dt>Что изменилось</dt><dd>Восстановлены короткое действие и пауза. При уменьшенном движении остаётся читаемый кадр. Проверены тишина, возврат после паузы и сохранения, переход со старой записи.</dd><dt>Граница проверки</dt><dd>Проверить понимание перехода без объяснений у пяти новых игроков.</dd></dl>
+<div class="references"><a href="audit-playtest/README.md">Оценка с игроками</a><a href="#STORY-03">Ссылка на STORY-03</a></div></div></details>
+<details class="entry measure" id="T-04" data-priority="P2" data-state="measure">
+<summary><span class="rank">P2</span><code>T-04</code><span class="subject">Плавность после многих возвратов в меню</span>
+<span class="status">Нужен разбор</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>Короткие проезды не показывали длительную нагрузку. При отдельном раннем выходе возникали предупреждения об оставшихся ресурсах.</dd><dt>Что изменилось</dt><dd>Завершается получение фоновых ресурсов при выгрузке. Материал снега создаётся отдельно для каждого мира. Проверены выход во время загрузки, повторное создание и совпадение кадра. <a href="measurements/audit/shift.html#title">Сравнение смен по 32 цикла</a> и <a href="../PERFORMANCE.md">серия выходов</a>.</dd><dt>Граница проверки</dt><dd>В длительных сеансах возникают длинные кадры. Утечка не установлена. Причина двух прежних задержек завершения на Mac пока неизвестна.</dd></dl>
+<div class="references"><a href="#T-04">Ссылка на T-04</a></div></div></details>
+<details class="entry checked" id="VA-01" data-priority="P2" data-state="checked">
+<summary><span class="rank">P2</span><code>VA-01</code><span class="subject">Клавиатура на титуле и в настройках</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>В чистом профиле Tab, стрелки и Enter не уводили с титула.</dd><dt>Что изменилось</dt><dd>Видимая рамка и управление с клавиатуры на титуле, паузе и в настройках. В журналах, на карте и пульте включается обход кнопок через F6. Проверены загрузка, ползунки, отмена назначения, возврат рамки, мышь и клавиатура.</dd><dt>Граница проверки</dt><dd>Штатный ввод проверялся программными событиями в окне. Проверка физической клавиатуры на Windows входит в T-03.</dd></dl><figure><a href="measurements/audit/keyboard.png"><img width="960" height="540" loading="lazy" src="measurements/audit/keyboard.png" alt="Рамка клавиатурного фокуса в настройках."></a><figcaption>Рамка клавиатурного фокуса в настройках.</figcaption></figure>
+<div class="references"><a href="measurements/audit/title-focus.png">Клавиатурный фокус на титуле</a><a href="#VA-01">Ссылка на VA-01</a></div></div></details>
+<details class="entry people" id="VA-02" data-priority="P2" data-state="people">
+<summary><span class="rank">P2</span><code>VA-02</code><span class="subject">Крупные команды, клавиши и суммы</span>
+<span class="status">Правка ждёт оценки</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>В 960 × 540 сохранялись мелкий статус и тесная строка действия при крупных субтитрах.</dd><dt>Что изменилось</dt><dd>«Крупный интерфейс» увеличивает основное действие и упрощает вторичные строки. Сверены границы, назначенная клавиша и две суммы в обоих режимах при 960 × 540, 1280 × 800 и 1920 × 1080.</dd><dt>Граница проверки</dt><dd>Узнавание суммы и команды без подсказки предстоит проверить на людях.</dd></dl><figure><a href="measurements/audit/large_restored.png"><img width="960" height="540" loading="lazy" src="measurements/audit/large_restored.png" alt="Продажа после загрузки с переназначенной клавишей."></a><figcaption>Продажа после загрузки с переназначенной клавишей.</figcaption></figure>
+<div class="references"><a href="measurements/audit/large_wide.png">Кадр с длинной суммой</a><a href="audit-playtest/README.md">Оценка с игроками</a><a href="#VA-02">Ссылка на VA-02</a></div></div></details>
+<details class="entry observe" id="EC-01" data-priority="P2" data-state="observe">
+<summary><span class="rank">P2</span><code>EC-01</code><span class="subject">Польза поздних покупок</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>В одном оптимизированном рейсе осталось 92,23 % заработанного. Карточка уже описывает применение инструмента, доступно испытание.</dd><dt>Дальнейшая проверка</dt><dd>Цены и выплаты сохранены. Выяснить до покупки, может ли игрок назвать полезное действие и отложить покупку без штрафа.</dd></dl>
+<div class="references"><a href="#EC-01">Ссылка на EC-01</a></div></div></details>
+<details class="entry observe" id="GP-01" data-priority="P2" data-state="observe">
+<summary><span class="rank">P2</span><code>GP-01</code><span class="subject">Время в пути при доставке</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>В двух прежних стратегиях отличались длительность доставки, количество рейсов, вложения и положение оборудования.</dd><dt>Дальнейшая проверка</dt><dd>Сначала выяснить, находят ли новички способ сократить доставку. Счётчик «за прошлую смену» не добавлялся.</dd></dl>
+<div class="references"><a href="#GP-01">Ссылка на GP-01</a></div></div></details>
+<details class="entry observe" id="GP-03" data-priority="P2" data-state="observe">
+<summary><span class="rank">P2</span><code>GP-03</code><span class="subject">Возвращение к пропущенной станции</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>При закреплённом наряде часть приглашений скрыта. Станции можно найти на карте.</dd><dt>Дальнейшая проверка</dt><dd>Нужна проверка возврата после сознательного проезда. Наряд и движение не прерываются.</dd></dl>
+<div class="references"><a href="#GP-03">Ссылка на GP-03</a></div></div></details>
+<details class="entry observe" id="GP-04" data-priority="P2" data-state="observe">
+<summary><span class="rank">P2</span><code>GP-04</code><span class="subject">Поздняя расчистка с остановками и визитами</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>У двух обычных заездов совпали 41 остановка, при активном применении приёмов их 17.</dd><dt>Дальнейшая проверка</dt><dd><a href="../BALANCE.md#сколько-занимают-два-визита">Добавлен учёт визитов и обратного пути</a>. Доля добровольных посещений и затраты времени незнакомого игрока ещё неизвестны.</dd></dl>
+<div class="references"><a href="stations.html#visits">Сравнить время поездки</a><a href="#GP-04">Ссылка на GP-04</a></div></div></details>
+<details class="entry observe" id="ST-05" data-priority="P2" data-state="observe">
+<summary><span class="rank">P2</span><code>ST-05</code><span class="subject">Первый самостоятельный визит во двор</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>Проверка заранее известного пути не измеряет обнаружение двора.</dd><dt>Дальнейшая проверка</dt><dd>Подготовлены <a href="audit-playtest/starts.csv">24 независимые позиции</a> на восемь участников. Нужны первые самостоятельные контакты и вторая группа после изменений.</dd></dl>
+<div class="references"><a href="audit-playtest/README.md">Порядок закрытого теста</a><a href="#ST-05">Ссылка на ST-05</a></div></div></details>
+<details class="entry observe" id="STORY-04" data-priority="P2" data-state="observe">
+<summary><span class="rank">P2</span><code>STORY-04</code><span class="subject">Желание продолжить маршрут</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>Программный маршрут можно продолжить. Мотивация и причины выхода неизвестны.</dd><dt>Дальнейшая проверка</dt><dd>Для первого прохождения нужен новый профиль. Собирать причины решения и долю продолжающих по веткам. Новых обязательных целей нет.</dd></dl>
+<div class="references"><a href="#STORY-04">Ссылка на STORY-04</a></div></div></details>
+<details class="entry checked" id="ST-03" data-priority="P3" data-state="checked">
+<summary><span class="rank">P3</span><code>ST-03</code><span class="subject">Метка незаконченной работы</span>
+<span class="status">Проверено в игре</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>В исходной сборке</dt><dd>Метка ручной работы исчезала после осмотра или первого скола.</dd><dt>Что изменилось</dt><dd>У многошаговой работы метка остаётся до её завершения, отмены либо смены цели. Проверены уход, перезапуск, возвращение и последнее действие на двух участках.</dd><dt>Граница проверки</dt><dd>Для встречи или одиночного чтения метка по-прежнему снимается после действия.</dd></dl>
+<div class="references"><a href="#ST-03">Ссылка на ST-03</a></div></div></details>
+<details class="entry observe" id="VA-03" data-priority="P3" data-state="observe">
+<summary><span class="rank">P3</span><code>VA-03</code><span class="subject">Звук камеры в контексте сцены</span>
+<span class="status">Нужны наблюдения</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>Пик контакта в записях микшера изменился с −28,00 до −10,88 dBFS.</dd><dt>Дальнейшая проверка</dt><dd>Уровень в кандидате сохранён. Готово <a href="audit-playtest/camera.html">слепое сравнение</a> при одинаковом усилении. Реакция слушателей ещё не собиралась.</dd></dl>
+<div class="references"><a href="#VA-03">Ссылка на VA-03</a></div></div></details>
+<details class="entry later" id="GP-05" data-priority="Идея" data-state="later">
+<summary><span class="rank">Идея</span><code>GP-05</code><span class="subject">Личные цели при повторной игре</span>
+<span class="status">Отложено</span><span class="cross" aria-hidden="true"></span></summary>
+<div class="body"><dl><dt>Что известно</dt><dd>Предложение для повторной смены.</dd><dt>Решение</dt><dd>Отложено до отдельного решения после выпуска. Карта, награды и условия новой партии сохранены.</dd></dl>
+<div class="references"><a href="#GP-05">Ссылка на GP-05</a></div></div></details>
+<!-- /entries --></section>
+<p id="none" hidden>Ничего не найдено. Измените запрос или сбросьте фильтры.</p>
+<div class="notes">
+<section><h2>За пределами реестра</h2><p>У № 500 техника могла добывать лёд за концом поезда. Во второй сборке рабочая зона ограничена последним вагоном. Длина заказа сохраняется для переноса машины обратно.</p><a href="measurements/audit/tail-panel.png">План и фактическая длина участка</a></section>
+<section><h2>Границы проверки</h2><p>Для испытаний использовали отдельные партии. В отчёте указано, какие тестовые файлы попали в обычный профиль на первых пробах и как прошёл повтор после предупреждения движка.</p><a href="../TESTING.md">Открыть подробный отчёт</a></section>
+</div>
+<details class="hash">
+<summary>Контрольные суммы ZIP · SHA-256<span class="cross" aria-hidden="true"></span></summary>
+<dl><!-- checksums --><dt>Windows x64</dt><dd><code>c679942b291510f417e6f2297537ab5bc5f706d9094af162732997a693f30d16</code></dd><dt>Mac</dt><dd><code>03a344cecdfa66979a7d763392477655cfa6d422bad7caa672de3ff95cab9513</code></dd><!-- /checksums --></dl>
+<p>Номер проекта сохранён на уровне 1.5.0. Сборку можно отличить по имени комплекта и суммам архивов. У неё свой профиль FrozenLine-Audit.</p>
+</details>
+</main>
+<footer><a href="../AUDIT.md">Реестр в Markdown</a><a href="measurements/audit/checks.json">Основная серия</a><a href="measurements/audit/supplement.json">Перенос и запуск</a><a href="measurements/audit/route.json">Прохождение</a><a href="measurements/audit/builds.json">Архивы</a></footer>
+<script>
+"use strict"
+const el = id => document.getElementById(id)
+const entries = [...document.querySelectorAll(".entry")]
+const normalize = text => text.toLowerCase().replaceAll("ё","е").replace(/[‐‑–—]/g,"-")
+const index = entries.map(e=>normalize(e.textContent))
+const visible = () => entries.filter(e=>!e.hidden)
+function updateLabel(){
+ const chosen = visible()
+ el("expand").disabled = chosen.length===0
+ el("expand").textContent=chosen.length && chosen.every(e=>e.open) ? "Свернуть все" : "Раскрыть все"
+}
+function filter(){
+ const words=normalize(el("query").value).trim().split(/\s+/)
+ entries.forEach((row,i)=>{
+  row.hidden=!( (!el("state").value || row.dataset.state===el("state").value)
+   && (!el("rank").value || row.dataset.priority===el("rank").value) && words.every(w=>index[i].includes(w)) )
+ })
+ const n=visible().length
+ el("count").textContent="Показано "+n+" из "+entries.length
+ el("none").hidden=n!==0
+ updateLabel()
+}
+function clearFilters(){
+ for(const id of ["query","rank","state"])el(id).value=""
+ filter()
+}
+function navigate(){
+ const row=el(location.hash.slice(1))
+ if (!row?.classList.contains("entry"))return
+ if(row.hidden)clearFilters()
+ row.open=true
+ row.querySelector("summary").focus({preventScroll:true})
+ row.scrollIntoView({block:"start"})
+}
+el("reset").onclick=()=>{clearFilters();el("query").focus()}
+el("expand").onclick=()=>{
+ const chosen=visible()
+ const open=chosen.some(row=>!row.open)
+ chosen.forEach(row=>row.open=open)
+ updateLabel()
+}
+entries.forEach(row=>row.addEventListener("toggle",updateLabel))
+for(const id of ["rank","state"])el(id).onchange=filter
+el("query").oninput=filter
+el("filters").hidden=false
+el("expand").hidden=false
+window.addEventListener("hashchange",navigate)
+document.addEventListener("click",event=>{
+ const link=event.target.closest('a[href^="#"]')
+ if(link && link.hash===location.hash){event.preventDefault();navigate()}
+})
+filter()
+navigate()
+</script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{
+  "duration": 352.87467,
+  "clock_sec": 352.866666666667,
+  "hz": 48000,
+  "peak": 11033,
+  "clipped": 0,
+  "entries": 57,
+  "different": 55,
+  "strongest": 0.04577,
+  "speech_frames": 0,
+  "effects_frames": 4658,
+  "caption_frames": 14609,
+  "camera_window_seconds": [
+    2.55,
+    3.05
+  ],
+  "peak_camera": [
+    {
+      "source": "1.5.0",
+      "peak": 1304,
+      "db": -28.003
+    },
+    {
+      "source": "stations-play",
+      "peak": 9369,
+      "db": -10.875
+    },
+    {
+      "source": "stations-audit",
+      "peak": 9368,
+      "db": -10.876
+    }
+  ]
+}

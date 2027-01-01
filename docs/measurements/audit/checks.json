@@ -1,0 +1,980 @@
+{
+  "build": "stations-audit-2",
+  "host": "Godot 4.8 stable 6b1d9928d на MacBook Air M4, Metal Mobile при отрисовке. На EXE испытаны ресурсы с помощью --main-pack. Нативной приёмки Windows нет.",
+  "source": "scripts/audit_regression.py",
+  "mac": {
+    "resources_sha256": "a353bbb8b60d56dc50986b2ce536bfa415456188986389bbc67537343ea2ca64",
+    "cut_write": [
+      {
+        "case": "normal",
+        "size": 217036,
+        "quota": 0,
+        "exit": 0,
+        "intact": true
+      },
+      {
+        "case": "half",
+        "size": 217036,
+        "quota": 108518,
+        "exit": 0,
+        "intact": true
+      },
+      {
+        "case": "last_block",
+        "size": 217036,
+        "quota": 214988,
+        "exit": 0,
+        "intact": true
+      },
+      {
+        "case": "last_byte",
+        "size": 217036,
+        "quota": 217035,
+        "exit": 0,
+        "intact": true
+      }
+    ],
+    "runs": {
+      "p1": [
+        {
+          "test": "save_schema",
+          "args": "cases",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_SCHEMA mode=cases checks=339 errors=0"
+        },
+        {
+          "test": "save_schema",
+          "args": "game",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_SCHEMA mode=game checks=5 errors=0"
+        },
+        {
+          "test": "save_schema",
+          "args": "reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_SCHEMA mode=reopen checks=3 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "auto",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=auto checks=15 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "close",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=close checks=18 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "reload",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=reload checks=2 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "discard",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=discard checks=19 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "cinematic",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=cinematic checks=21 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "home",
+          "window": "960x540",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=home checks=22 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "fail",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY fail checks=25 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "retry",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY retry checks=44 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "verify",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY verify checks=19 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "depart",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY depart checks=51 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "return",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY return checks=16 errors=0"
+        },
+        {
+          "test": "episode_pause",
+          "args": "write",
+          "window": "960x540",
+          "exit": 0,
+          "result": "EPISODE_PAUSE write checks=24 errors=0"
+        },
+        {
+          "test": "episode_pause",
+          "args": "reopen",
+          "window": "960x540",
+          "exit": 0,
+          "result": "EPISODE_PAUSE reopen checks=26 errors=0"
+        }
+      ],
+      "stations": [
+        {
+          "test": "relay_intake",
+          "args": "wait",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_INTAKE wait checks=11 errors=0"
+        },
+        {
+          "test": "relay_intake",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_INTAKE resume checks=11 errors=0"
+        },
+        {
+          "test": "relay_intake",
+          "args": "cases",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_INTAKE cases checks=30 errors=0"
+        },
+        {
+          "test": "relay_edge",
+          "args": "place",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_EDGE place checks=24 errors=0"
+        },
+        {
+          "test": "relay_edge",
+          "args": "reopen",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_EDGE reopen checks=17 errors=0"
+        },
+        {
+          "test": "halt_bookmarks",
+          "args": "write pins",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STATION_BOOKMARKS mode=960x540 resume=false checks=133 errors=0"
+        },
+        {
+          "test": "halt_bookmarks",
+          "args": "resume pins",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STATION_BOOKMARKS mode=960x540 resume=true checks=79 errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "BUS_NOTES resume=false input=26 checks=341 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "BUS_NOTES resume=true input=12 checks=218 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=false mode=(960, 540) visits=22 zoom=[1.66829586184425, 2.25219941348974] checks=955 errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=true mode=(960, 540) visits=0 zoom=[] checks=9 errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "BUS_NOTES resume=false input=26 checks=341 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "BUS_NOTES resume=true input=12 checks=218 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=false mode=(1280, 800) visits=22 zoom=[1.49451504290214, 2.01759530791789] checks=955 errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=true mode=(1280, 800) visits=0 zoom=[] checks=9 errors=0"
+        }
+      ],
+      "scenes": [
+        {
+          "test": "gate_memory",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "GATE_MEMORY baseline=false resume=false legacy=false frames=true checks=38 changed_words=0 errors=0"
+        },
+        {
+          "test": "gate_memory",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "GATE_MEMORY baseline=false resume=true legacy=false frames=true checks=18 changed_words=0 errors=0"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "still",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=false checks=30 errors=0 screens=7"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "still resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=true checks=15 errors=0 screens=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=false checks=34 errors=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "reopen",
+          "window": "960x540",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=true checks=15 errors=0"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=false checks=30 errors=0 screens=7"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=true checks=15 errors=0 screens=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=false checks=34 errors=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "reopen",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=true checks=15 errors=0"
+        },
+        {
+          "test": "audit_snow_exit",
+          "args": "кадр",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Снег · циклов 3, проверок 35, ошибок 0"
+        }
+      ],
+      "menus": [
+        {
+          "test": "menu_keys",
+          "args": "new",
+          "window": "960x540",
+          "exit": 0,
+          "result": "MENU_KEYS new · проверок 27 · нажатий 136 · ошибок 0"
+        },
+        {
+          "test": "menu_keys",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "MENU_KEYS resume · проверок 6 · нажатий 7 · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 18 проверок · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 10 проверок · ошибок 0"
+        },
+        {
+          "test": "menu_keys",
+          "args": "new",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "MENU_KEYS new · проверок 27 · нажатий 136 · ошибок 0"
+        },
+        {
+          "test": "menu_keys",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "MENU_KEYS resume · проверок 6 · нажатий 7 · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 18 проверок · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 10 проверок · ошибок 0"
+        },
+        {
+          "test": "large_hud",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Первая продажа · 960x540 · проверок 145 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Первая продажа · 960x540 · проверок 30 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Первая продажа · 1280x800 · проверок 145 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Первая продажа · 1280x800 · проверок 30 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "",
+          "window": "1920x1080",
+          "exit": 0,
+          "result": "Первая продажа · 1920x1080 · проверок 145 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "resume",
+          "window": "1920x1080",
+          "exit": 0,
+          "result": "Первая продажа · 1920x1080 · проверок 30 · успешно"
+        }
+      ],
+      "late": [
+        {
+          "test": "halt_lake_work_route",
+          "args": "regular visit",
+          "window": "headless",
+          "exit": 0,
+          "result": "Премий за вагоны 92, остановок 41. Весь заезд 177.467 с."
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "regular visit reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "Перезапуск regular · 500/500 · без новых выплат"
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "skip visit",
+          "window": "headless",
+          "exit": 0,
+          "result": "Премий за вагоны 92, остановок 41. Весь заезд 207.250 с."
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "skip visit reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "Перезапуск skip · 500/500 · без новых выплат"
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "local visit",
+          "window": "headless",
+          "exit": 0,
+          "result": "Премий за вагоны 92, остановок 17. Весь заезд 164.967 с."
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "local visit reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "Перезапуск local · 500/500 · без новых выплат"
+        }
+      ]
+    },
+    "processes": 66,
+    "warnings": 0,
+    "exit_errors": 0
+  },
+  "windows": {
+    "resources_sha256": "392aa49f08fcde3b8af6b28542965e8e79602f3cda54088e10c8da3758349c22",
+    "cut_write": [
+      {
+        "case": "normal",
+        "size": 217036,
+        "quota": 0,
+        "exit": 0,
+        "intact": true
+      },
+      {
+        "case": "half",
+        "size": 217036,
+        "quota": 108518,
+        "exit": 0,
+        "intact": true
+      },
+      {
+        "case": "last_block",
+        "size": 217036,
+        "quota": 214988,
+        "exit": 0,
+        "intact": true
+      },
+      {
+        "case": "last_byte",
+        "size": 217036,
+        "quota": 217035,
+        "exit": 0,
+        "intact": true
+      }
+    ],
+    "runs": {
+      "p1": [
+        {
+          "test": "save_schema",
+          "args": "cases",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_SCHEMA mode=cases checks=339 errors=0"
+        },
+        {
+          "test": "save_schema",
+          "args": "game",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_SCHEMA mode=game checks=5 errors=0"
+        },
+        {
+          "test": "save_schema",
+          "args": "reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_SCHEMA mode=reopen checks=3 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "auto",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=auto checks=15 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "close",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=close checks=18 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "reload",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=reload checks=2 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "discard",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=discard checks=19 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "cinematic",
+          "window": "headless",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=cinematic checks=21 errors=0"
+        },
+        {
+          "test": "save_failure",
+          "args": "home",
+          "window": "960x540",
+          "exit": 0,
+          "result": "SAVE_FAILURE mode=home checks=22 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "fail",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY fail checks=25 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "retry",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY retry checks=44 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "verify",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY verify checks=19 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "depart",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY depart checks=51 errors=0"
+        },
+        {
+          "test": "audit_recovery",
+          "args": "return",
+          "window": "headless",
+          "exit": 0,
+          "result": "AUDIT_RECOVERY return checks=16 errors=0"
+        },
+        {
+          "test": "episode_pause",
+          "args": "write",
+          "window": "960x540",
+          "exit": 0,
+          "result": "EPISODE_PAUSE write checks=24 errors=0"
+        },
+        {
+          "test": "episode_pause",
+          "args": "reopen",
+          "window": "960x540",
+          "exit": 0,
+          "result": "EPISODE_PAUSE reopen checks=26 errors=0"
+        }
+      ],
+      "stations": [
+        {
+          "test": "relay_intake",
+          "args": "wait",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_INTAKE wait checks=11 errors=0"
+        },
+        {
+          "test": "relay_intake",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_INTAKE resume checks=11 errors=0"
+        },
+        {
+          "test": "relay_intake",
+          "args": "cases",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_INTAKE cases checks=30 errors=0"
+        },
+        {
+          "test": "relay_edge",
+          "args": "place",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_EDGE place checks=24 errors=0"
+        },
+        {
+          "test": "relay_edge",
+          "args": "reopen",
+          "window": "960x540",
+          "exit": 0,
+          "result": "RELAY_EDGE reopen checks=17 errors=0"
+        },
+        {
+          "test": "halt_bookmarks",
+          "args": "write pins",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STATION_BOOKMARKS mode=960x540 resume=false checks=133 errors=0"
+        },
+        {
+          "test": "halt_bookmarks",
+          "args": "resume pins",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STATION_BOOKMARKS mode=960x540 resume=true checks=79 errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "BUS_NOTES resume=false input=26 checks=341 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "BUS_NOTES resume=true input=12 checks=218 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=false mode=(960, 540) visits=22 zoom=[1.66829586184425, 2.25219941348974] checks=955 errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=true mode=(960, 540) visits=0 zoom=[] checks=9 errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "BUS_NOTES resume=false input=26 checks=341 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "halt_bus_notes",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "BUS_NOTES resume=true input=12 checks=218 setup_errors=0 note_errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=false mode=(1280, 800) visits=22 zoom=[1.49451504290214, 2.01759530791789] checks=955 errors=0"
+        },
+        {
+          "test": "read_instruments",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "READ_INSTRUMENTS resume=true mode=(1280, 800) visits=0 zoom=[] checks=9 errors=0"
+        }
+      ],
+      "scenes": [
+        {
+          "test": "gate_memory",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "GATE_MEMORY baseline=false resume=false legacy=false frames=true checks=38 changed_words=0 errors=0"
+        },
+        {
+          "test": "gate_memory",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "GATE_MEMORY baseline=false resume=true legacy=false frames=true checks=18 changed_words=0 errors=0"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "still",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=false checks=30 errors=0 screens=7"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "still resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=true checks=15 errors=0 screens=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=false checks=34 errors=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "reopen",
+          "window": "960x540",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=true checks=15 errors=0"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=false checks=30 errors=0 screens=7"
+        },
+        {
+          "test": "audit_story_pause",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "STORY_PAUSE base=false resume=true checks=15 errors=0 screens=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=false checks=34 errors=0"
+        },
+        {
+          "test": "audit_gate_picture",
+          "args": "reopen",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "AUDIT_GATE_PICTURE baseline=false reopen=true checks=15 errors=0"
+        },
+        {
+          "test": "audit_snow_exit",
+          "args": "кадр",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Снег · циклов 3, проверок 35, ошибок 0"
+        }
+      ],
+      "menus": [
+        {
+          "test": "menu_keys",
+          "args": "new",
+          "window": "960x540",
+          "exit": 0,
+          "result": "MENU_KEYS new · проверок 27 · нажатий 136 · ошибок 0"
+        },
+        {
+          "test": "menu_keys",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "MENU_KEYS resume · проверок 6 · нажатий 7 · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 18 проверок · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 10 проверок · ошибок 0"
+        },
+        {
+          "test": "menu_keys",
+          "args": "new",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "MENU_KEYS new · проверок 27 · нажатий 135 · ошибок 0"
+        },
+        {
+          "test": "menu_keys",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "MENU_KEYS resume · проверок 6 · нажатий 7 · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 18 проверок · ошибок 0"
+        },
+        {
+          "test": "audit_pack_goals",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Цели в рюкзаке · 10 проверок · ошибок 0"
+        },
+        {
+          "test": "large_hud",
+          "args": "",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Первая продажа · 960x540 · проверок 145 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "resume",
+          "window": "960x540",
+          "exit": 0,
+          "result": "Первая продажа · 960x540 · проверок 30 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Первая продажа · 1280x800 · проверок 145 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "resume",
+          "window": "1280x800",
+          "exit": 0,
+          "result": "Первая продажа · 1280x800 · проверок 30 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "",
+          "window": "1920x1080",
+          "exit": 0,
+          "result": "Первая продажа · 1920x1080 · проверок 145 · успешно"
+        },
+        {
+          "test": "large_hud",
+          "args": "resume",
+          "window": "1920x1080",
+          "exit": 0,
+          "result": "Первая продажа · 1920x1080 · проверок 30 · успешно"
+        }
+      ],
+      "late": [
+        {
+          "test": "halt_lake_work_route",
+          "args": "regular visit",
+          "window": "headless",
+          "exit": 0,
+          "result": "Премий за вагоны 92, остановок 41. Весь заезд 177.483 с."
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "regular visit reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "Перезапуск regular · 500/500 · без новых выплат"
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "skip visit",
+          "window": "headless",
+          "exit": 0,
+          "result": "Премий за вагоны 92, остановок 41. Весь заезд 207.183 с."
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "skip visit reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "Перезапуск skip · 500/500 · без новых выплат"
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "local visit",
+          "window": "headless",
+          "exit": 0,
+          "result": "Премий за вагоны 92, остановок 17. Весь заезд 164.867 с."
+        },
+        {
+          "test": "halt_lake_work_route",
+          "args": "local visit reopen",
+          "window": "headless",
+          "exit": 0,
+          "result": "Перезапуск local · 500/500 · без новых выплат"
+        }
+      ]
+    },
+    "processes": 66,
+    "warnings": 0,
+    "exit_errors": 0
+  },
+  "wall_clock_save_failure": {
+    "seconds": 165.42677483300213,
+    "game_times": [
+      0.01666666666667,
+      30.0333333333329,
+      60.0499999999979,
+      90.0666666666628,
+      120.083333333328,
+      131.016666666663
+    ]
+  }
+}

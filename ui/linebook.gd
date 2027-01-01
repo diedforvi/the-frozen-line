@@ -1131,7 +1131,7 @@ func _dispatch_office(x:float,y:float) -> void:
 	net.index()
 	for s in run.d.stations:
 		kg+=S.weight(s.stock)
-		if s.active and (s.phase=="blocked" or (s.kind<2 and not net.can_receive(s)) or (s.kind==2 and S.weight(s.stock)>.000001 and not net.can_receive(net.addresses.get(s.to,{})))):blocked+=1
+		if s.active and (s.phase in ["blocked","await_capacity"] or (s.kind<2 and not net.can_receive(s)) or (s.kind==2 and S.weight(s.stock)>.000001 and not net.can_receive(net.addresses.get(s.to,{})))):blocked+=1
 	right(x+253.,y+43.,253.,C.mass(kg)+"    ·    Ждут %d"%blocked,16,AMBER if blocked else BRASS,heavy)
 	for k in range(6):
 		var n:=0

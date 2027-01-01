@@ -17,10 +17,11 @@ var pool:=[]
 var frame:Mesh
 var slide:Mesh
 var plume:Mesh
+var mirrors:Mesh
 var lamps:=[]
 
-static func nearby(z:float)->bool:
-	for lane in T.SECTORS:
+static func nearby(z:float,d:Dictionary={})->bool:
+	for lane in T.sectors(d):
 		if z<T.seam(lane[0])+135. and z>T.seam(lane[1]-1)-135.:return true
 	return false
 
@@ -49,6 +50,12 @@ func _models()->void:
 	for x in [6.58,9.64]:
 		g.box(Vector3(x,7.23,.0),Vector3(.44,.8,.42),PLATE)
 	frame=g.finish()
+	# Парные отражатели по краям табло видны в обоих направлениях.
+	g=G.new()
+	for x in [6.58,9.64]:
+		for h in [8.14,8.65]:
+			g.box(Vector3(x,h,.0),Vector3(.34,.34,.23),Color("#8fe3ff"),Basis(Vector3.BACK,PI/4.))
+	mirrors=g.finish(G.material(true))
 	for shade in [GO,WAIT,RUN,Color("#525e56")]:
 		g=G.new()
 		for x in [6.58,9.64]:
@@ -72,6 +79,7 @@ func _make()->Dictionary:
 	var post:=Node3D.new()
 	add_child(post)
 	G.instance(post,frame,Vector3.ZERO,false)
+	var optics:=G.instance(post,mirrors,Vector3.ZERO,false)
 	var indicator:=G.instance(post,lamps[0],Vector3.ZERO,false)
 	var signs:=[]
 	var arms:=[]
@@ -83,15 +91,15 @@ func _make()->Dictionary:
 		var bar:=G.instance(post,slide,Vector3.ZERO,false)
 		arms.append(bar)
 		pipes.append(G.instance(bar,plume,Vector3.ZERO,false))
-	return {"body":post,"arms":arms,"steam":pipes,"labels":signs,"indicator":indicator,"base":-1,"stowed":.0,"last_distance":1.1,"active":false}
+	return {"body":post,"arms":arms,"steam":pipes,"labels":signs,"indicator":indicator,"optics":optics,"base":-1,"stowed":.0,"last_distance":1.1,"active":false}
 
 func sync(d:Dictionary,p:Vector3)->void:
-	visible=nearby(p.z)
+	visible=nearby(p.z,d)
 	if not visible:return
 	if not frame:_models()
 	var count:=0
 	var a:Dictionary=d.tandem
-	for lane in T.SECTORS:
+	for lane in T.sectors(d):
 		if p.z>T.seam(lane[0])+131. or p.z<T.seam(lane[1]-1)-131.:continue
 		for i in range(lane[0],lane[1],2):
 			var z:=T.seam(i)
@@ -103,6 +111,7 @@ func sync(d:Dictionary,p:Vector3)->void:
 			if mount.base!=i:
 				mount.body.position.z=z
 				mount.base=i
+				mount.optics.visible=T.lit(i)
 				mount.stowed=-10.
 				mount.active=false
 				for sign_text in mount.labels:sign_text.text="%03d + %03d"%[i+1,i+2]

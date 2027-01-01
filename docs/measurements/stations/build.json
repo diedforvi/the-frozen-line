@@ -1,0 +1,402 @@
+{
+  "сборка": "stations-play, локально на основе 1.5.0",
+  "экспорты": {
+    "FrozenLine-stations-play-Windows-x64.zip": {
+      "байт": 150789571,
+      "sha256": "fb6344a9d1b716289481eddfca6ec0a0174e72285184d5133256ef2973d99bf5"
+    },
+    "FrozenLine-stations-play-macOS.zip": {
+      "байт": 171045486,
+      "sha256": "47f02886855874c5c276472d5aa47072bc87d820642f92cde5b4b22c10cf273e"
+    }
+  },
+  "эталон без изменений": {
+    "FrozenLine-1.5.0-Source.zip": {
+      "байт": 598720023,
+      "sha256": "19687f0346a378b6cd1af1c9f403f62e2d00ba93ff9c730a30e877b052dd908b"
+    },
+    "FrozenLine-1.5.0-Windows-x64.zip": {
+      "байт": 136494664,
+      "sha256": "37d9675418428c84f315f96989d99eabf9d1055811b0327f8fb93479b64695fb"
+    },
+    "FrozenLine-1.5.0-macOS.zip": {
+      "байт": 156750426,
+      "sha256": "551c833304b4e73e7edd066286367446f052102fb02992450daa2dd6b1ea84a2"
+    }
+  },
+  "профиль пробных сборок": "FrozenLine-Stations",
+  "условия": "macOS на Apple M4. Запуск приложения для Mac в окне, Windows x64 через Wine без отрисовки. Игровые сценарии подключали данные пакетов через --main-pack в Godot для Mac. Звук через Dummy.",
+  "состав": {
+    "платформ": 2,
+    "ресурсов в каждом пакете": 1278,
+    "аудиозаписей речи": 0,
+    "готовых партий": 0
+  },
+  "переход с 1.5.0 на каждую платформу": {
+    "тестовых партий": 9,
+    "проверок по этапам": [
+      136,
+      647,
+      659
+    ],
+    "файлов в исходном каталоге без изменений": 10
+  },
+  "маршрут из рабочей копии": {
+    "состояние": {
+      "version": "4.8-stable (official)",
+      "won": true,
+      "ride": true,
+      "chapter_complete": true,
+      "chapter_jumps": 0,
+      "loads": 25,
+      "checked_sorts": 4434,
+      "max_error": 9.22009348869324e-08,
+      "water_error": 2.23517417907715e-08
+    },
+    "путь по игровому времени, с": 5023.43333334438,
+    "все участки с оборудованием": 24,
+    "премии": 500,
+    "взаимодействия во дворах": 20,
+    "участки с новым оборудованием": [
+      [
+        423,
+        431,
+        460373.91643637,
+        13.0166666666667,
+        9
+      ],
+      [
+        456,
+        460,
+        220906.830146182,
+        7.46666666666667,
+        5
+      ],
+      [
+        463,
+        468,
+        353363.743896846,
+        7.13333333333333,
+        6
+      ],
+      [
+        482,
+        485,
+        156930.979925469,
+        5.15,
+        4
+      ]
+    ],
+    "дела": 8,
+    "повторный вход": {
+      "изменение добычи, кг": 0,
+      "изменение счёта, ₽": 0,
+      "жителей": 44,
+      "дел завершено": 8
+    }
+  },
+  "маршрут из пакета Windows": {
+    "состояние": {
+      "version": "4.8-stable (official)",
+      "won": true,
+      "ride": true,
+      "chapter_complete": true,
+      "chapter_jumps": 0,
+      "loads": 25,
+      "checked_sorts": 4434,
+      "max_error": 9.03382897377014e-08,
+      "water_error": 4.4703483581543e-08
+    },
+    "путь по игровому времени, с": 5024.76666667769,
+    "все участки с оборудованием": 24,
+    "премии": 500,
+    "взаимодействия во дворах": 20,
+    "участки с новым оборудованием": [
+      [
+        423,
+        431,
+        460373.91643637,
+        13.0166666666667,
+        9
+      ],
+      [
+        456,
+        460,
+        220906.830146182,
+        7.46666666666667,
+        5
+      ],
+      [
+        463,
+        468,
+        353363.743896846,
+        7.13333333333333,
+        6
+      ],
+      [
+        482,
+        485,
+        156930.979925469,
+        5.15,
+        4
+      ]
+    ],
+    "дела": 8,
+    "повторный вход": {
+      "изменение добычи, кг": 0,
+      "изменение счёта, ₽": 0,
+      "жителей": 44,
+      "дел завершено": 8
+    }
+  },
+  "сценарии последнего полного рейса из рабочей копии": [
+    "halt_journey drills",
+    "expedition mixedPlayChapter 9 1.22",
+    "halt_journey mixedPlayChapter tactics duet forks",
+    "halt_journey reopen",
+    "dockets",
+    "line_retake",
+    "line_safety",
+    "halt_interruption leave",
+    "halt_interruption return",
+    "line_posts",
+    "field_pilot_lanes"
+  ],
+  "дополнительные проверки из рабочей копии": {
+    "field9": [
+      "halt_clearance",
+      "halt_clearance resume",
+      "halt_ledger",
+      "halt_ledger resume",
+      "iney_conversation write",
+      "iney_conversation resume",
+      "iney_conversation bounds",
+      "halt_neighbours",
+      "halt_neighbours resume",
+      "halt_conversation",
+      "halt_conversation resume",
+      "halt_ledger",
+      "halt_ledger resume",
+      "halt_archive",
+      "halt_archive resume",
+      "yard_listen logic",
+      "caption_fit",
+      "wharf_sale",
+      "wharf_sale resume",
+      "halt_book",
+      "halt_book resume",
+      "halt_draisine",
+      "halt_draisine resume",
+      "station_talk",
+      "halts_run",
+      "halts_run resume",
+      "halt_spur",
+      "halt_spur resume",
+      "halt_land",
+      "halt_land resume",
+      "halt_talk",
+      "halt_guidance",
+      "halt_guidance resume",
+      "halt_arrival",
+      "halt_returns",
+      "halt_returns resume",
+      "pack_contacts verify",
+      "pack_beds verify",
+      "halt_people"
+    ],
+    "terrain9": [
+      "halt_land",
+      "halt_land reopen"
+    ],
+    "ready_story9": [
+      "station_trip",
+      "station_return",
+      "line_offer",
+      "line_offer custom",
+      "chapter_guard",
+      "chapter_flow",
+      "chapter_pickup",
+      "chapter_world",
+      "line_branch"
+    ],
+    "full_road9": [
+      "tutorial",
+      "tutorial repeat",
+      "novice",
+      "field_trip 1",
+      "field_door",
+      "first_light",
+      "first_light full",
+      "relay_puzzle",
+      "loading",
+      "receipt",
+      "wharf_sale loading"
+    ]
+  },
+  "микшер пакета Mac": {
+    "entries": 57,
+    "different": 55,
+    "hz": 48000,
+    "duration": 352.87467,
+    "clock_sec": 352.866666666667,
+    "peak": 11033,
+    "clipped": 0,
+    "median_offset": 3.71,
+    "max_absolute_ms": 138.73,
+    "weakest": -0.03607,
+    "strongest": 0.04577,
+    "silent": true
+  },
+  "прогулка": {
+    "проверки создания": 30,
+    "второй процесс с окном": 47,
+    "продолжение на копии без окна": [
+      19,
+      17
+    ],
+    "изменён маршрут": "03"
+  },
+  "закрытие окна на Mac": {
+    "комментарий": "В начале были задержки. При одновременных прогонах контрольный запуск из ZIP по лимиту кадров и один запрос выхода другой копии не завершились. Стенд остановил эти процессы. В последующей серии все запросы прошли. Причина задержек не установлена.",
+    "системный запрос до задержки, с": 1.4449,
+    "повторные системные запросы, с": [
+      0.3623,
+      0.3016,
+      0.307,
+      0.3658,
+      0.3268,
+      0.3761,
+      0.343,
+      0.3331,
+      0.3794
+    ],
+    "системные запросы во время двух безоконных прогонов, с": [
+      0.3062,
+      0.2534,
+      0.3121
+    ],
+    "столбцы выходов по лимиту": [
+      "пустой кэш при старте",
+      "включено сведение",
+      "шаг времени",
+      "общее время запуска и выхода, с",
+      "строк Shader cache miss"
+    ],
+    "повторные пуски из ZIP с лимитом 180 кадров": [
+      [
+        true,
+        false,
+        "обычный",
+        5.48,
+        55
+      ],
+      [
+        false,
+        false,
+        "обычный",
+        4.54,
+        0
+      ],
+      [
+        true,
+        true,
+        "обычный",
+        5.59,
+        55
+      ],
+      [
+        false,
+        true,
+        "обычный",
+        4.66,
+        0
+      ],
+      [
+        true,
+        false,
+        "обычный",
+        5.51,
+        55
+      ],
+      [
+        false,
+        false,
+        "обычный",
+        5.02,
+        0
+      ],
+      [
+        true,
+        true,
+        "ограничение 60",
+        5.17,
+        55
+      ],
+      [
+        false,
+        true,
+        "ограничение 60",
+        4.47,
+        0
+      ],
+      [
+        true,
+        false,
+        "фиксированный",
+        4.89,
+        55
+      ],
+      [
+        false,
+        false,
+        "фиксированный",
+        4.38,
+        0
+      ],
+      [
+        true,
+        true,
+        "обычный",
+        5.1,
+        55
+      ],
+      [
+        false,
+        true,
+        "обычный",
+        4.5,
+        0
+      ]
+    ],
+    "из ZIP с тем же лимитом во время двух безоконных прогонов": [
+      [
+        true,
+        false,
+        "обычный",
+        5.18,
+        55
+      ],
+      [
+        false,
+        false,
+        "обычный",
+        4.61,
+        0
+      ],
+      [
+        true,
+        true,
+        "обычный",
+        5.35,
+        55
+      ],
+      [
+        false,
+        true,
+        "обычный",
+        4.7,
+        0
+      ]
+    ]
+  }
+}

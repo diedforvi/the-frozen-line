@@ -185,6 +185,15 @@ func form(id:int,kind:int,i:int,point:Vector3,normal:Vector3,direction:Vector3,a
 func strike(route,hit:Dictionary,direction:Vector3,alternate:bool) -> float:
 	reflected=.0
 	special={}
+	if is_instance_valid(hit.get("collider")) and hit.collider.has_meta("yard_ice"):
+		var halt=route.land.halt
+		if not halt or hit.collider.collision_layer!=2:return .0
+		special=halt.chip(hit.collider)
+		if special.is_empty():return .0
+		streak=1
+		idle=.0
+		last_point=hit.position
+		return special.amount
 	if alternate and _technique and not _technique.selected.is_empty():
 		special=_technique.resolve(route,hit,direction)
 		if special.is_empty():return .0

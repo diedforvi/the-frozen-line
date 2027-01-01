@@ -25,6 +25,7 @@ func _work_action(act:String,data:Variant)->bool:
 			run.d.assignment=-1 if run.d.assignment==data else data
 			if run.d.assignment>=0:
 				run.d.chapter.resume_order=-1
+				game.route.local.clear_guide()
 				game.close_menu()
 		"order_install":
 			if data==3 and game.fleet.pilot.shift_active():return true

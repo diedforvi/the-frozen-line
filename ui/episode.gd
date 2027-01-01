@@ -10,7 +10,12 @@ const Airlog=preload("res://story/channel.gd")
 var case_index:=0
 var call_page:=-1
 var caption_area:=Rect2()
+var radio_side:=0
 var link_panel:=preload("res://ui/dispatcher.gd").new()
+var film_table:=preload("res://ui/line_table.gd").new()
+var film_no:=-1
+var film_time:=.0
+var film_running:=false
 var focus_area:=Rect2()
 
 func _formatted(t:float)->String:
@@ -33,34 +38,58 @@ func _break_at(words:String,limit:float,sz:int)->Array:
 			first=part
 			second=words.substr(j+1)
 			ideal=score
-	return [first,second] if not first.is_empty() else [words]
+	if first!="":return [first,second]
+	# Крупная надпись у рации иногда требует третьей строки.
+	var parts:=[]
+	var phrase:=""
+	for word in words.split(" "):
+		if phrase!="" and length(phrase+" "+word,sz,heavy)>limit:
+			parts.append(phrase)
+			phrase=""
+		phrase+=(" " if phrase!="" else "")+word
+	parts.append(phrase)
+	return parts
 
-func _words(row:Array,mid:float,bottom:float,wide:float,voiceover:=false)->void:
+func _words(row:Array,mid:float,bottom:float,wide:float,voiceover:=false,ambient:=false)->void:
 	caption_area=Rect2()
 	if row.is_empty():return
-	var sz:=18 if voiceover else 24
+	if voiceover and (radio_side!=0 or ramp_screen.y>=bottom-235.):
+		wide=minf(wide,center.x-120.)
+	var zoom:float=prefs.opts.caption_scale
+	var sz:=roundi((19. if ambient else (21. if voiceover else 25.))*zoom)
+	var tag_size:=roundi(16.*zoom)
 	var label:String=row[2].to_upper()
-	if label.begins_with("ПАВЕЛ") and row.size()==4:label="ПАВЕЛ КОРНЕЕВ   /   РАСШИФРОВКА"
 	var phrases:=_break_at(row[3],wide-52.,sz)
-	var ht:=25. if voiceover else 32.
-	var w:=maxf(191.,length(label,15,heavy)+66.)
+	var ht:=ceilf(sz*1.29)
+	var inset:=28. if voiceover else 0.
+	var w:=maxf(191.,length(label,tag_size,heavy)+inset+47.)
 	for phrase in phrases:w=maxf(w,length(phrase,sz,heavy)+50.)
 	w=minf(w,wide)
-	var h:=12.+ht*phrases.size()+32.
+	var h:=28.+ht*phrases.size()+tag_size
 	var x:=mid-w*.5
 	var y:=bottom-h
+	if voiceover:
+		# Сдвигаем строку к краю, когда под ней оказался маркер льда.
+		# Пока игрок ведёт прицел, удерживаем сторону до конца реплики.
+		x=_radio_x(x,y,w,bottom)
 	caption_area=Rect2(x,y,w,h)
 	panel(x,y,w,h,LABEL,10)
 	var tone:=Road.AMBER if voiceover else (AMBER if label.begins_with("ИЛЬЯ") else BRASS)
-	var stripe:=x+21.
-	if voiceover:
-		for j in 5:
-			var half:=2.+fposmod(5.*sin(clock*6.+1.72*j),4.)
-			draw_line(Vector2(stripe+j*4.,y+20.-half),Vector2(stripe+j*4.,y+20.+half),tone,2.)
-		stripe+=28.
-	txt(stripe,y+25.,label,15,tone,heavy,w-40.)
+	var baseline:=y+10.+tag_size
+	if voiceover:hatch(x+20.,baseline-13.,3,tone,4.,12.)
+	txt(x+21.+inset,baseline,label,tag_size,tone,heavy,w-40.-inset)
 	for j in phrases.size():
-		txt(x+21.,y+24.+(j+1)*ht,phrases[j],sz,LETTER,heavy,w-40.)
+		txt(x+21.,baseline+ht*(j+1),phrases[j],sz,LETTER,heavy,w-40.)
+
+func _radio_x(x:float,y:float,w:float,bottom:float)->float:
+	var left:=28.
+	var right_side:=size.x-w-28.
+	if ramp_screen.y>=y-22. and ramp_screen.y<=bottom+22.:
+		if radio_side==0 and ramp_screen.x>=x-70. and ramp_screen.x<=x+w+70.:
+			radio_side=-1 if ramp_screen.x>=center.x else 1
+		elif radio_side<0 and ramp_screen.x<=left+w+70.:radio_side=1
+		elif radio_side>0 and ramp_screen.x>=right_side-70.:radio_side=-1
+	return left if radio_side<0 else (right_side if radio_side>0 else x)
 
 func _time_card(director)->void:
 	var name_tag:String=director.shot
@@ -90,7 +119,7 @@ func _time_card(director)->void:
 func _take_pause(m)->void:
 	panel(.0,.0,size.x,size.y,Color("#060f10b5"),0)
 	var x:=center.x-249.
-	var y:=center.y-244.
+	var y:=center.y-244.-(77. if not m.caption.is_empty() else .0)
 	panel(x,y,498.,488.,DARK,18,LINE)
 	hatch(x+30.,y+27.,7,AMBER,4.,12.)
 	txt(x+95.,y+39.,"ВОЗВРАТ К СЦЕНЕ" if m.loaded else "ПАУЗА    /    ПРОВОЖАЮЩИЕ",15,SILVER,heavy)
@@ -145,7 +174,9 @@ func _movie()->void:
 			middle(area.position.x,cy+6.,bw,hint,16,SHINE if over else SUB,heavy)
 			if m.skip_age>0.:bar(area.position.x+20.,cy+13.,bw-40.,m.skip_age/.52,BRASS,3.)
 		if m.f.replay and m.shot!="boxes":middle(.0,cy+6.,size.x,"Повтор   ·   "+_formatted(m.elapsed+m.now),16,BRASS,heavy)
-	else:_take_pause(m)
+	else:
+		_take_pause(m)
+		_words(m.caption,center.x,size.y-25.,minf(982.,size.x*.75))
 	if m.saved!=.0:
 		middle(.0,stripe*.5+6.,size.x,"Сцена сохранена" if m.saved>0. else "Не удалось сохранить",16,LIGHT if m.saved>0. else WARN,heavy)
 
@@ -234,6 +265,28 @@ func _open_case(focus:int)->void:
 	var count:=_case_pages().size()
 	case_index=clampi(focus,0,count-1) if focus>=0 else count-1
 
+func _film_select(j:int)->void:
+	if page!="casebook" or not run.d.chapter.panel or j<0 or j>=run.d.chapter.line.posts.size():return
+	game.chapter.stop_readback()
+	call_page=-3
+	film_no=j
+	film_running=prefs.opts.motion
+	film_time=.0 if film_running else 8.
+	buttons.clear()
+
+func _film_toggle()->void:
+	if page!="casebook" or call_page!=-3:return
+	if film_time>=8.:film_time=.0
+	film_running=not film_running
+
+func _film_desk(x:float,y:float,a:Dictionary)->void:
+	film_table.contact_strip(self,a,film_no,film_time,Vector2(x+23.,y+11.))
+	var status:="Повторить" if film_time>=8. else ("Пауза" if film_running else "Продолжить")
+	btn(x+24.,y+552.,182.,50.,"←   Предыдущая","case_film",film_no-1,"" if film_no>0 else "muted",16)
+	btn(x+214.,y+552.,188.,50.,status,"case_toggle",null,"focus",17)
+	btn(x+410.,y+552.,177.,50.,"Следующая   →","case_film",film_no+1,"" if film_no+1<a.posts.size() else "muted",16)
+	btn(x+615.,y+552.,204.,50.,"К записям","case_air",-1,"",16)
+
 func _casebook()->void:
 	var rows:=_case_pages()
 	var v:Dictionary=run.d.chapter
@@ -298,6 +351,10 @@ func _casebook()->void:
 		btn(x+20.,y+544.,383.,49.,back,"case_return",null,"",17)
 	x+=445.
 	_paper(x,y,843.,624.,false)
+	var count:int=v.line.posts.size() if v.panel else 0
+	if call_page==-3 and film_no>=0 and film_no<count:
+		_film_desk(x,y,v.line)
+		return
 	hatch(x+41.,y+35.,7,PATINA,5.,15.)
 	if not v.trace.is_empty() or v.panel:
 		btn(x+632.,y+23.,172.,46.,"Улики" if call_page!=-2 else "К делу Ильи","case_air",-2 if call_page!=-2 else -1,"",16)
@@ -309,7 +366,8 @@ func _casebook()->void:
 	if call_page==-2:
 		_evidence_sheet(x,y)
 		return
-	txt(x+130.,y+50.,"И. СЕРОВ      /      ПОЛЕВЫЕ ЗАПИСИ",15,PATINA,heavy)
+	if count>0:btn(x+125.,y+23.,292.,46.,"Плёнки    ·    оцифровано %d из 27"%count,"case_film",count-1,"",16)
+	else:txt(x+130.,y+50.,"И. СЕРОВ      /      ПОЛЕВЫЕ ЗАПИСИ",15,PATINA,heavy)
 	_art_stamp(Vector2(x+695.,y+125.),idx)
 	txt(x+40.,y+113.,chosen[0],32,INK,title,597.)
 	txt(x+41.,y+156.,chosen[1],16,PATINA,heavy)
@@ -318,7 +376,11 @@ func _casebook()->void:
 	for j in range(2,5):
 		at=lines(x+43.,at,chosen[j],742.,20,INK,28.,body)+15.
 	rule(x+42.,y+517.,759.,Color(PATINA,.45))
-	if played:
+	if played and idx==0 and count>=5:
+		btn(x+41.,y+541.,232.,55.,"Смотреть сцену" if clip in v.skipped else "Пересмотреть сцену","watch",clip,"",17)
+		btn(x+284.,y+541.,281.,55.,"Записка с пятой коробки","case_note",null,"",17)
+		btn(x+576.,y+541.,223.,55.,"Последние 8 секунд","case_film",4,"",17)
+	elif played:
 		btn(x+41.,y+541.,350.,55.,"Смотреть сцену" if clip in v.skipped else "Пересмотреть сцену","watch",clip,"",19)
 		txt(x+414.,y+575.,_formatted(Cuts.length_of(clip)),18,PATINA,heavy)
 		if idx==0:btn(x+495.,y+541.,290.,55.,"Записка с пятой коробки","case_note",null,"",17)
@@ -388,29 +450,46 @@ func _help_strip(x:float,y:float,idx:int,v:Dictionary)->void:
 	lines(left,y+568.,question,518.,17,INK,23.,heavy)
 	btn(x+(41. if direct else 580.),y+542.,222.,53.,label,"case_hide" if direct else "case_answer",idx,"",17)
 
+# Весь разговор помещается над ползунком времени. Сначала убираем
+# пустое место между блоками, лишь затем уменьшаем шрифт при необходимости.
+func _transcript_layout(text:Array)->Dictionary:
+	var zoom:float=prefs.opts.caption_scale
+	var sz:=roundi(20.*zoom)
+	var tag:=roundi(15.*zoom)
+	while true:
+		var step:=ceilf(sz*1.22)
+		var total:=0
+		for row in text:total+=paragraph(row[3],730.,sz).size()
+		var height:float=(total-text.size())*step+text.size()*(sz+5.)+sz*.34
+		var gap:=minf(43.,(332.-height)/maxi(1,text.size()-1))
+		if gap>=tag+10. or sz<=20:
+			return {"font":sz,"tag":tag,"step":step,"gap":gap,"last":height+gap*(text.size()-1)}
+		sz-=1
+	return {}
+
 func _transcript(x:float,y:float,archive:Array)->void:
 	var k:=clampi(call_page,0,archive.size()-1)
 	var tag:String=archive[k]
 	var text:Array=Airlog.LINES[tag]
 	var playing:bool=game.chapter.readback==tag
 	var duration:float=text[-1][1]
-	var voiced:=text.any(func(a):return a.size()>=5)
+	var layout:=_transcript_layout(text)
 	txt(x+130.,y+50.,"РАЦИЯ    /    УЧАСТОК «ИНЕЙ»",15,PATINA,heavy)
 	txt(x+40.,y+114.,Airlog.TITLE[tag],31,INK,title,636.)
 	right(x+628.,y+107.,167.,"%02d   /   %02d"%[k+1,archive.size()],17,PATINA,heavy)
 	rule(x+42.,y+139.,759.,Color(PATINA,.4))
-	var at:=y+180.
+	var at:=y+174.
 	for row in text:
 		var phase:bool=playing and game.chapter.listen_at>=row[0] and game.chapter.listen_at<=row[1]
-		if phase:draw_rect(Rect2(x+29.,at-13.,4.,49.),PATINA)
-		txt(x+44.,at,str(row[2]).to_upper(),15,PATINA,heavy)
-		at=lines(x+44.,at+28.,row[3],730.,20,INK,26.,heavy if phase else body)+34.
+		var top:float=at-layout.tag
+		txt(x+44.,at,str(row[2]).to_upper(),layout.tag,PATINA,heavy)
+		at=lines(x+44.,at+layout.font+5.,row[3],730.,layout.font,INK,layout.step,body)-layout.step
+		if phase:draw_rect(Rect2(x+29.,top,4.,at+8.-top),PATINA)
+		at+=layout.gap
 	rule(x+42.,y+518.,759.,Color(PATINA,.39))
-	if voiced:
-		btn(x+41.,y+541.,242.,55.,"Остановить" if playing else "Прослушать","case_listen",tag,"",18)
-		txt(x+302.,y+576.,_formatted(game.chapter.listen_at if playing else duration),18,PATINA,heavy)
-		if playing:draw_rect(Rect2(x+42.,y+516.,759.*clampf(game.chapter.listen_at/duration,.0,1.),3.),PATINA)
-	else:txt(x+41.,y+575.,"Текстовая запись",17,PATINA,heavy)
+	btn(x+41.,y+541.,242.,55.,"Остановить" if playing else "По репликам","case_listen",tag,"",18)
+	txt(x+302.,y+576.,_formatted(game.chapter.listen_at if playing else duration),18,PATINA,heavy)
+	if playing:draw_rect(Rect2(x+42.,y+516.,759.*clampf(game.chapter.listen_at/duration,.0,1.),3.),PATINA)
 	if archive.size()>1:
 		btn(x+404.,y+541.,205.,55.,"Предыдущая","case_air",posmod(k-1,archive.size()),"",16)
 		btn(x+619.,y+541.,182.,55.,"Следующая","case_air",posmod(k+1,archive.size()),"",16)
@@ -428,12 +507,21 @@ func _on_line()->void:
 	if not game.playing or not game.player:return
 	var v:Dictionary=run.d.chapter
 	var i:=C.index_at(game.player.position.z)
-	var above:float=size.y-(135. if run.d.riding>=0 else 96.)
+	var above:float=size.y-(150. if run.d.riding>=0 else (132. if length(hud_action,18,heavy)>595. else 96.))
+	if prompt_area.has_area():above=minf(above,prompt_area.position.y-12.)
 	var center_x:=center.x
 	if run.d.riding>=3:center_x+=78.
 	if not game.chapter.channel.caption.is_empty():
 		_words(game.chapter.channel.caption,center_x,above,minf(761.,size.x*.52),true)
-	else:caption_area=Rect2()
+	else:
+		caption_area=Rect2()
+		radio_side=0
+	var stop=game.route.land.halt
+	if run.d.riding<0 and stop and stop.here(game.player.position):
+		var line:Array=stop.conversation.current()
+		if not line.is_empty() and caption_area==Rect2() and not Stops.quiet(run.d):
+			_words([0.,0.,Staff.STAFF[line[0]][0],line[1]],center.x,minf(above,size.y-132.),minf(815.,size.x*.6),false,true)
+		return
 	if link_panel.hud(self,game.dispatch):return
 	if game.placement>=0 or v.exchange or not run.d.objective or not prefs.opts.hints or v.reaction>0.:return
 	if game.player.position.x>10.9 and absf(game.player.position.z)<46.:return
@@ -510,6 +598,9 @@ func _on_line()->void:
 	elif i==0 and not game.chapter.channel.caption.is_empty():return
 	if run.d.riding>=0 and deflect and game.can_travel(dest):
 		hint=prefs.label("worklog")+"   Туда и обратно"
+	if prefs.opts.large_hud:
+		_large_goal(tag,hint)
+		return
 	var words:=tag+"     /     "+hint
 	var w:=minf(468.,length(words,16,heavy)+46.)
 	var x:=size.x-28.-w

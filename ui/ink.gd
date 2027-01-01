@@ -128,7 +128,11 @@ func txt(x:float,y:float,text:String,font_size:int=18,color:Color=PAPER,f:Font=n
 	if not f: f=body
 	var sz:=font_size
 	while sz>12 and width>0. and length(text,sz,f)>width+.5: sz-=1
-	draw_string(f,Vector2(roundf(x),roundf(y)),text,align,width,sz,color)
+	# В крупном виде растрируем глифы с запасом под масштаб рисунка.
+	var oversampling:=ceilf(sheet_view.get_scale().x) if sheet_view!=Transform2D.IDENTITY else 0.
+	draw_string(f,Vector2(roundf(x),roundf(y)),text,align,width,sz,color,
+		TextServer.JUSTIFICATION_WORD_BOUND|TextServer.JUSTIFICATION_KASHIDA,
+		TextServer.DIRECTION_AUTO,TextServer.ORIENTATION_HORIZONTAL,oversampling)
 
 func middle(x:float,y:float,w:float,text:String,font_size:int=18,color:Color=PAPER,f:Font=null) -> void:
 	txt(x,y,text,font_size,color,f,w,HORIZONTAL_ALIGNMENT_CENTER)
@@ -136,18 +140,23 @@ func middle(x:float,y:float,w:float,text:String,font_size:int=18,color:Color=PAP
 func right(x:float,y:float,w:float,text:String,font_size:int=18,color:Color=PAPER,f:Font=null) -> void:
 	txt(x,y,text,font_size,color,f,w,HORIZONTAL_ALIGNMENT_RIGHT)
 
-func lines(x:float,y:float,text:String,w:float,sz:int=18,color:Color=SUB,step:float=26.,f:Font=null) -> float:
-	if not f: f=body
-	var yy:=y
+func paragraph(text:String,w:float,sz:int,f:Font=null)->PackedStringArray:
+	if not f:f=body
+	var phrases:=PackedStringArray()
 	for line in text.split("\n"):
 		var t:=""
 		for word in line.split(" "):
 			if not t.is_empty() and length(t+" "+word,sz,f)>w:
-				txt(x,yy,t,sz,color,f)
-				yy+=step
+				phrases.append(t)
 				t=""
 			t+=(" " if t!="" else "")+word
-		txt(x,yy,t,sz,color,f)
+		phrases.append(t)
+	return phrases
+
+func lines(x:float,y:float,text:String,w:float,sz:int=18,color:Color=SUB,step:float=26.,f:Font=null) -> float:
+	var yy:=y
+	for phrase in paragraph(text,w,sz,f):
+		txt(x,yy,phrase,sz,color,f if f else body)
 		yy+=step
 	return yy
 
@@ -156,7 +165,15 @@ func bar(x:float,y:float,w:float,fill:float,tone:Color=BRASS,h:float=6.,base:Col
 	if fill>0.:
 		slab(Rect2(x,y,maxf(h,minf(1.,fill)*w),h),tone,roundi(h*.5))
 
+# При чтении предмета увеличиваем векторные линии, шрифт и вложенные
+# рисунки в одной системе координат. Обычная карточка использует единичную матрицу.
+var sheet_view:=Transform2D.IDENTITY
+
+func sheet_pose(point:=Vector2.ZERO,scale_by:=1.)->void:
+	draw_set_transform_matrix(sheet_view*Transform2D(0.,Vector2.ONE*scale_by,0.,point))
+
 func clickable(r:Rect2,act:String,data:Variant=null) -> bool:
+	if sheet_view!=Transform2D.IDENTITY:return false
 	buttons.append([r,act,data])
 	return r.has_point(mouse)
 

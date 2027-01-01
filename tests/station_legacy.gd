@@ -10,6 +10,11 @@ var checks:=0
 var bad:=0
 
 func _initialize()->void:
+	# Проверяем реальный путь до создания сцены и первой записи.
+	if not "/.cache/" in OS.get_user_data_dir().replace("\\","/"):
+		printerr("Требуется отдельный тестовый профиль внутри .cache")
+		quit(2)
+		return
 	root.unfocusable=true
 	root.mouse_passthrough=true
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
