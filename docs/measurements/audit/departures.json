@@ -1,0 +1,51 @@
+{
+  "сборка": "stations-audit-2",
+  "pck_sha256": "a353bbb8b60d56dc50986b2ce536bfa415456188986389bbc67537343ea2ca64",
+  "loading": {
+    "exit_code": 0,
+    "exit_seconds": 0.46081,
+    "first_load_status": 1,
+    "unload_ms": [
+      385.607
+    ],
+    "pending_after": [
+      0
+    ]
+  },
+  "ready": {
+    "exit_code": 0,
+    "exit_seconds": 0.23102,
+    "first_load_status": 3,
+    "unload_ms": [
+      133.323
+    ],
+    "pending_after": [
+      0
+    ]
+  },
+  "home": {
+    "exit_code": 0,
+    "exit_seconds": 0.2859,
+    "first_load_status": 1,
+    "unload_ms": [
+      358.363,
+      146.407
+    ],
+    "pending_after": [
+      0,
+      0
+    ]
+  },
+  "drive": {
+    "exit_code": 0,
+    "exit_seconds": 0.28659,
+    "first_load_status": 1,
+    "unload_ms": [
+      139.913
+    ],
+    "pending_after": [
+      0
+    ],
+    "frames_in_motion": 2
+  }
+}

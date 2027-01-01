@@ -120,15 +120,17 @@ func _pack() -> void:
 	txt(x+24.,y+46.,"Плавильня",23,PAPER,title)
 	tile("factory",0,Rect2(x+284.,y+13.,117.,121.))
 	if not s.is_empty():
+		if run.seconds_to_water(s)>0 and s.water<run.value("tank")-.001:
+			txt(x+24.,y+70.,"Плавка на паузе",15,BRASS,heavy,240.)
 		var dist:float=s.pos.distance_to(game.player.position)
-		txt(x+24.,y+88.,"До станции %d м"%roundi(dist),17,SUB,heavy,247.)
+		txt(x+24.,y+96.,"До станции %d м"%roundi(dist),17,SUB,heavy,247.)
 		txt(x+24.,y+124.,"Бункер  "+C.mass(S.weight(s.stock)),17,SUB)
 		txt(x+24.,y+163.,"Вода  "+decimal(s.water,1)+" л",17,SILVER,heavy)
 		rule(x+24.,y+183.,376.)
 		txt(x+24.,y+219.,"К продаже",17,SUB)
-		right(x+180.,y+219.,219.,C.money(s.bill),21,AMBER,heavy)
+		right(x+180.,y+219.,219.,S.Ledger.rub(s.bill,false),21,AMBER,heavy)
 		if dist<5. and (kg>.001 or s.bill>.001):
-			btn(x+24.,y+242.,376.,52.,("Сдать лёд и забрать "+C.money(s.bill) if s.bill>.001 else "Сдать лёд") if kg>.001 else "Продать воду","transfer",s,"focus")
+			btn(x+24.,y+242.,376.,52.,("Сдать лёд и забрать "+S.Ledger.rub(s.bill,false) if s.bill>.001 else "Сдать лёд") if kg>.001 else "Продать воду","transfer",s,"focus")
 		elif s.id==0 and game.can_call_furnace(false):
 			btn(x+24.,y+242.,376.,52.,"Подтянуть пустую плавильню","relocate",0,"focus")
 		else: btn(x+24.,y+242.,376.,52.,"Управление плавильней","open_station",s.id)
@@ -148,17 +150,43 @@ func _pack() -> void:
 		btn(x+24.,y+549.,174.,52.,"Пауза" if run.d.swift.active else "Включить","swift_toggle",null,"focus" if not run.d.swift.active else "")
 		btn(x+208.,y+549.,192.,52.,"Настроить","drone_menu",null,"focus")
 	else:
-		txt(x+24.,y+381.,"Задача на линии",20,PAPER,title)
-		var msg:String=run.goal()
-		if not s.is_empty() and run.seconds_to_water(s)>0 and s.water<run.value("tank")-.001:
-			msg="Плавка на паузе. Закройте рюкзак, чтобы продолжить."
-		lines(x+24.,y+425.,msg,366.,19,SILVER,28.)
-		if session_has_scraper():
-			txt(x+24.,y+506.,"«Стриж» доставит лёд за вас.",17,BRASS,heavy)
+		txt(x+24.,y+381.,"Сейчас на линии",20,PAPER,title)
+		lines(x+24.,y+417.,_pack_line_goal(),376.,18,SILVER,25.)
+		rule(x+24.,y+466.,376.)
+		txt(x+24.,y+495.,"Личная покупка",17,BRASS,heavy)
+		var wish:Dictionary=run.d.wish
+		if not wish.is_empty():
+			txt(x+24.,y+528.,wish.name+"  ·  "+S.Wish.amount(run),17,PAPER,heavy,376.)
+			if wish.page=="orders":
+				btn(x+24.,y+550.,376.,52.,"Открыть наряд","order_page",wish.key)
+			else:
+				btn(x+24.,y+550.,376.,52.,"Посмотреть покупку","tab",wish.page)
+		elif session_has_scraper():
+			txt(x+24.,y+528.,"«Стриж» доставит лёд за вас.",17,SILVER,heavy)
 			btn(x+24.,y+550.,376.,52.,"Посмотреть проект","tech_jump","swift")
 		else:
-			txt(x+24.,y+509.,"Первый инструмент   ·   "+C.money(C.TOOLS[1][1]),17,BRASS,heavy)
+			txt(x+24.,y+528.,C.TOOLS[1][0]+"  ·  "+C.money(C.TOOLS[1][1]),17,SILVER,heavy)
 			btn(x+24.,y+550.,376.,52.,"Посмотреть скребок","inspect",1)
+
+func _pack_line_goal()->String:
+	var player=game.player
+	var car_index:=C.index_at(player.position.z)
+	var step:=S.Power.intro(run,car_index,game.route.ramp_blocked(car_index))
+	if player.looking_at_yard() and not S.Halts.quiet(run.d):
+		return game.current_goal()
+	if run.d.assignment>=0:
+		var next_car:=S.Jobs.next(run.d,run.d.assignment)
+		if next_car>=0:return "№ %03d   ·   "%(next_car+1)+S.Jobs.SITES[next_car][0]
+	if not step.is_empty():
+		return _tutorial_action(player,car_index,step)
+	if car_index==0 and run.d.hits==0 and run.d.best==0 and not run.d.won and run.d.riding<0:
+		if run.d.tutorial=="" and run.clear_fraction(0)<1. and not run.d.cars.get(0,{}).get("open",false):
+			return "Сколите лёд у ручки № 001"
+	if S.Chapter.visiting(run.d,car_index):
+		return S.Chapter.objective(run.d)
+	if not session_has_scraper() and not run.d.won:
+		return "Свободная расчистка у вагона № %03d"%(car_index+1)
+	return game.current_goal()
 
 func session_has_scraper() -> bool:
 	return 1 in run.d.tools
@@ -313,7 +341,7 @@ func _rail_view() -> void:
 	if marker in S.Jobs.SITES and S.Jobs.known(run.d,C.zone(marker)):
 		btn(x+24.,y+307.,391.,38.,"Наряд   ·   "+S.Jobs.TASKS[C.zone(marker)].name,"order_page",C.zone(marker),"",15)
 	else:txt(x+24.,y+335.,"Быстрый переход",16,SUB,heavy)
-	btn(x+24.,y+355.,183.,43.,"К станции","move",0,"",16)
+	btn(x+24.,y+355.,183.,43.,"В Иней   ·   № 001","move",0,"",16)
 	btn(x+219.,y+355.,196.,43.,"К дальнему","move",run.d.best,"",16)
 	var car:Dictionary=game.beacon_vehicle()
 	var caption:="Первый во льду" if run.d.cleared<C.COUNT else "К локомотиву"

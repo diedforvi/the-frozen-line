@@ -84,23 +84,25 @@ static func _terrain(z:float,zone:int,looped:bool) -> Vector4:
 			return PROFILE[k-1].lerp(PROFILE[k],smoothstep(-61.,61.,gap))
 	return profile
 
-static func _platform(side:float,z:float,looped:bool) -> float:
+static func _platform(side:float,z:float,looped:bool,yard_z:float) -> float:
 	# За вокзалом полотно выходит на широкую террасу. Переход захватывает
 	# соседние секции и не затрагивает циклический путь главного меню.
-	if looped or side<=0. or z<= -77. or z>=64.:
-		return 0.
+	if looped or side<=0.:return 0.
+	if yard_z!=INF:
+		return 15.*(1.-smoothstep(25.,55.,absf(z-yard_z)))
+	if z<= -77. or z>=64.:return 0.
 	return 19.*smoothstep(-77.,-43.5,z)*(1.-smoothstep(29.5,64.,z))
 
-static func _slice(side:float,z:float,zone:int,looped:bool) -> Vector4:
+static func _slice(side:float,z:float,zone:int,looped:bool,shift:float) -> Vector4:
 	var shape:=_terrain(z,zone,looped)
 	var t:=TAU*fposmod(z,LOOP)/LOOP
-	shape.x+=_platform(side,z,looped)+1.13*sin(9.*t+2.42*side)+.59*cos(17.*t+1.32*side)+.24*sin(49.*t)
+	shape.x+=shift+1.13*sin(9.*t+2.42*side)+.59*cos(17.*t+1.32*side)+.24*sin(49.*t)
 	shape.y*=.99+.22*sin(t*16.+side*1.47)+.1*cos(t*33.)
 	shape.z*=.96+.21*sin(11.*t+.46)+.08*cos(43.*t+side)
 	shape.w*=1.13+.44*cos(7.*t+.741*side)+.13*cos(28.*t)
 	return shape
 
-static func _height(shape:Vector4,side:float,z:float,k:int,looped:bool) -> float:
+static func _height(shape:Vector4,side:float,z:float,k:int,looped:bool,shift:float) -> float:
 	var offset:float=COURSE[k]
 	if k<2:
 		return -.19
@@ -120,13 +122,13 @@ static func _height(shape:Vector4,side:float,z:float,k:int,looped:bool) -> float
 	h+=value*foot*(.83+breakline*(1.55+.193*shape.z)+behind*1.51)
 	# Капсула может дойти до X=26,18. При выветривании камня
 	# не заносим снегом плоскую часть, по которой можно идти.
-	h=lerpf(-.14,h,smoothstep(26.95,29.52,shape.x+offset-_platform(side,z,looped)))
+	h=lerpf(-.14,h,smoothstep(26.95,29.52,shape.x+offset-shift))
 	return lerpf(-3.,h,roll)
 
-static func toe(side:float,world_z:float,zone:int,looped:bool=false) -> float:
-	return _slice(side,world_z,zone,looped).x
+static func toe(side:float,world_z:float,zone:int,looped:bool=false,yard_z:float=INF) -> float:
+	return _slice(side,world_z,zone,looped,_platform(side,world_z,looped,yard_z)).x
 
-static func ground(x:float,world_z:float,zone:int,looped:bool=false,center_z:float=-20.) -> float:
+static func ground(x:float,world_z:float,zone:int,looped:bool=false,center_z:float=-20.,yard_z:float=INF) -> float:
 	_prepare()
 	var side:=signf(x)
 	if absf(x)<23.:
@@ -139,24 +141,26 @@ static func ground(x:float,world_z:float,zone:int,looped:bool=false,center_z:flo
 	if looped:
 		z0=fposmod(z0,LOOP)
 		z1=fposmod(z1,LOOP)
-	var a:=_slice(side,z0,zone,looped)
-	var b:=_slice(side,z1,zone,looped)
+	var t0:=_platform(side,z0,looped,yard_z)
+	var t1:=_platform(side,z1,looped,yard_z)
+	var a:=_slice(side,z0,zone,looped,t0)
+	var b:=_slice(side,z1,zone,looped,t1)
 	var offset:=absf(x)-lerpf(a.x,b.x,t)
 	if offset<0. or offset>=COURSE[-1]:
 		return 0.
 	var hi:int=clampi(COURSE.bsearch(offset),1,COURSE.size()-1)
 	var u:=inverse_lerp(COURSE[hi-1],COURSE[hi],offset)
-	var left:=_height(a,side,z0,hi-1,looped)
-	var right:=_height(b,side,z1,hi,looped)
+	var left:=_height(a,side,z0,hi-1,looped,t0)
+	var right:=_height(b,side,z1,hi,looped,t1)
 	if u>=t:
-		return maxf(.0,left*(1.-u)+_height(a,side,z0,hi,looped)*(u-t)+right*t)
-	return maxf(.0,left*(1.-t)+_height(b,side,z1,hi-1,looped)*(t-u)+right*u)
+		return maxf(.0,left*(1.-u)+_height(a,side,z0,hi,looped,t0)*(u-t)+right*t)
+	return maxf(.0,left*(1.-t)+_height(b,side,z1,hi-1,looped,t1)*(t-u)+right*u)
 
 static func slopes(section:Node3D,zone:int,looped:bool=false) -> void:
 	if DisplayServer.get_name()=="headless" or section.has_node("Склоны"):
 		return
 	var mesh:=ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_mesh_data(section.position.z,zone,looped))
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_mesh_data(section.position.z,zone,looped,section.get_meta("terrace",INF)))
 	var body:=MeshInstance3D.new()
 	body.name="Склоны"
 	body.mesh=mesh
@@ -167,7 +171,7 @@ static func slopes(section:Node3D,zone:int,looped:bool=false) -> void:
 	body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	section.add_child(body)
 
-static func _mesh_data(z_center:float,zone:int,looped:bool=false) -> Array:
+static func _mesh_data(z_center:float,zone:int,looped:bool=false,yard_z:float=INF) -> Array:
 	_prepare()
 	var count:=COURSE.size()
 	var vertices:=PackedVector3Array()
@@ -185,10 +189,11 @@ static func _mesh_data(z_center:float,zone:int,looped:bool=false) -> Array:
 			var scene_z:=z+z_center
 			if looped:
 				scene_z=fposmod(scene_z,LOOP)
-			var profile:=_slice(side,scene_z,zone,looped)
+			var shift:=_platform(side,scene_z,looped,yard_z)
+			var profile:=_slice(side,scene_z,zone,looped,shift)
 			for k in count:
 				var x:float=side*(profile.x+COURSE[k])
-				samples[j*count+k]=Vector3(x,_height(profile,side,scene_z,k,looped),z)
+				samples[j*count+k]=Vector3(x,_height(profile,side,scene_z,k,looped,shift),z)
 		for j in ROWS+1:
 			for k in count:
 				var index:=j*count+k

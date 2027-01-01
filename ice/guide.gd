@@ -241,7 +241,7 @@ func _show(ice: Ice, door, kind: Zone, aimed: bool) -> void:
 
 ## Указатель заканчивается у видимого льда. Середина остаётся открытой
 ## для прицела и тонкой кромки, на которую наводится игрок.
-func draw_label(ui, target: Vector2, side: String) -> void:
+func draw_label(ui, target: Vector2, side: String, has_caption:=false) -> void:
 	if zone!=Zone.RAMP and zone!=Zone.PASSAGE:
 		return
 	var text := side
@@ -251,6 +251,9 @@ func draw_label(ui, target: Vector2, side: String) -> void:
 	var width: float = ui.length(text,15,ui.heavy)+49.
 	var rightward: bool = target.x<ui.center.x-width*.45-58.
 	var height := 49. if target.y>ui.center.y-24. and target.y<ui.size.y-207. else -49.
+	# Во время передачи по рации отводим выноску вверх, за пределы
+	# титров. Ромб над самим льдом не меняет своего положения.
+	if has_caption:height=minf(-49.,ui.size.y-344.-target.y)
 	var elbow := target+Vector2(51. if rightward else -51.,height)
 	var end := elbow+Vector2(16. if rightward else -16.,.0)
 	var corner := end+Vector2(.0 if rightward else -width,-17.)

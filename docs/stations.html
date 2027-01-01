@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Восемь станций · Замёрзший поезд</title>
+<link rel="stylesheet" href="stations/page.css">
+<script src="stations/data.js" defer></script>
+<script src="stations/page.js" defer></script>
+</head>
+<body>
+<header>
+  <nav aria-label="Разделы">
+    <a class="wordmark" href="#sound">
+      <svg viewBox="0 0 42 46" width="32" height="35" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 1 40 12v22L21 45 2 34V12Z"/><g id="arm"><path d="M21 8v15m-4-12 4 4 4-4"/></g><use href="#arm" transform="rotate(60 21 23)"/><use href="#arm" transform="rotate(120 21 23)"/><use href="#arm" transform="rotate(180 21 23)"/><use href="#arm" transform="rotate(240 21 23)"/><use href="#arm" transform="rotate(300 21 23)"/></svg>
+      Замёрзший поезд
+    </a>
+    <a href="#sound">Звук</a><a href="#yards">Станции</a><a href="#drive">Расчистка</a><a href="#visits">Визиты</a>
+  </nav>
+</header>
+<main>
+<section id="sound">
+  <div class="kicker"><i></i>Локальная версия после 1.5.0</div>
+  <h1>Как звучит поезд</h1>
+  <p class="intro">Двенадцать пар коротких записей из Godot. Сравните один и тот же момент до и после изменений. В игре реплики теперь читаются с экрана.</p>
+  <noscript>Для сравнения включите JavaScript. Можно открыть отдельно звук камеры <a href="stations/old/hood.wav">до</a> и <a href="stations/new/hood.wav">после</a> замены.</noscript>
+  <div class="console">
+    <aside aria-label="Выбор звука">
+      <div class="groups" aria-label="Группа записей">
+        <button type="button" aria-pressed="true" data-group="0">Предметы</button>
+        <button type="button" aria-pressed="false" data-group="1">Работа и шаги</button>
+      </div>
+      <div id="playlist"></div>
+    </aside>
+    <article class="listen" aria-label="Проигрыватель">
+      <span class="kicker" id="counter"></span>
+      <h2 id="sound-title"></h2>
+      <p class="note" id="sound-note"></p>
+      <div class="strip" id="old">
+        <button type="button" class="listen-to" aria-label="Слушать до изменений"><b>До</b></button>
+        <div class="timebar">
+          <div class="meter"><canvas width="864" height="116" aria-hidden="true"></canvas><input type="range" min="0" max="1000" value="0" aria-label="Положение в прежней записи"></div>
+          <div class="marks"><a download>WAV</a><span></span><output></output></div>
+        </div>
+      </div>
+      <div class="strip" id="new">
+        <button type="button" class="listen-to" aria-label="Слушать после изменений"><b>После</b></button>
+        <div class="timebar">
+          <div class="meter"><canvas width="864" height="116" aria-hidden="true"></canvas><input type="range" min="0" max="1000" value="0" aria-label="Положение в новой записи"></div>
+          <div class="marks"><a download>WAV</a><span></span><output></output></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" id="both">Слушать подряд</button>
+        <button type="button" class="neutral" id="stop" disabled>Стоп</button>
+        <span id="status" role="status">Готово к прослушиванию</span>
+      </div>
+      <audio preload="none" id="player"></audio>
+    </article>
+  </div>
+  <p class="small">Музыка и голоса при сравнении отключены. Уровни сохранены. Сцены записаны со звуком окружения в стерео, 48 кГц. Инструменты и шаги записаны на отдельной шине в моно, 44,1 кГц. Начните с комфортной громкости.</p>
+</section>
+<section id="yards">
+  <div class="kicker"><i></i>8 остановок · 44 жителя</div>
+  <h2>По ту сторону пути</h2>
+  <p class="intro">Выберите станцию, чтобы заглянуть во двор. Все виды сняты в игре. Здесь нет ответов на головоломки.</p>
+  <div class="tour">
+    <figure>
+      <img id="yard" src="stations/yards/1.jpg" width="1280" height="800" alt="Двор Сосновой" loading="lazy">
+      <figcaption>
+        <div><span class="kicker" id="yard-place"></span><h3 id="yard-name"></h3></div>
+        <div class="arrows"><button type="button" id="night" aria-pressed="false">Ночью</button><button type="button" id="prev" aria-label="Предыдущая станция">←</button><button type="button" id="next" aria-label="Следующая станция">→</button></div>
+      </figcaption>
+    </figure>
+    <div class="yard-map">
+      <div id="stations" aria-label="Выбор станции"></div>
+      <p id="yard-line" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="small">В игре нажмите <kbd>M</kbd> и откройте «Станции». Выберите предмет или собеседника. На месте появится план двора. Для разговора и осмотра нажмите <kbd>E</kbd>.</p>
+</section>
+<section id="drive">
+  <div class="kicker"><i></i>Полевое испытание · № 409–500</div>
+  <h2>Где приходилось останавливаться</h2>
+  <p class="intro">Три заезда на одном и том же «Вихре». Каждый штрих показывает остановку у вагона. Выберите номер, чтобы сравнить время работы на месте.</p>
+  <div class="plot">
+    <div id="tracks"></div>
+    <div class="probe">
+      <label for="wagon">Вагон <strong id="wagon-id">№ 423</strong></label>
+      <input id="wagon" type="range" min="409" max="500" step="1" value="423">
+    </div>
+    <div id="times" role="status"></div>
+  </div>
+  <p class="small">Заезды проведены сценарием из подготовленной точки. Время в секундах по тактам физики. Учитывается расчистка 92 вагонов, время на сами местные дела и меню сюда не входит. В третьем заезде применялись паровые кожухи и парная головка. Во всех трёх по 92 выплаты за вагоны.</p>
+  <a class="raw" href="measurements/stations/late.json">Скачать результаты трёх заездов ↓</a>
+</section>
+<section id="visits">
+  <div class="kicker"><i></i>Повторный замер · с возвращением в кабину</div>
+  <h2>Сколько времени остаётся на визиты</h2>
+  <p class="intro">В новой серии водитель успел побывать в двух дворах и вернуться за руль. Сценарий знал оба решения заранее. Добавьте время на самостоятельный поиск и чтение, чтобы сравнить всю поездку.</p>
+  <div class="plot">
+    <div class="visit-key"><span>Расчистка</span><span>Два визита</span><span>Добавленное время</span></div>
+    <div id="trips"></div>
+    <div class="probe visit-input">
+      <label for="reading">На поиск и чтение ещё <strong id="extra">0 с</strong></label>
+      <input id="reading" type="range" min="0" max="180" step="1" value="0">
+      <button class="neutral" id="reset-trip" type="button">К замеру</button>
+    </div>
+    <p id="difference" role="status"></p>
+  </div>
+  <p class="small">Три заезда на данных Mac из stations-audit-2, шаг 1/60 с. От выхода до возвращения за руль у № 353 прошло 13,97 с, у № 500 ещё 15,75 с. Добавка моделирует только задержку во дворах. Время физической работы, 41 или 17 остановок и 92 премии за вагоны взяты из игры.</p>
+  <a class="raw" href="measurements/audit/late.json">Скачать заезды с визитами и повторными загрузками ↓</a>
+</section>
+</main>
+<footer>Замёрзший поезд <span>Godot 4.8 · локальная проверка</span></footer>
+</body>
+</html>

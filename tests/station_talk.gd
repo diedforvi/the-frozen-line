@@ -116,26 +116,16 @@ func traverse(data:Dictionary,id:String,steps_in:Array)->void:
 	var rows:Array=local.card.rows
 	var text:String=local.card.body
 	largest_choices=maxi(largest_choices,rows.size())
-	if not viewed.has(text):
-		viewed[text]=true
-		var lines_needed:=0
-		for paragraph in text.split("\n"):
-			var line:=""
-			for word in paragraph.split(" "):
-				if not line.is_empty() and scene.ui.length(line+" "+word,22)>492.:
-					lines_needed+=1
-					line=""
-				line+=(" " if line!="" else "")+word
-			lines_needed+=1
-		var height:=230.+31.*lines_needed+54.*rows.size()
-		largest=maxf(largest,height)
-		expect(height<=scene.ui.size.y-4.,"реплика помещается "+text)
+	viewed[text]=true
+	for zoom in [1.,1.15,1.35]:
+		var error:=preload("res://tests/talk_bounds.gd").check(scene.ui,local.card,zoom)
+		if not expect(error.is_empty(),error+" · "+text):return
+		largest=maxf(largest,scene.ui.talk_layout(local.card,zoom).height)
 	var choices:={}
 	for row in rows:
 		var act:String=row[1]
 		expect(not choices.has(act),"уникальный ответ")
 		choices[act]=true
-		expect(scene.ui.length(row[0],14,scene.ui.heavy)<=389.,"шрифт ответа "+row[0])
 		paths+=1
 		if act=="again":
 			expect(local.actor==id,"возвращение к текущему собеседнику")

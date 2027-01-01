@@ -67,18 +67,23 @@ static func perform(game)->void:
 static func can_accept(game,offer:Dictionary)->bool:
 	return offer.has("dst") and not offer.dst.is_empty() and game.run.intake_space(offer.dst)>.0001
 
+static func can_sell(offer:Dictionary)->bool:
+	if not offer.has("dst") or offer.dst.is_empty() or offer.type=="body":return false
+	var s:Dictionary=offer.dst
+	return s.kind==0 and s.active and s.bill>0.
+
 static func action(game,offer:Dictionary,weight:float)->String:
 	var key:String=game.prefs.label("transfer")+"   "
 	if offer.type=="haul":return key+"Подтянуть пустую плавильню"
 	if not offer.has("dst") or offer.dst.is_empty():return ""
 	var s:Dictionary=offer.dst
-	var has_money:bool=offer.type!="body" and s.kind==0 and s.bill>.001
+	var has_money:=can_sell(offer)
 	if weight<.0001:
 		if not has_money:return ""
-		if S.weight(s.stock)>.001 and s.water<game.run.value("tank")-.001:return key+"Продать готовую часть воды"
-		return key+"Продать воду   ·   "+C.money(s.bill)
+		var partial:bool=S.weight(s.stock)>.001 and s.water<game.run.value("tank")-.001
+		return key+("Продать готовую часть воды" if partial else "Продать воду")+"   ·   "+S.Ledger.rub(s.bill,false)
 	if not can_accept(game,offer):
-		if has_money:return key+"Продать воду   ·   Приёмник полон"
+		if has_money:return key+"Продать воду   ·   "+S.Ledger.rub(s.bill,false)+"   ·   Приёмник полон"
 		return "В приёмнике нет места"
 	var text:="Сдать лёд"
 	if offer.type=="body":text="Положить в кузов"

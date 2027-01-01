@@ -5,6 +5,7 @@ const S=preload("res://core/session.gd")
 const C=preload("res://core/catalog.gd")
 const ALL=63
 const EPS=.000001
+enum RelayIntake { MISSING, FULL, READY }
 var run
 var addresses:Dictionary={}
 var feeders:Dictionary={}
@@ -119,6 +120,7 @@ func status(s:Dictionary) -> String:
 			if not accepts(s) and S.weight(s.stock)<EPS:return "Все сорта отключены"
 			if s.phase=="waiting":return "Нет груза в зоне"
 	if s.phase=="blocked":return "Нужен свободный приёмник"
+	if s.phase=="await_capacity":return "Ждёт места для эстафеты"
 	if s.phase=="home":return "На базу"
 	if s.phase=="collect":return "Перехват груза"
 	if s.phase=="unload":return "Везёт лёд"
@@ -261,21 +263,43 @@ func decks()->Array:
 				list.append(v)
 	return list
 
+func _receivers()->Array:
+	if run.d.get("permits",{}).get("deck",false):
+		return run.d.stations+decks()
+	return run.d.stations
+
+func _accepts_robot(receiver:Dictionary,kind:int)->bool:
+	if receiver.has("vehicle"):
+		return true # В _receivers попадают только доступные платформы.
+	return receiver.active and (receiver.kind==0 or (receiver.kind==1 and kind!=4))
+
+func drop_space(receiver:Dictionary)->float:
+	if run.enabled("relay_seek") and not can_receive(receiver):return 0.
+	return run.intake_space(receiver)
+
+func relay_intake(point:Vector3,radius:float)->RelayIntake:
+	var result:=RelayIntake.MISSING
+	for receiver in _receivers():
+		if not _accepts_robot(receiver,3) or point.distance_to(receiver.pos)>radius:continue
+		result=RelayIntake.FULL
+		var space:=drop_space(receiver)
+		if run.enabled("relay_seek"):
+			space-=inbound.get(depot_key(receiver),0.)
+		if space>EPS:return RelayIntake.READY
+	return result
+
 func best_drop(bot:Dictionary) -> Dictionary:
 	var max_dist:float=run.amount("relay_link")
 	var target:Dictionary={}
 	var amount:=S.weight(bot.stock)
 	var best:=INF
-	var choice:Array=run.d.stations
-	if run.d.get("permits",{}).get("deck",false):choice=choice+decks()
-	for b in choice:
-		if not b.has("vehicle") and (b.kind>1 or (b.kind==1 and bot.kind==4) or not b.active):continue
+	for b in _receivers():
+		if not _accepts_robot(b,bot.kind):continue
 		var address:=depot_key(b)
 		var distance:float=bot.pos.distance_to(b.pos)
 		if distance>max_dist:continue
-		var room:float=run.room(b)
+		var room:=drop_space(b)
 		if room<=EPS:continue
-		if run.enabled("relay_seek") and not can_receive(b):continue
 		# Удерживаем адрес на последних метрах, пока приёмник может
 		# принять партию. Малая флуктуация очереди не разворачивает борт.
 		var score:=distance

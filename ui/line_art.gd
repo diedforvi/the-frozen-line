@@ -27,8 +27,14 @@ var k:String
 var t:float
 var grain:Texture2D
 var speckle:Texture2D
+static var sheets:Array[Texture2D]=[]
 
 func _init()->void:
+	# Вкладыши приборов и путевой связи напечатаны на одной бумаге.
+	if not sheets.is_empty():
+		grain=sheets[0]
+		speckle=sheets[1]
+		return
 	var g:=RandomNumberGenerator.new()
 	g.seed=741017
 	for coarse in [false,true]:
@@ -42,6 +48,7 @@ func _init()->void:
 				if coarse and g.randf()<.0007:col.a=.72
 				img.set_pixel(i,j,col)
 		var tex:=ImageTexture.create_from_image(img)
+		sheets.append(tex)
 		if coarse:speckle=tex
 		else:grain=tex
 

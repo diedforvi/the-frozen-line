@@ -75,29 +75,35 @@ func negatives()->void:
 			for yy in [404.,492.]:rect(29.+j*24.,yy,13.,8.,PAPER,1)
 		for j in 4:tag(36.+j*184.,423.,170.,56.,"Кадр %02d"%(12+j),j,b.x==j,18)
 
+const AT_WINDOW=preload("res://story/reels/ticket.res")
+const ON_AIR=preload("res://story/reels/interview.res")
+
 func ticket()->void:
 	stock(false)
-	xf(Vector2(84.,36.),.024)
-	rect(0.,0.,609.,401.,PAPER)
-	rect(0.,0.,609.,57.,PATROL)
-	write(23.,38.,"ОЛЬХОВАЯ",24,SHEET,-1.,u.title)
-	write(331.,36.,"АРХИВ   /   КАССА № 2",17,SHEET)
-	for i in 7:seg(24.,101.+41*i,583.,101.+41*i,Color(INK,.27))
-	write(23.,94.,"Отпечаток перрона   ·   14 февраля 2014",19)
-	write(23.,135.,"Число копий",17,DIM)
-	write(282.,135.,"1",20)
-	write(23.,176.,"Выдано",17,DIM)
-	write(282.,176.,"17 февраля 2041 г.",20)
-	write(23.,217.,"Получил",17,DIM)
-	write(282.,217.,"П. Корнеев",23,INK,-1.,u.title)
-	write(23.,301.,"Дежурная",17,DIM)
-	write(282.,301.,"С. Б. Веденина",20)
-	write(21.,373.,"КВИТАНЦИЯ     04832",15,SEAL)
+	rect(26.,21.,744.,195.,PAPER,3)
+	rect(26.,21.,744.,38.,PATROL)
+	write(48.,48.,"ОЛЬХОВАЯ",20,SHEET,-1.,u.title)
+	write(235.,47.,"АРХИВ   /   КАССА № 2",16,SHEET)
+	write(546.,47.,"КВИТАНЦИЯ    04832",16,SHEET)
+	for j in 3:seg(47.,98.+35.*j,748.,98.+35.*j,Color(INK,.24))
+	write(48.,88.,"Отпечаток перрона   ·   14 февраля 2014 г.",18)
+	write(496.,88.,"1 экз.",17)
+	write(48.,124.,"Выдано",16,DIM)
+	write(215.,124.,"17 февраля 2041 г.",19)
+	write(48.,159.,"Получил",16,DIM)
+	write(215.,159.,"П. Корнеев",20,INK,-1.,u.title)
+	write(48.,194.,"Дежурная",16,DIM)
+	write(215.,194.,"С. Б. Веденина",18)
+	seal(Vector2(568.,129.),"ВЫДАНО",140.,-.22)
+	noise(27.,22.,741.,191.,.47)
+	for i in 2:
+		var x:=26.+380.*i
+		rect(x,233.,364.,258.,COAL,5,DIM)
+		u.draw_texture_rect(AT_WINDOW if i==0 else ON_AIR,Rect2(x+9.,242.,346.,192.),false)
+		noise(x+9.,242.,346.,192.,.32 if i==0 else .7)
+		for j in 2:rect(x+26.+8.*j,453.,4.,17.,GLOW)
+		write(x+59.,468.,"Касса   /   сегодня" if i==0 else "Новости   /   2014 год",18,SHEET)
 	xf()
-	tape(315.,24.,159.)
-	seal(Vector2(170.,314.),"ВЫДАНО",153.,-.28)
-	noise(85.,46.,582.,368.,.45)
-	caption("Ольховая     •     На связи Софья Борисовна Веденина")
 
 func _school(col:Color,fill:bool)->void:
 	var line:=[Vector2(111.,141.),Vector2(251.,141.),Vector2(251.,173.),Vector2(153.,173.),Vector2(153.,228.),Vector2(111.,228.),Vector2(111.,141.)]
@@ -239,3 +245,186 @@ func morse()->void:
 		screw(337.,408.)
 		screw(181.,463.)
 		screw(602.,463.)
+
+# Момент открытия вспоминается одинаково при любом порядке дальнейших работ.
+# Уменьшенное движение сразу показывает последнюю позу, включая предмет в руках.
+func gate_reunion(ui,origin:Vector2,memory:String,seconds:float)->void:
+	u=ui
+	anchor=origin
+	xf()
+	var settled:=smoothstep(.15,2.7,seconds) if u.prefs.opts.motion else 1.
+	var sky:=Color("#748d90")
+	var snow:=Color("#cdd0bc")
+	rect(15.,0.,766.,500.,PAPER,4)
+	rect(26.,10.,744.,467.,sky)
+	shape([Vector2(26.,158.),Vector2(190.,112.),Vector2(260.,121.),Vector2(493.,72.),
+		Vector2(639.,108.),Vector2(770.,88.),Vector2(770.,278.),Vector2(26.,304.)],Color("#91a09a"))
+	shape([Vector2(26.,225.),Vector2(225.,201.),Vector2(439.,212.),Vector2(652.,179.),
+		Vector2(770.,174.),Vector2(770.,299.),Vector2(26.,308.)],Color("#aeb6a8"))
+	_gate_opening(settled)
+	shape([Vector2(26.,292.),Vector2(280.,270.),Vector2(564.,260.),Vector2(770.,239.),
+		Vector2(770.,477.),Vector2(26.,477.)],snow)
+	_gate_rail(memory=="late")
+	# Поза девочки не уходит из кадра при переходе в другую версию сцены.
+	# Следы опорных стоп оставляем под фигурами.
+	shape([Vector2(337.,418.),Vector2(413.,407.),Vector2(464.,413.),Vector2(380.,423.)],Color(DIM,.18))
+	if memory!="early":
+		shape([Vector2(126.,434.),Vector2(180.,420.),Vector2(280.,408.),
+			Vector2(334.,417.),Vector2(264.,440.),Vector2(163.,439.)],Color(DIM,.16))
+	_gate_child(memory=="early")
+	if memory=="early":
+		_gate_blanket(settled)
+	else:
+		_gate_boot_box(memory=="late",settled)
+	noise(26.,10.,744.,467.,.63)
+	xf()
+	u.draw_set_transform(Vector2.ZERO)
+
+func _gate_opening(settled:float)->void:
+	# За створкой пока видны лишь окна двух домов и красный огонь на башне.
+	shape([Vector2(94.,105.),Vector2(152.,72.),Vector2(211.,104.),Vector2(211.,226.),Vector2(94.,228.)],INK)
+	rect(217.,82.,114.,137.,DIM)
+	seg(217.,81.,331.,81.,PAPER,4.)
+	seg(152.,72.,209.,104.,PAPER,4.)
+	for i in 6:
+		rect(110.+float(i%3)*36.,119.+float(i/3)*36.,15.,23.,GLOW)
+		rect(233.+float(i%3)*33.,103.+float(i/3)*31.,18.,18.,PAPER if i>2 else GLOW)
+	tower(429.,212.,151.,DIM)
+	dot(429.,61.,4.,SEAL)
+	# Слева ладонь и клетчатая тетрадь на фоне освещённого проёма.
+	var edge:=120.-settled*23.
+	rect(26.,10.,edge-26.,305.,COAL)
+	rect(edge-8.,10.,8.,305.,COPPER)
+	for j in 6:seg(27.,35.+j*48.,edge-9.,35.+j*48.,DIM,2.)
+	var hand_offset:float=settled*17.
+	xf(Vector2(hand_offset,0.))
+	shape([Vector2(26.-hand_offset,218.),Vector2(26.-hand_offset,183.),Vector2(120.,196.),Vector2(115.,218.)],Color("#977a5c"))
+	seg(111.,206.,158.,200.,Color("#d4ae85"),13.)
+	shape([Vector2(143.,195.),Vector2(211.,171.),Vector2(247.,190.),Vector2(177.,218.)],Color("#495b53"))
+	shape([Vector2(146.,192.),Vector2(211.,168.),Vector2(247.,186.),Vector2(179.,212.)],SHEET)
+	seg(178.,183.,210.,200.,PALE,2.)
+	for i in 3:seg(187.+i*8.,183.-i*3.,203.+i*8.,192.-i*3.,DIM,1.)
+	seg(148.,199.,166.,195.,Color("#d4ae85"),7.)
+	xf()
+
+func _gate_rail(asked_to_wait:bool)->void:
+	# Незамкнутый проход, двое ожидают за дальним ограждением.
+	for item in [[594.,241.,126.],[686.,226.,112.]]:
+		man(item[0],item[1],item[2],INK)
+		var top:float=item[1]-item[2]
+		seg(item[0]-12.,top+10.,item[0]+12.,top+9.,Color("#6b7b76"),4.)
+		seg(item[0]-10.,top+36.,item[0]+6.,top+36.,Color("#95a296"),2.)
+	if asked_to_wait:
+		man(535.,255.,130.,Color("#716b58"),.06,false)
+		seg(523.,137.,544.,132.,Color("#a39476"),5.)
+		seg(547.,158.,563.,168.,Color("#716b58"),8.)
+		seg(563.,168.,578.,152.,Color("#716b58"),7.)
+		dot(579.,149.,4.,Color("#cba682"))
+	for i in 4:
+		var x:=515.+79.*i
+		seg(x,190.-7.*i,x,285.-7.*i,DIM,6.)
+	seg(510.,210.,765.,187.,INK,5.)
+	seg(510.,227.,765.,204.,DIM,3.)
+	for i in 7:
+		var x:=534.+32.*i
+		seg(x,311.-i*5.,x+16.,313.-i*5.,Color(DIM,.26),4.)
+
+func _gate_child(blanket:bool)->void:
+	# Вязаная шапочка и слишком длинные носки видны на снегу.
+	var coat:=Color("#a87859")
+	seg(369.,347.,365.,413.,Color("#807966"),17.)
+	seg(398.,348.,403.,412.,Color("#8d826c"),18.)
+	for i in 3:
+		seg(355.,386.+i*7.,374.,387.+i*7.,PALE,3.)
+		seg(394.,388.+i*7.,412.,387.+i*7.,PAPER,3.)
+	seg(364.,414.,343.,417.,Color("#807966"),10.)
+	seg(404.,414.,420.,415.,Color("#8d826c"),11.)
+	shape([Vector2(364.,246.),Vector2(392.,240.),Vector2(410.,255.),Vector2(419.,350.),
+		Vector2(398.,359.),Vector2(345.,351.),Vector2(355.,277.)],coat)
+	seg(388.,260.,395.,347.,Color("#795944"),2.)
+	for y in [277.,298.,318.]:dot(389.+(y-277.)*.1,y,2.5,DIM)
+	dot(379.,221.,27.,Color("#cea887"))
+	shape([Vector2(348.,224.),Vector2(352.,204.),Vector2(364.,192.),Vector2(386.,189.),
+		Vector2(402.,203.),Vector2(405.,215.),Vector2(381.,214.),Vector2(365.,230.)],Color("#6b5551"))
+	seg(352.,220.,400.,208.,Color("#bb9b83"),6.)
+	dot(373.,187.,8.,Color("#b79c84"))
+	dot(361.,223.,1.8,INK)
+	seg(366.,246.,393.,239.,Color("#707e77"),9.)
+	if not blanket:
+		seg(398.,287.,374.,312.,Color("#a87859"),14.)
+		dot(373.,313.,6.,Color("#dfbd97"))
+
+func _gate_blanket(settled:float)->void:
+	var wool:=Color("#54716e")
+	man(470.,437.,263.,Color("#374e4b"),-.08,false)
+	dot(466.,207.,18.,Color("#c5a285"))
+	seg(453.,193.,478.,188.,INK,13.)
+	shape([Vector2(475.,195.),Vector2(486.,193.),Vector2(485.,237.),Vector2(472.,228.)],INK)
+	dot(455.,206.,1.8,DIM)
+	seg(458.,232.,478.,226.,Color("#778d84"),8.)
+	# Складка пледа опускается на плечи; лицо и ноги остаются видны.
+	var shoulder:=249.+settled*6.
+	shape([Vector2(347.,shoulder),Vector2(374.,shoulder+6.),Vector2(405.,242.),
+		Vector2(431.,274.),Vector2(416.,372.),Vector2(397.,382.),Vector2(342.,369.),
+		Vector2(333.,353.)],wool)
+	seg(347.,shoulder+2.,403.,286.,Color("#a3aea0"),8.)
+	seg(405.,246.,360.,325.,Color("#879b8c"),6.)
+	for j in 7:
+		var x:=346.+j*9.
+		seg(x,367.+j*1.6,x-3.,376.+j*1.6,Color("#b7c1af"),2.)
+	seg(446.,254.,413.,shoulder+5.,Color("#465d57"),24.)
+	dot(408.,shoulder+4.,8.,Color("#d1ac89"))
+	seg(482.,267.,427.,305.,Color("#3a5451"),18.)
+	dot(422.,308.,8.,Color("#c29f80"))
+
+func _gate_boot_box(fastening:bool,settled:float)->void:
+	var jacket:=Color("#52625a")
+	# Голень одной ноги лежит на снегу, другая поддерживает наклон корпуса.
+	seg(224.,372.,204.,420.,INK,29.)
+	seg(204.,420.,139.,429.,INK,24.)
+	seg(144.,427.,128.,411.,COAL,16.)
+	seg(236.,367.,279.,351.,DIM,26.)
+	seg(278.,351.,289.,413.,DIM,23.)
+	seg(287.,412.,314.,412.,COAL,15.)
+	shape([Vector2(210.,276.),Vector2(247.,262.),Vector2(281.,282.),Vector2(265.,310.),
+		Vector2(247.,370.),Vector2(202.,381.),Vector2(186.,370.)],jacket)
+	dot(253.,243.,27.,Color("#bb9b7c"))
+	seg(230.,226.,272.,234.,COAL,21.)
+	seg(230.,234.,283.,242.,INK,7.)
+	shape([Vector2(274.,244.),Vector2(274.,250.),Vector2(280.,254.),Vector2(272.,255.)],Color("#bb9b7c"))
+	dot(269.,246.,1.9,INK)
+	seg(265.,262.,273.,261.,DIM,2.)
+	seg(254.,283.,222.,366.,Color("#68766a"),2.)
+	seg(242.,272.,258.,276.,Color("#ad8057"),10.)
+	var hand_y:=392.-settled*8. if fastening else 373.-settled*19.
+	var hand_x:=355. if fastening else 309.
+	var far_x:=hand_x+12.
+	var far_y:=hand_y-8.
+	seg(260.,288.,289.,325.,Color("#44584f"),17.)
+	seg(289.,325.,far_x,far_y,Color("#44584f"),13.)
+	dot(far_x+2.,far_y+1.,6.,Color("#b39979"))
+	seg(251.,287.,274.,339.,jacket,25.)
+	seg(272.,337.,hand_x-8.,hand_y,jacket,18.)
+	dot(hand_x-5.,hand_y,7.,Color("#cead88"))
+	# Коробка раскрыта на снегу, свободные клапаны лежат в разные стороны.
+	shape([Vector2(241.,409.),Vector2(291.,395.),Vector2(333.,410.),Vector2(284.,427.)],INK)
+	shape([Vector2(241.,409.),Vector2(284.,427.),Vector2(284.,454.),Vector2(241.,435.)],COPPER)
+	shape([Vector2(284.,427.),Vector2(333.,410.),Vector2(331.,440.),Vector2(284.,454.)],Color("#906f51"))
+	shape([Vector2(244.,410.),Vector2(273.,420.),Vector2(263.,430.),Vector2(226.,418.)],Color("#ceb78e"))
+	shape([Vector2(290.,395.),Vector2(334.,410.),Vector2(346.,403.),Vector2(303.,389.)],Color("#c5ad86"))
+	if fastening:
+		_gate_boot(363.,415.,1.)
+		_gate_boot(403.,415.,-.98)
+	else:
+		_gate_boot(hand_x+1.,hand_y+35.,1.)
+		_gate_boot(303.,410.,.72)
+
+func _gate_boot(px:float,py:float,side:float)->void:
+	xf(Vector2(px,py))
+	shape([Vector2(-11.*side,-44.),Vector2(12.*side,-44.),Vector2(12.*side,-19.),
+		Vector2(14.*side,-7.),Vector2(13.*side,2.),Vector2(-23.*side,2.),
+		Vector2(-23.*side,-4.),Vector2(-19.*side,-9.),Vector2(-9.*side,-15.)],Color("#503e32"))
+	seg(-10.*side,-41.,11.*side,-41.,COPPER,5.)
+	seg(-7.*side,-29.,8.*side,-31.,Color("#c5ad7f"),3.)
+	seg(-18.*side,1.,12.*side,1.,COAL,4.)
+	xf()

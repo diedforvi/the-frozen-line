@@ -20,7 +20,8 @@ func _fingerprint()->Array:
 	var a:Dictionary=d.chapter.line
 	return [d.elapsed,d.money,d.earned,d.sold,d.mined,d.melted,d.production,d.processed,d.bag,d.ledger,d.tools,
 		d.hits,d.cleared,d.progress,d.vehicles,d.stations,a.posts,a.visits,a.first,a.side,a.doors,a.drive,
-		a.credits,a.done,a.board,a.rescue,a.pieces,a.mistakes,a.stage_help,a.held,a.ending,a.queued].duplicate(true)
+		a.credits,a.done,a.board,a.rescue,a.pieces,a.mistakes,a.stage_help,a.held,a.ending,a.queued,
+		a.get("replies",{})].duplicate(true)
 
 func _read(broken:=false):
 	var kind:String=q.kind()
@@ -57,7 +58,9 @@ func _probe(n:int):
 			await _read(field=="horn")
 			if field=="motion":check(q.timer>.08,"время внутри кадра")
 		if field=="feed":
+			check(q.model.a==q.state().first,"повтор открыл исходное подключение")
 			scene.menu_command("line_pick",1-q.state().first)
+			check(q.model.a==q.state().first,"нельзя поменять в архиве первое подключение")
 			scene.menu_command("line_next")
 		else:check(await InputPanel.one(self,scene)=="","событие повтора "+field)
 		check(before==_fingerprint(),"без повторных выплат, света, решений или наград "+field)

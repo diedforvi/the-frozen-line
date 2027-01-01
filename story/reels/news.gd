@@ -4,6 +4,7 @@ extends "res://story/reels/stage.gd"
 const Speaker=preload("res://story/reels/speaker.gd")
 const Portrait=preload("res://story/reels/portrait.gd")
 const Hand=preload("res://story/reels/hand.gd")
+const Spectacles=preload("res://story/reels/spectacles.gd")
 const CRT=preload("res://story/reels/crt.gdshader")
 const GLASS=preload("res://story/reels/window.gdshader")
 const SCREEN:=Vector3(-.048,1.193,.067)
@@ -18,6 +19,7 @@ var reflection:ShaderMaterial
 var interview:Node3D
 var family:Node3D
 var presenter:Speaker
+var spectacles:Spectacles
 var daughter:Portrait
 var hand:Hand
 var mic:Node3D
@@ -118,7 +120,8 @@ func _report() -> void:
 	interview.add_child(presenter)
 	presenter.position=Vector3(-.047,.902,-.051)
 	presenter.sculpt(false)
-	presenter.sleeve(Vector3(-.213,.333,.032),Vector3(-.25,.126,.118),Vector3(-.094,-.034,.201))
+	spectacles=Spectacles.new()
+	spectacles.fit(presenter)
 	presenter.sleeve(Vector3(.213,.333,.032),Vector3(.251,.091,.102),Vector3(.12,-.067,.247))
 	mic=G.pivot(interview,Vector3(.269,1.046,.287),Basis(Z,.497))
 	var b:=G.new()
@@ -248,6 +251,9 @@ func _sample_signal(t:float,motion:bool) -> void:
 		var turn:=.173+.149*lean-.162*glance+.037*cos(1.71*t)
 		presenter.act(t,Vector3(pitch,turn,.011+.036*sin(.732*t)),
 			Vector2(.29+.29*lean,-.05-.35*glance),speech,.266+.628*glance)
+		# Вторая часть интервью начинается после перебивки. Очки
+		# уже на переносице даже при загрузке прямо с этого плана.
+		spectacles.sample(t if t<CUT_IN else .0)
 		mic.rotation.z=.461+.039*cos(t)+.032*sin(.347*t)
 		mic.position.y=1.14+.012*sin(2.1*t)
 	transmission.render_target_update_mode=SubViewport.UPDATE_ONCE

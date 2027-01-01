@@ -64,6 +64,10 @@ func _onsets()->void:
 				_require((left>right*2.) if x>0 else (right>left*2.),"сдвиг и сторона микрофона")
 		var raw:=f.clip(name,0).data
 		if name=="kettle":
+			var close:float=Foley.MESSAGE_END/Foley.SCAN
+			var left:=_stats(raw,2,close+.03,.45,0)
+			var right:=_stats(raw,2,close+.03,.45,1)
+			_require(right.rms>.0006 and left.rms<right.rms*.33,"Конец сообщения и продолжение записи")
 			var prev:=1.
 			for z in [2.25,2.49,2.65,2.75]:
 				var s:=_stats(raw,2,z,.031)
@@ -83,7 +87,7 @@ func _onsets()->void:
 	_require(f.clip("back").data!=f.clip("forward").data,"обратная протяжка")
 
 func _clips()->void:
-	for k in ["horn","kettle","key0","key1","telegraph","unplug","lights","pipe0","pipe1","echo","glass","shovel","motion","rewind","back","forward"]:
+	for k in ["horn","kettle","phone","key0","key1","telegraph","unplug","lights","pipe0","pipe1","echo","glass","shovel","motion","rewind","back","forward"]:
 		var tick:=Time.get_ticks_usec()
 		var wav:=f.clip(k)
 		var time:float=(Time.get_ticks_usec()-tick)*.001
@@ -318,7 +322,8 @@ func _start()->void:
 	_clips()
 	if "samples" in args:
 		_sample("instruments",[["kettle",0,.85,3.05],["horn",0,.77,1.74],["key0",0,.0,.20],["key1",0,.0,.30],["pipe0",0,.0,.38],["glass",0,.24,.70],["motion",0,4.75,6.65],["back",0,.0,.16],["forward",0,.0,.16]])
-		_sample("alignment",[["kettle",2,.82,3.31],["kettle",0,.82,3.03]])
+		_sample("alignment",[["kettle",2,.82,3.55],["kettle",0,.82,3.55]])
+		_sample("phone",[["phone",0,.0,2.4]])
 	if not "quick" in args:await _live()
 	f.stop()
 	mixer.queue_free()

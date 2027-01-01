@@ -223,11 +223,11 @@ func steam_hit(z:float,depth:float,x:float)->void:
 	if _gallery:_gallery.shot(z,depth,x)
 
 func update(machine,pos:Vector3,light:float)->void:
-	if not _gallery and Gallery.nearby(pos.z) and DisplayServer.get_name()!="headless":
+	if not _gallery and Gallery.nearby(pos.z,machine.run.d) and DisplayServer.get_name()!="headless":
 		_gallery=Gallery.new()
 		add_child(_gallery)
-	if _gallery:_gallery.sync(pos,machine.run.d.elapsed,light)
-	if not _twin and TwinRail.nearby(pos.z) and DisplayServer.get_name()!="headless":
+	if _gallery:_gallery.sync(pos,machine.run.d.elapsed,light,machine.run.d)
+	if not _twin and TwinRail.nearby(pos.z,machine.run.d) and DisplayServer.get_name()!="headless":
 		_twin=TwinRail.new()
 		add_child(_twin)
 	if _twin:_twin.sync(machine.run.d,pos)

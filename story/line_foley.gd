@@ -6,8 +6,9 @@ const RATE:=16000
 const SCAN:=200.
 const WIDTH:=710.
 const TRACK_STEP:=28.
+const MESSAGE_END:=575.
 const ALIAS:="__line_instrument"
-const SCENES=["horn","kettle","unplug","lights","echo","glass","shovel","motion","rewind"]
+const SCENES=["horn","kettle","phone","unplug","lights","echo","glass","shovel","motion","rewind"]
 var _audio
 var _player:AudioStreamPlayer
 var _current:AudioStreamWAV
@@ -34,9 +35,9 @@ func play(k:String,x:int=0,repeat:bool=false)->void:
 	stop()
 	if k in SCENES or (k=="telegraph" and repeat):_play(k,x)
 
-## Загрузка в середине плёнки. Вызывать сразу после play("motion").
-func resume_motion(t:float)->void:
-	if not is_instance_valid(_player) or _player.stream!=_current or _current!=_cache.get("motion"):return
+## После открытия плёнки или ручки продолжаем звук с видимого кадра.
+func resume_motion(t:float,scene:="motion")->void:
+	if not is_instance_valid(_player) or _player.stream!=_current or _current!=_cache.get(scene):return
 	if not is_finite(t) or t>=_current.get_length():
 		stop()
 	elif t>0. and _player.playing:
@@ -103,6 +104,14 @@ static func _strike(modes:Array,life:float,noise:float,seed_id:int,soft:=false)-
 # отдельный декодер. Ни один фрагмент не проигрывается на системный выход.
 static func _part(name:String,at:float,length:float,speed:float=1.)->PackedFloat32Array:
 	var recording:AudioStreamWAV=load("res://audio/"+name+".wav")
+	return _read(recording,at,length,speed)
+
+static func _contact(name:String,speed:=1.)->PackedFloat32Array:
+	var bank:Resource=preload("res://audio/foley/scene_contacts.res")
+	var recording:AudioStreamWAV=bank.get_meta("clips")[name]
+	return _read(recording,.0,recording.get_length()/speed,speed)
+
+static func _read(recording:AudioStreamWAV,at:float,length:float,speed:float)->PackedFloat32Array:
 	var playback:=recording.instantiate_playback()
 	playback.start(at)
 	var data:=playback.mix_audio(AudioServer.get_mix_rate()*speed/RATE,roundi(length*RATE))
@@ -169,6 +178,9 @@ static func _source(horn:bool)->PackedFloat32Array:
 				var v:=rim[i]*.79+floor_hit[i]*.56
 				if i>=contact:v+=rim[i-contact]*.24
 				a[at+i]+=v*gain*dry
+		# На ленте после звона остаётся шорох. Первая дорожка
+		# обрывается раньше, автоматически выравнивать их нельзя.
+		_put(a,_contact("sleeve",.84),2.887,.162)
 	return a
 
 # Первый микрофон ближе к левому краю, дальний уже по полосе.
@@ -180,14 +192,16 @@ static func _stereo(src:PackedFloat32Array,x:int,horn:bool)->AudioStreamWAV:
 	out.fill(0)
 	var filtered:=.0
 	var from:=roundi(.98*RATE)+mini(shift,0)
-	var to:=mini(src.size(),roundi((1.61 if horn else 2.87)*RATE)+maxi(shift,0))
+	var to:=mini(src.size(),roundi((1.61 if horn else WIDTH/SCAN)*RATE)+maxi(shift,0))
+	var end:=roundi(MESSAGE_END*RATE/SCAN)
 	for i in range(from,to):
-		var v:=src[i]
+		var v:=src[i] if horn or i<end else .0
 		var j:=i-shift
 		var delayed:=src[j] if j>=0 and j<src.size() else .0
 		filtered+=.68*(delayed-filtered)
-		out.encode_s16(i*4,roundi(32767.*(.87*v+.24*filtered)))
-		out.encode_s16(i*4+2,roundi(32767.*(.23*v+.91*filtered)))
+		var gain:=32767.*minf(1.,(to-1-i)/142.)
+		out.encode_s16(i*4,roundi(gain*(.87*v+.24*filtered)))
+		out.encode_s16(i*4+2,roundi(gain*(.23*v+.91*filtered)))
 	return _stream(out,true)
 
 static func _key(long_press:bool)->PackedFloat32Array:
@@ -272,6 +286,13 @@ static func _projector()->AudioStreamWAV:
 
 static func _mono(k:String)->PackedFloat32Array:
 	match k:
+		"phone":
+			var a:=_blank(2.4)
+			_put(a,_contact("handset",.93),.09,.41)
+			_put(a,_contact("mitten",.89),.51,.189)
+			_put(a,_contact("sleeve",1.14),.874,.244)
+			_put(a,_contact("thump",.73),1.252,.344)
+			return a
 		"key0","key1":return _key(k=="key1")
 		"pipe0","pipe1":return _pipe(k=="pipe1")
 		"telegraph","unplug","lights":

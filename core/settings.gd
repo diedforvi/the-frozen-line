@@ -13,16 +13,19 @@ const INPUT={
 const LIMITS=[60,90,120]
 var keys:Dictionary={}
 var opts:Dictionary={"quality":1,"snow":true,"fullscreen":false,"sensitivity":.18,
-	"music":.48,"voice":.94,"sound":.76,"ambient":.64,"inverse":false,"fov":76.,"fps":false,"vsync":false,"limit":60,
-	"motion":true,"scale":.92,"autosave":true,"hints":true}
+	"music":.48,"voice":.0,"caption_scale":1.,"sound":.76,"ambient":.64,"inverse":false,"fov":76.,"fps":false,"vsync":false,"limit":60,
+	"motion":true,"scale":.92,"autosave":true,"hints":true,"large_hud":false}
 
 func load_options() -> void:
 	var cfg:=ConfigFile.new()
 	var old:=cfg.load(save_path)==OK
 	for k in opts: opts[k]=cfg.get_value("game",k,opts[k])
 	if old and not cfg.has_section_key("game","voice") and opts.sound==0.:opts.voice=0.
-	if typeof(opts.voice) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(opts.voice):opts.voice=.94
+	if typeof(opts.voice) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(opts.voice):opts.voice=.0
 	opts.voice=clampf(opts.voice,0.,1.)
+	if typeof(opts.caption_scale) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(opts.caption_scale):opts.caption_scale=1.
+	opts.caption_scale=clampf(opts.caption_scale,1.,1.35)
+	if not opts.large_hud is bool:opts.large_hud=false
 	# У прежнего профиля уже действовал предел 120 кадр/с.
 	if old and not cfg.has_section_key("game","limit"):opts.limit=120
 	if not opts.limit is int or opts.limit not in LIMITS:opts.limit=60
@@ -78,6 +81,17 @@ func label(action:String) -> String:
 		KEY_CTRL: return "Ctrl"
 		KEY_SHIFT: return "Shift"
 		KEY_TAB: return "Tab"
+		KEY_UP: return "↑"
+		KEY_DOWN: return "↓"
+		KEY_LEFT: return "←"
+		KEY_RIGHT: return "→"
+		KEY_KP_MULTIPLY: return "Num *"
+		KEY_KP_DIVIDE: return "Num /"
+		KEY_KP_SUBTRACT: return "Num −"
+		KEY_KP_ADD: return "Num +"
+		KEY_KP_PERIOD: return "Num ."
+		KEY_KP_ENTER: return "Num Ввод"
+	if key>=KEY_KP_0 and key<=KEY_KP_9:return "Num %d"%(key-KEY_KP_0)
 	if key<0: return "Мышь %d" % -key
 	return OS.get_keycode_string(key)
 

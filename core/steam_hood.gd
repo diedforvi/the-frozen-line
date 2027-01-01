@@ -5,6 +5,7 @@ extends RefCounted
 const C=preload("res://core/catalog.gd")
 const Ch=preload("res://core/chapter.gd")
 const HALLS=[[108,125],[151,170],[209,215],[270,280],[306,317],[373,378]]
+const WITH_MOUNTAIN=HALLS+[[422,430],[455,459]]
 const NOTICE:=83.
 const NOSE:=10.4
 const PITCH:=5.
@@ -28,10 +29,16 @@ var _flash:=.0
 var _down:=false
 var _deep:=false
 
-static func zone(i:int)->int:
-	for h in HALLS.size():
-		if i<HALLS[h][0]:return -1
-		if i<=HALLS[h][1]:return h
+static func halls(d:Dictionary)->Array:
+	return WITH_MOUNTAIN if d.has("halts") and d.halts.has(6) and d.halts[6].get("done",false) else HALLS
+
+static func zone(i:int,d:Dictionary={})->int:
+	return _zone(i,halls(d))
+
+static func _zone(i:int,blocks:Array)->int:
+	for h in blocks.size():
+		if i<blocks[h][0]:return -1
+		if i<=blocks[h][1]:return h
 	return -1
 
 static func dense(i:int)->bool:
@@ -43,11 +50,11 @@ static func nozzle_z(i:int,j:int)->float:
 static func contact(v:Dictionary)->float:
 	return v.pos.z-NOSE*(1. if cos(v.rot)>=.0 else -1.)
 
-static func _approach(head:float,dir:int)->int:
-	if head> -HALLS[0][0]*C.STEP+NOTICE+10. or head< -HALLS[-1][1]*C.STEP-NOTICE-10.:return -1
-	var room:=zone(C.index_at(head))
+static func _approach(head:float,dir:int,blocks:Array=HALLS)->int:
+	if head> -blocks[0][0]*C.STEP+NOTICE+10. or head< -blocks[-1][1]*C.STEP-NOTICE-10.:return -1
+	var room:=_zone(C.index_at(head),blocks)
 	if room>=0:return room
-	return zone(C.index_at(head-dir*NOTICE))
+	return _zone(C.index_at(head-dir*NOTICE),blocks)
 
 static func locked(d:Dictionary,i:int)->bool:
 	return Ch.locked(d,i)
@@ -107,12 +114,13 @@ func controls(fleet,v:Dictionary,dt:float,command:bool,dir:int,enabled:bool)->vo
 	_flash=maxf(.0,_flash-dt)
 	_hiss=maxf(.0,_hiss-dt)
 	var z:=contact(v)
-	var index:=_approach(z,dir) if enabled else -1
+	var blocks:=halls(fleet.run.d)
+	var index:=_approach(z,dir,blocks) if enabled else -1
 	# Белая риска уже прошла последнюю пару сопел, когда водитель видит
 	# остаток. Даём развернуть подачу тем же рычагом в пределах табло.
-	if enabled and index<0 and active and _skipped>=0 and section>=0:
-		var low_z:float=-C.STEP*HALLS[section][1]-10.
-		var high_z:float=-C.STEP*HALLS[section][0]+10.
+	if enabled and index<0 and active and _skipped>=0 and section>=0 and section<blocks.size():
+		var low_z:float=-C.STEP*blocks[section][1]-10.
+		var high_z:float=-C.STEP*blocks[section][0]+10.
 		if z>=low_z-NOTICE and z<=high_z+NOTICE:index=section
 	if index!=section:
 		section=index
@@ -125,8 +133,8 @@ func controls(fleet,v:Dictionary,dt:float,command:bool,dir:int,enabled:bool)->vo
 		active=false
 		info={}
 		return
-	var a:int=HALLS[section][0 if dir>0 else 1]
-	var b:int=HALLS[section][1 if dir>0 else 0]
+	var a:int=blocks[section][0 if dir>0 else 1]
+	var b:int=blocks[section][1 if dir>0 else 0]
 	var data:=_profile(fleet.run,dir,z,a,b)
 	if _skipped>=0 and fleet.run.clear_fraction(_skipped)>=1.:_skipped=-1
 	if data.left==0 and not active:
@@ -181,7 +189,7 @@ func advance(fleet,v:Dictionary,old:Vector3)->void:
 	var before:float=z+old.z-v.pos.z
 	var center:=(before+z)*.5
 	var i:=C.index_at(center)
-	if zone(i)!=section or fleet.run.clear_fraction(i)>=1. or locked(fleet.run.d,i):return
+	if zone(i,fleet.run.d)!=section or fleet.run.clear_fraction(i)>=1. or locked(fleet.run.d,i):return
 	var j:=clampi(floori((10.-C.STEP*i-center)/PITCH),0,3)
 	var here:=nozzle_z(i,j)
 	if minf(before,z)>here or maxf(before,z)<=here:return

@@ -5,6 +5,7 @@ extends RefCounted
 const G=preload("res://world/geometry.gd")
 const C=preload("res://core/catalog.gd")
 const Tooth=preload("res://core/comb.gd")
+const Project=preload("res://landmarks/restoration.gd")
 const RUST=Color("#b35830")
 const METAL=Color("#343935")
 const ICE=Color("#d6e0d9")
@@ -25,8 +26,19 @@ static func decorate(car:Node3D,i:int,detail:bool)->void:
 	var z:float=-i*C.STEP
 	for side in [-1,1]:
 		var duct:=Vector3(11.13*side,1.31,.0)
-		g.tube(duct+Vector3.BACK*10.,duct+Vector3.FORWARD*10.,.128,.128,METAL,8,false)
-		g.box(duct+Vector3.UP*.13,Vector3(.119,.034,C.STEP),ICE)
+		# На переходе к боковой ферме труба уходит под настил.
+		# Точки срабатывания зубьев и изгиб рабочей колеи не меняются.
+		var crossing:bool=side>0 and i==Project.SPOTS[3]
+		if crossing:
+			for s in [-1,1]:
+				var elbow:Vector3=duct+Vector3.BACK*6.02*s
+				g.tube(duct+Vector3.BACK*10.*s,elbow,.128,.128,METAL,8,false)
+				g.box(duct+Vector3(0.,.13,8.01*s),Vector3(.119,.034,3.98),ICE)
+				g.tube(elbow,elbow+Vector3.DOWN*1.49,.128,.128,METAL,8,false)
+				g.tube(elbow,elbow+Vector3.DOWN*.23,.157,.157,RUST,8)
+		else:
+			g.tube(duct+Vector3.BACK*10.,duct+Vector3.FORWARD*10.,.128,.128,METAL,8,false)
+			g.box(duct+Vector3.UP*.13,Vector3(.119,.034,C.STEP),ICE)
 		for s in [-1,1]:
 			var p:=duct+Vector3(.0,.0,9.79*s)
 			g.tube(p+Vector3.BACK*.06,p+Vector3.FORWARD*.06,.156,.156,RUST,8)
@@ -35,11 +47,15 @@ static func decorate(car:Node3D,i:int,detail:bool)->void:
 			var x:=Tooth.position(band,z+zz)
 			var p:=Vector3(x*side,.055,zz)
 			var m:=Vector3(duct.x,.0,zz)
-			g.box(m+Vector3.UP*.92,Vector3(.18,1.85,.238),METAL)
-			g.box(m+Vector3.UP*.61,Vector3(.207,.75,.30),RUST)
-			g.box(m+Vector3.UP*1.81,Vector3(.302,.392,.37),METAL)
-			g.box(m+Vector3.UP*2.03,Vector3(.384,.06,.432),RUST)
-			led.box(m+Vector3.UP*1.82,Vector3(.321,.178,.385),color)
+			if crossing and absf(zz)<5.5:
+				g.box(m+Vector3.UP*.044,Vector3(.457,.095,.478),RUST)
+				led.box(m+Vector3.UP*.095,Vector3(.282,.019,.317),color)
+			else:
+				g.box(m+Vector3.UP*.92,Vector3(.18,1.85,.238),METAL)
+				g.box(m+Vector3.UP*.61,Vector3(.207,.75,.30),RUST)
+				g.box(m+Vector3.UP*1.81,Vector3(.302,.392,.37),METAL)
+				g.box(m+Vector3.UP*2.03,Vector3(.384,.06,.432),RUST)
+				led.box(m+Vector3.UP*1.82,Vector3(.321,.178,.385),color)
 			var shoulder:=Vector3(duct.x-.14*side,.016,zz)
 			g.rod(shoulder,p,.145,METAL,.082)
 			g.box(p,Vector3(.72,.108,.41),METAL)

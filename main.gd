@@ -13,6 +13,7 @@ const SnowMail=preload("res://world/snow_mail.gd")
 const Line=preload("res://core/service_line.gd")
 const Unload=preload("res://core/unload.gd")
 const Slots=preload("res://core/slots.gd")
+var conversation:=preload("res://station/stops/conversation.gd").new()
 var slots
 var run:=S.new()
 var prefs:=Settings.new()
@@ -43,13 +44,18 @@ var events:Dictionary={}
 var ticking:=false
 var next_music:=0.
 var stats:Dictionary={}
+const AUTOSAVE_INTERVAL:=75.
+const AUTOSAVE_RETRY:=30.
+const SaveFailure=preload("res://ui/save_failure.gd")
 var save_timer:=0.
+var save_failure:SaveFailure
 var last_location:=0
 var frame_idx:=0
 var rebuilt:=false
 const Director=preload("res://story/director.gd")
 var chapter:=Director.new()
 var dispatch:=preload("res://story/dispatcher.gd").new()
+var draisine:=preload("res://station/stops/draisine.gd").new()
 
 func _ready() -> void:
 	get_tree().auto_accept_quit=false
@@ -88,6 +94,8 @@ func _world() -> void:
 	route.settings(prefs.opts.quality,prefs.opts.snow)
 
 func _clear_world() -> void:
+	draisine.stop_ride(self)
+	draisine.fade=.0
 	chapter.reset()
 	dispatch.reset()
 	for e in events.values(): e.queue_free()
@@ -141,6 +149,8 @@ func begin(restore:bool=false,prologue:bool=false) -> bool:
 	fleet=Industry.new()
 	add_child(fleet)
 	fleet.setup(self)
+	if restore and run.d.riding<0 and route.land.halt:
+		route.land.halt.restore_clearance(player)
 	if restore and run.d.riding<0 and route.land.station and player.position.x>10.9:
 		# В 1.2.3 на месте палаток была площадка. Переносится только
 		# капсула между новыми стенами, вне пересечения поза сохраняется.
@@ -159,10 +169,18 @@ func begin(restore:bool=false,prologue:bool=false) -> bool:
 	paused_from=""
 	ui.clear_receipts()
 	close_menu()
+	var note=run.d.get("conversation")
+	run.d.erase("conversation")
 	if restore and not run.d.chapter.film.is_empty():
 		chapter.resume()
 	elif restore and run.d.chapter.line.offline:
 		dispatch.open("",true)
+	elif restore and _first_departure_pending():
+		# В файле, записанном у ключа, пуск уже принят. При обрыве
+		# процесса досматриваем поездку, не затирая резервную копию.
+		_start_departure()
+	elif restore and note!=null:
+		conversation.resume(self,note)
 	elif not restore and prologue:
 		chapter.start("intro")
 	elif not restore:
@@ -181,19 +199,27 @@ func configure() -> void:
 
 func save_game() -> bool:
 	if not playing or not player or ui.page=="cinema": return false
+	return _write_game()
+
+func _write_game()->bool:
 	route.store()
 	dispatch.bookmark()
 	run.d.player=player.position
 	run.d.yaw=player.yaw
 	run.d.pitch=player.pitch
+	conversation.store(self)
 	var ok:bool=run.write_save() if test_mode else slots.save(run)
+	run.d.erase("conversation")
 	if ok:
 		if not test_mode and slots.forked:
 			run.notify("Другой сеанс изменил файл. Сохранено как маршрут № %02d"%slots.chosen,"warn")
 		ui.file_found=true
 		ui.save_flash=1.6
 		save_timer=0.
-	else: run.notify("Ошибка сохранения · проверьте свободное место","warn")
+	else:
+		# Время считается только во время игры. Ручная запись доступна сразу.
+		save_timer=AUTOSAVE_INTERVAL-AUTOSAVE_RETRY
+		run.notify("Ошибка сохранения · проверьте место и доступ к папке","warn")
 	return ok
 
 func return_to_track() -> void:
@@ -204,12 +230,12 @@ func return_to_track() -> void:
 	run.d.player=p
 	close_menu()
 
-func safe_spot(i:int) -> Vector3:
+func safe_spot(i:int,station_side:=false) -> Vector3:
 	var z:float=-20.*i+6.
 	var x:float=maxf(4.5,2.74+C.thickness(i)*1.6)
-	for s in [1,-1]:
+	for side in ([x,8.6,-x] if station_side else [x,-x]):
 		for off in [0.,-3.,-6.,-9.,-12.,-15.]:
-			var p:=Vector3(x*s,.24,z+off)
+			var p:=Vector3(side,.24,z+off)
 			if logistics.nearest(p,[0,1,2],2.65).is_empty() and logistics.cargo(p,3.3).is_empty():
 				return p
 	return Vector3(8.,2.8,z)
@@ -247,7 +273,7 @@ func return_by_beacon()->void:
 		run.d.chapter.parked=-1
 	travel(C.index_at(car.pos.z),car.kind)
 
-func travel(i:int,board:int=-1,on_duty:=false) -> void:
+func travel(i:int,board:int=-1,on_duty:=false,from_station_card:=false) -> void:
 	if i<0 or i>=500:return
 	if not can_travel(i) and not on_duty:
 		run.d.marker=i
@@ -255,10 +281,15 @@ func travel(i:int,board:int=-1,on_duty:=false) -> void:
 		run.notify("Вагон отмечен на пути")
 		return
 	if run.d.riding>=0: fleet.dismount()
-	var p:=safe_spot(i)
+	var n:int=S.Halts.SPOTS.find(i) if from_station_card and board<0 else -1
+	var p:=safe_spot(i,n>=0)
 	if board>=0:p=run.vehicle(board).pos
 	if C.index_at(player.position.z)!=i:ui.leave_receiver()
-	player.warp(p,signf(p.x)*1.49,.0)
+	var yaw:=signf(p.x)*1.49
+	if n>=0 and p.x>0.:
+		var toward:Vector2=S.Halts.APPROACH[n]-Vector2(p.x,p.z+C.STEP*i)
+		yaw=atan2(-toward.x,-toward.y)
+	player.warp(p,yaw,.0)
 	route.sync(p,.15,true)
 	run.d.player=p
 	run.visit(i)
@@ -330,7 +361,10 @@ func close_menu() -> void:
 func _conversation_view() -> void:
 	var local=route.local
 	if local.actor.is_empty():return
-	var person=route.land.station.residents[local.actor].person
+	var district=route.land.halt if local.card.has("halt") else route.land.station
+	if not district or not district.residents.has(local.actor):return
+	var person=district.residents[local.actor].person
+	conversation.start(person,local.actor)
 	var eye:Vector3=player.camera.global_position
 	var focus:Vector3=person.head.global_position+Vector3.UP*.027
 	var dist:=eye.distance_to(focus)
@@ -345,13 +379,65 @@ func _conversation_view() -> void:
 	view.current=true
 
 func _leave_talk() -> void:
+	conversation.finish()
 	if route:
 		route.local.card.clear()
 		route.local.actor=""
 		route.local.object=""
 	if player:player.camera.current=true
 
+func _save_for_exit()->bool:
+	if not playing:return true
+	if ui.page!="cinema":return save_game()
+	if not departure:return false
+	# Штатное закрытие во время поездки оставляет закладку у следующего
+	# экрана. Готовим только данные. До успешной записи и поезд, и камера
+	# остаются на месте, чтобы «Остаться» вернуло ровно этот кадр.
+	var line:Dictionary=run.d.chapter.line
+	var played:bool=run.d.ride_played
+	run.d.chapter.line=line.duplicate(true)
+	run.d.ride_played=true
+	if not _show_victory_after_ride():
+		run.d.chapter.line.offline=true
+		run.d.chapter.line.screen="last"
+		run.d.chapter.line.still=.0
+	var ok:=_write_game()
+	run.d.chapter.line=line
+	run.d.ride_played=played
+	if ok:finish_ride(false)
+	return ok
+
+func _request_exit(to_menu:bool)->void:
+	if pause_lock or save_failure:return
+	if _save_for_exit():
+		_finish_exit(to_menu)
+		return
+	save_failure=SaveFailure.new()
+	layer.add_child(save_failure)
+	save_failure.stay_requested.connect(_dismiss_save_failure)
+	save_failure.retry_requested.connect(_retry_exit.bind(to_menu))
+	save_failure.discard_requested.connect(_finish_exit.bind(to_menu))
+	save_failure.present(to_menu,prefs.opts.caption_scale,ui)
+
+func _dismiss_save_failure()->void:
+	if save_failure:
+		save_failure.dismiss()
+		save_failure=null
+
+func _retry_exit(to_menu:bool)->void:
+	if _save_for_exit():_finish_exit(to_menu)
+	else:save_failure.failed_again()
+
+func _finish_exit(to_menu:bool)->void:
+	_dismiss_save_failure()
+	if to_menu:_show_title()
+	else:_exit_clean()
+
 func menu_command(act:String,_data:Variant=null) -> void:
+	if save_failure:return
+	if act in ["quit","home"]:
+		_request_exit(act=="home")
+		return
 	if chapter.cinematic:
 		chapter.command(act)
 		return
@@ -409,17 +495,14 @@ func menu_command(act:String,_data:Variant=null) -> void:
 		"save":
 			if save_game(): run.notify("Маршрут сохранён","good")
 		"back":
-			if ui.page=="cinema": finish_ride()
+			if ui.page=="dialogue" and ui.reading_item:ui.inspect_item()
+			elif ui.page=="cinema": finish_ride()
 			elif ui.page=="title": return
 			elif paused_from=="pause" and ui.page!="pause":
 				paused_from=""
 				open_menu("pause")
 			else: close_menu()
-		"quit":
-			if not playing or save_game(): _exit_clean()
 		"settings","help": open_menu(act)
-		"home":
-			if save_game(): _show_title()
 		"rescue": return_to_track()
 		"quarry":
 			open_menu("map")
@@ -445,25 +528,36 @@ func menu_command(act:String,_data:Variant=null) -> void:
 			close_menu()
 
 func _input(e:InputEvent) -> void:
-	if not ui.game: return
+	if not ui.game or save_failure: return
+	if draisine.active:
+		draisine.event(self,e)
+		return
 	if chapter.cinematic:
 		chapter.event(e)
 		return
 	if ui.capture!="":
 		ui.click(e)
 		return
+	if ui.menu_focus.toggle(ui,e):return
 	if e.is_action_pressed("menu") or (e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE and not KEY_ESCAPE in prefs.keys.values()):
+		if ui.page=="casebook" and ui.call_page==-3:
+			ui._action("case_air",-1)
+			return
 		if ui.page=="":
 			if placement>=0: cancel_place()
 			else: open_menu("pause")
 		else: menu_command("back")
 		return
+	if ui.menu_focus.handle(ui,e):return
 	if playing and ui.page in ["","casebook","pause","line"] and e.is_action_pressed("dispatch"):
 		if ui.page=="line":dispatch.close()
 		else:dispatch.open()
 		return
 	if playing and ui.page=="line":
 		if not dispatch.key(e):ui.click(e)
+		return
+	if playing and ui.page=="dialogue" and e.is_action_pressed("save") and not (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
+		ui.save_talk()
 		return
 	if playing and ui.page not in ["cinema","victory","pause","settings","dialogue"]:
 		for pair in [["pack","pack"],["store","tools"],["map","map"],["tech","vehicles"],["factory","factory"],["worklog","orders"]]:
@@ -475,9 +569,14 @@ func _input(e:InputEvent) -> void:
 					if pair[0]=="worklog" and (run.d.assignment<0 and (run.d.chapter.return_to>=0 or run.d.chapter.pinned) or
 						(C.index_at(player.position.z)==S.Chapter.ENGINE and (run.d.chapter.crew_hold or run.d.cleared==C.COUNT and not S.Chapter.may_start(run.d)))):open_menu("casebook")
 					else:open_menu(pair[1])
-					if pair[0]=="map" and player.position.x>10. and absf(player.position.z)<48. and route.land.station and run.d.riding<0:
-						ui.group=2
-						ui._show_notebook(route.local.state.selected)
+					if pair[0]=="map":
+						var stop:int=ui.stop_access(player)
+						if stop>=0:
+							ui.group=4
+							ui.stop_index=stop
+						elif run.d.riding<0 and player.position.x>10. and absf(player.position.z)<48. and route.land.station:
+							ui.group=2
+							ui._show_notebook(route.local.state.selected)
 				return
 	if ui.page!="":
 		ui.click(e)
@@ -487,7 +586,7 @@ func _input(e:InputEvent) -> void:
 		save_game()
 	elif e.is_action_pressed("hint"):
 		run.d.objective=not run.d.objective
-		if run.d.objective: run.notify(run.goal())
+		if run.d.objective:run.notify(current_goal())
 	elif e.is_action_pressed("interact"):
 		if placement>=0: confirm_place()
 		else: interact()
@@ -496,10 +595,11 @@ func _input(e:InputEvent) -> void:
 
 func _notification(what:int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
-		if playing and ui.page=="cinema": finish_ride()
-		if not playing or save_game(): _exit_clean()
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not test_mode:
-		if chapter.cinematic:chapter.pause(true)
+		if pause_lock or save_failure:return
+		_request_exit(false)
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not test_mode and not save_failure:
+		if draisine.active:draisine.pause(self,true)
+		elif chapter.cinematic:chapter.pause(true)
 		elif ui.page=="":open_menu("pause")
 
 func begin_place(kind:int) -> void:
@@ -576,6 +676,9 @@ func interact() -> void:
 		return
 	var h:Dictionary=player.cross
 	var tag:String=h.collider.get_meta("action","") if not h.is_empty() else ""
+	if tag=="halt":
+		if route.land.halt and route.land.halt.interact(h.collider,player.camera.global_position):open_menu("dialogue")
+		return
 	if tag=="line_post":
 		dispatch.on_target(h.collider.get_meta("device_id"))
 		return
@@ -712,6 +815,19 @@ func _in_saloon(i:int) -> bool:
 	var p:Vector3=player.position
 	return absf(p.x)<1.52 and absf(p.z+i*20.)<9.46 and p.y>.75 and p.y<2.
 
+func current_goal()->String:
+	var line:Dictionary=run.d.chapter.line
+	if run.d.won and line.ending>0 and not line.credits:
+		return prefs.label("dispatch")+"    Продолжить просмотр"
+	if player and player.looking_at_yard() and not S.Halts.quiet(run.d):
+		var n:int=route.land.halt.zone
+		return S.Halts.NAMES[n]+"   ·   "+prefs.label("map")+"   Станции"
+	var i:=C.index_at(run.d.player.z)
+	var ready:=false
+	if run.d.finds==0 and route and route.detailed.has(i) and route.fields.has(i) and route.cars.has(i):
+		ready=not route.fields[i].has_ice(route.cars[i].handle_pos())
+	return run.goal(ready)
+
 func prompt(proposal:Dictionary={}) -> String:
 	var e:String=prefs.label("interact")+"   "
 	if placement>=0:
@@ -745,6 +861,9 @@ func prompt(proposal:Dictionary={}) -> String:
 	var bag:float=S.weight(run.d.bag)
 	var full:bool=bag>=run.value("bag")-.002
 	var action_name:String=player.cross.collider.get_meta("action","") if not player.cross.is_empty() else ""
+	if action_name=="halt" and route.land.halt:
+		if S.Halts.quiet(run.d):return ""
+		return route.land.halt.label(player.cross.collider.get_meta("point"),prefs,player.camera.global_position.distance_to(player.cross.position))
 	if action_name=="rescue_sheet":return "Синим отмечен обход спасателей   ·   Для отправки нужно снять лёд"
 	if action_name=="line_post":
 		var unit:int=player.cross.collider.get_meta("device_id")
@@ -871,7 +990,8 @@ func prompt(proposal:Dictionary={}) -> String:
 					if run.d.swift.phase=="to_station": return "«Стриж» везёт лёд"
 					return "Нужен приёмник в пределах %d м"%roundi(logistics.swarm.range_m())
 				return "Рюкзак полон   ·   Нужен приёмник"
-			if player.camera.global_position.distance_to(hit.position)>run.range_of(run.d.tool): return "Подойдите ближе"
+			if player.camera.global_position.distance_to(hit.position)>run.range_of(run.d.tool):
+				return "Подойдите ближе ко льду" if transfer_hint!="" else "Подойдите ближе"
 			var car_id:int=body.get_meta("ice_id")
 			if prefs.opts.hints and run.d.cars.get(car_id,{}).get("open",false) and absf(hit.position.z+20.*car_id-5.8)<1.55:
 				if route.ramp_blocked(car_id): return S.Power.RAMP_ICE
@@ -889,15 +1009,15 @@ func _station_hint(s:Dictionary,button:String) -> String:
 	if s.kind==0 and (S.Power.nearby(run.d,s.pos,4) or Line.district_heat(run.d,s.pos)):
 		button+="Тепло кухни  +25%   ·   "
 	if S.weight(run.d.bag)>.001:
-		if s.bill>.001: return button+"Сдать лёд и забрать "+C.money(s.bill)
+		if s.bill>.001: return button+"Сдать лёд и забрать "+S.Ledger.rub(s.bill,false)
 		return button+"Разгрузить   ·   "+C.BUILD[s.kind][0]
 	if s.kind==0:
 		var seconds:int=run.seconds_to_water(s)
-		if s.bill>.001 and s.water>=run.value("tank")-.001: return button+"Бак полон   ·   Продать за "+C.money(s.bill)
+		if s.bill>.001 and s.water>=run.value("tank")-.001: return button+"Бак полон   ·   Продать за "+S.Ledger.rub(s.bill,false)
 		if seconds>0:
 			var early:bool=s.bill>=1. and run.value("auto")<=0.
-			return "Плавка   ·   %d с" % seconds+("     /     "+button+"Забрать "+C.money(s.bill) if early else "")
-		if s.bill>.001: return button+"Продать воду   ·   "+C.money(s.bill)
+			return "Плавка   ·   %d с" % seconds+("     /     "+button+"Забрать "+S.Ledger.rub(s.bill,false) if early else "")
+		if s.bill>.001: return button+"Продать воду   ·   "+S.Ledger.rub(s.bill,false)
 	return button+"Управление   ·   "+C.BUILD[s.kind][0]
 
 func _take_event(id:int) -> void:
@@ -947,6 +1067,14 @@ func launch() -> void:
 	run.d.won=true
 	run.notify("«Полярная стрела» отправляется","good")
 	save_game()
+	_start_departure()
+
+func _first_departure_pending()->bool:
+	var d:Dictionary=run.d
+	var line:Dictionary=d.chapter.line
+	return d.won and not d.ride_played and d.cleared==C.COUNT and line.doors and not line.old_run and not line.credits and S.Chapter.step(d)==S.Chapter.RouteLine.LAST
+
+func _start_departure()->void:
 	open_menu("cinema")
 	route.sync(Vector3(0.,0.,-9980.),0.,true)
 	player.collision_layer=0
@@ -965,7 +1093,10 @@ func _film(dt:float) -> void:
 	audio.tick(dt,route.air.wind,false,-1.,0.,0.,route.air.daylight<.38)
 	if film_time>=Departure.DURATION: finish_ride()
 
-func finish_ride() -> void:
+func _show_victory_after_ride()->bool:
+	return run.d.chapter.line.credits or (run.d.chapter.line.old_run and S.Chapter.step(run.d)<S.Chapter.RouteLine.LAST)
+
+func finish_ride(write_progress:=true) -> void:
 	if not departure:return
 	departure.stop()
 	departure=null
@@ -974,14 +1105,15 @@ func finish_ride() -> void:
 	player.collision_mask=3
 	player.camera.current=true
 	run.d.ride_played=true
-	if run.d.chapter.line.credits or (run.d.chapter.line.old_run and S.Chapter.step(run.d)<S.Chapter.RouteLine.LAST):open_menu("victory")
+	if _show_victory_after_ride():open_menu("victory")
 	else:dispatch.open("last")
-	save_game()
+	if write_progress:save_game()
 
 func _physics_process(dt:float) -> void:
 	if not playing or ui.page!="": return
 	var foot:Vector3=player.position
 	player.tick(dt)
+	if route.land.halt:route.land.halt.conversation.tick(self,route.land.halt,dt)
 	if run.d.riding<0 and not player.hooked:S.Notes.walk(run,foot,player.position)
 	fleet.pilot.shift_tick(dt)
 	route.rails.tick(self,dt)
@@ -1000,24 +1132,49 @@ func _physics_process(dt:float) -> void:
 		run.d.sky_timer=randf_range(96.,221.)
 	_event_tick(dt)
 	save_timer+=dt
-	if prefs.opts.autosave and save_timer>=75.: save_game()
+	if prefs.opts.autosave and save_timer>=AUTOSAVE_INTERVAL: save_game()
 
 func _process(dt:float) -> void:
 	if not playing:
 		if journey:_titles(dt)
 		return
 	if not route:return
+	if draisine.active:
+		draisine.tick(self,dt)
+		return
+	draisine.fade=maxf(.0,draisine.fade-dt*4.8)
 	chapter.update(dt)
 	dispatch.tick(dt)
+	if ui.page=="dialogue":conversation.update(self,dt)
 	if ui.page=="cinema":
 		_film(dt)
 		return
 	if ui.page!="": return
 	route.sync(player.position,dt)
 	fleet.sync(dt)
-	var inside:bool=absf(player.position.x)<1.56 or C.zone(route.current)==6 or (route.land.station!=null and route.land.station.indoor)
+	var inside:bool=absf(player.position.x)<1.56 or C.zone(route.current)==6 or (route.land.station!=null and route.land.station.indoor) or (route.land.halt!=null and route.land.halt.indoor)
 	audio.tick(dt,route.air.wind,inside,fleet.relative,logistics.boiler_gain,logistics.belt_gain,route.air.daylight<.38)
 
+
+const AUDIO_STOP_MS:=120
+
+func _stop_streams()->bool:
+	var attached:=false
+	chapter.sound.hush()
+	dispatch.foley.stop()
+	audio.disabled=true
+	for bus in [audio,chapter.sound]:
+		for p in bus.get_children():
+			if p is AudioStreamPlayer and p.stream!=null:
+				attached=true
+				p.stop()
+				p.stream=null
+	return attached
+
+func _exit_tree()->void:
+	# При выгрузке сцены извне (включая --quit-after) движок пропускает
+	# запрос закрытия окна. Таймер дерева уже не получит следующего кадра.
+	if not pause_lock and _stop_streams():OS.delay_msec(AUDIO_STOP_MS)
 
 func _exit_clean() -> void:
 	if pause_lock: return
@@ -1025,17 +1182,11 @@ func _exit_clean() -> void:
 	set_process(false)
 	set_physics_process(false)
 	if not test_mode: Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	chapter.sound.hush()
-	dispatch.foley.stop()
-	audio.disabled=true
-	for p in audio.get_children():
-		if p is AudioStreamPlayer:
-			p.stop()
-			p.stream=null
+	_stop_streams()
 	# Микшер отдаёт каналы в реальном времени. Ускоренная физика или
 	# пропуск рендера успевают завершить игровой таймер раньше аудиопотока.
-	var until:=Time.get_ticks_msec()+120
-	await get_tree().create_timer(.12,true,false,true).timeout
+	var until:=Time.get_ticks_msec()+AUDIO_STOP_MS
+	await get_tree().create_timer(AUDIO_STOP_MS*.001,true,false,true).timeout
 	while Time.get_ticks_msec()<until:
 		OS.delay_msec(2)
 		await get_tree().process_frame

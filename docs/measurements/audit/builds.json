@@ -1,0 +1,46 @@
+{
+  "name": "stations-audit-2",
+  "version": "1.5.0",
+  "profile": "FrozenLine-Audit",
+  "archives": {
+    "FrozenLine-stations-audit-2-Windows-x64.zip": {
+      "size": 150834307,
+      "sha256": "c679942b291510f417e6f2297537ab5bc5f706d9094af162732997a693f30d16",
+      "archive_files": 5
+    },
+    "FrozenLine-stations-audit-2-macOS.zip": {
+      "size": 171090228,
+      "sha256": "03a344cecdfa66979a7d763392477655cfa6d422bad7caa672de3ff95cab9513",
+      "archive_files": 11
+    }
+  },
+  "packed_resources": {
+    "sha256": {
+      "FrozenLine.pck": "a353bbb8b60d56dc50986b2ce536bfa415456188986389bbc67537343ea2ca64",
+      "FrozenLine.exe": "392aa49f08fcde3b8af6b28542965e8e79602f3cda54088e10c8da3758349c22"
+    },
+    "mac": 1284,
+    "windows": 1284,
+    "mandatory": 133
+  },
+  "checks": {
+    "macos": "Приложение с локальной подписью, Metal, окно. Звук через Dummy. Сценарии на данных PCK.",
+    "windows": "PowerShell сверил файл и вложенный EXE. Запуск EXE без окна через Wine. Сценарии на данных EXE в Godot на Mac.",
+    "native_windows": false
+  },
+  "untouched_archives": {
+    "1.5.0": {
+      "FrozenLine-1.5.0-Source.zip": "19687f0346a378b6cd1af1c9f403f62e2d00ba93ff9c730a30e877b052dd908b",
+      "FrozenLine-1.5.0-Windows-x64.zip": "37d9675418428c84f315f96989d99eabf9d1055811b0327f8fb93479b64695fb",
+      "FrozenLine-1.5.0-macOS.zip": "551c833304b4e73e7edd066286367446f052102fb02992450daa2dd6b1ea84a2"
+    },
+    "stations-play": {
+      "FrozenLine-stations-play-Windows-x64.zip": "fb6344a9d1b716289481eddfca6ec0a0174e72285184d5133256ef2973d99bf5",
+      "FrozenLine-stations-play-macOS.zip": "47f02886855874c5c276472d5aa47072bc87d820642f92cde5b4b22c10cf273e"
+    },
+    "stations-audit": {
+      "FrozenLine-stations-audit-Windows-x64.zip": "e86c7181ca675980fd76c79f231edabb2a84e889b8cad7543251245750c37bb9",
+      "FrozenLine-stations-audit-macOS.zip": "fc7f64b7a256c90500e9d360f7ca453feabe0b6b39546e65881bbe150b77edb5"
+    }
+  }
+}

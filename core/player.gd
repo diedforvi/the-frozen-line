@@ -250,6 +250,13 @@ func _package_probe(bag) -> void:
 	if not probe.is_empty() and probe.position.distance_to(camera.global_position)<rel.length()-.26:return
 	package_target=true
 
+func looking_at_yard()->bool:
+	var halt=game.route.land.halt
+	if not halt or run.d.riding>=0:return false
+	if halt.here(position):return true
+	if position.x<3. or position.x>10.9 or camera.global_basis.z.x>=-.15:return false
+	return absf(position.z-halt.global_position.z)<=23.
+
 func _covered_marker() -> bool:
 	if not prefs.opts.hints or not run.d.objective or run.d.riding>=0:return false
 	var p:Vector3=foot_of_ramp if foot_of_ramp!=Vector3.ZERO else doorway.point
@@ -383,9 +390,13 @@ func tick(dt:float) -> void:
 		camera.position=Vector3(0.,1.619+lift+bob,0.)
 		anchor.after_motion(dt)
 		hands.sync_mods(run.tier('field_sharp'),run.tier('field_gloves'),run.tier('field_aim'),run.tier('field_frost'),run.enabled('field_aim'))
-		var subject= cross.get("collider")
-		hands.inspect_item=is_instance_valid(subject) and subject.get_meta("action","") in ["ignition","line_post","wire_bay","patch_jack","handset","rescue_sheet","docket","loot","bonus","secret","breaker","panel","switch","bench","station","package","side_post","event","door","port","npc","mailport","workbench","works","rail_frame"]
-		hands.clear_sight=_covered_marker() or (is_instance_valid(subject) and subject.get_meta("action","")=="patch_jack")
+		var subject=cross.get("collider")
+		var action:String=subject.get_meta("action","") if is_instance_valid(subject) else ""
+		# На площади свободны и центр, и правый край обзора. Во время
+		# взмаха кисть плавно возвращает инструмент к точке удара.
+		var in_yard:bool=looking_at_yard() and (not is_instance_valid(probe.get("collider")) or not probe.collider.has_meta("ice_id"))
+		hands.inspect_item=in_yard or action in ["ignition","line_post","wire_bay","patch_jack","handset","rescue_sheet","docket","loot","bonus","secret","breaker","panel","switch","bench","station","halt","package","side_post","event","door","port","npc","mailport","workbench","works","rail_frame"]
+		hands.clear_sight=in_yard or action in ["patch_jack","halt"] or _covered_marker()
 		hands.pose(dt,walk if prefs.opts.motion else 0.,sprint,look if prefs.opts.motion else Vector2.ZERO,is_on_floor())
 		hands.set_light(game.route.air.daylight,game.route.air,absf(position.x)<1.56,lantern.visible,position.y<3.6 and absf(position.x)<1.56 and S.Power.on(run.d,C.index_at(position.z)))
 		if wait_release:guard_actions()

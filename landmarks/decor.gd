@@ -38,6 +38,7 @@ var _body: StaticBody3D
 var _root: Node3D
 var _key: int
 var _iney := false
+var _yard_z := INF
 var _zone: int
 var effects := Weather.new()
 
@@ -59,6 +60,7 @@ func dress(parent: Node3D, key: int) -> void:
 		return
 	_key = key
 	_iney = key==0 and parent.get_meta("iney",false)
+	_yard_z = parent.get_meta("yard_z",INF)-parent.position.z
 	_zone = C.zone(key*3+1)
 	_poses.clear()
 	_occupied.clear()
@@ -70,6 +72,10 @@ func dress(parent: Node3D, key: int) -> void:
 	_body.name = "Опоры"
 	_body.collision_mask = 0
 	_survey(parent)
+	if _yard_z!=INF:
+		# Участок может захватывать только край двора соседней секции.
+		# Неподвижные основания ремонта ставятся на штатные места через _put.
+		_reserve(25.,_yard_z,14.4,23.5)
 	if key == -1:
 		_put("fence",Vector3(14.8,0,-20.4))
 		_put("fence",Vector3(14.8,0,-14.7))
@@ -133,6 +139,8 @@ func _score(x: float, z: float, hx: float, hz: float) -> float:
 	return penalty
 
 func _scatter(id: String, x: float, z: float, hx: float, hz: float, yaw: float = 0.) -> void:
+	# Не переносим лишний предмет на место старого свободного прохода.
+	if x>0. and absf(z-_yard_z)<23.5+hz:return
 	var best := INF
 	var site := Vector3.ZERO
 	var shift := signf(x)*1.84 if id == "pithead" else 0.
@@ -256,8 +264,10 @@ func _route() -> void:
 			_scatter("semaphore",12.727,z-8.5,.57,.971)
 		if C.zone(i) == 3:
 			for s: int in [-1,1]:
-				_put("chevron",Vector3(s*11.483,.873,z+2.0))
+				var gate:=s>0 and z==_yard_z
+				if not gate:_put("chevron",Vector3(s*11.483,.873,z+2.0))
 				for j in 5:
+					if gate and j in [1,2,3]:continue
 					_put("joint",Vector3(s*11.804,2.9,z-8.+j*4.),PI if s<0 else 0.)
 			if i % 8 == 0:
 				_put("wind_cone",Vector3(12.,6.15,z),-.84)

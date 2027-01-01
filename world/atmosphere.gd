@@ -18,7 +18,9 @@ var draw_snow:=true
 func _init(local_snow:=true) -> void:
 	if local_snow:
 		particles=GPUParticles3D.new()
-		snow_settings=ParticleProcessMaterial.new()
+		# Ветер меняет гравитацию только у снега текущей сцены.
+		snow_settings=preload("res://world/snow_motion.tres").duplicate()
+		particles.process_material=snow_settings
 
 func _ready() -> void:
 	var world:=WorldEnvironment.new()
@@ -109,19 +111,6 @@ func _flakes() -> void:
 	particles.preprocess=3.
 	particles.local_coords=false
 	particles.visibility_aabb=AABB(Vector3(-25,-26,-24),Vector3(50,41,48))
-	snow_settings.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	snow_settings.emission_box_extents=Vector3(13.,6.,13.)
-	snow_settings.direction=Vector3(.32,-1.,-.12)
-	snow_settings.spread=24.
-	snow_settings.initial_velocity_min=.64
-	snow_settings.initial_velocity_max=1.66
-	snow_settings.scale_min=.008
-	snow_settings.scale_max=.038
-	snow_settings.turbulence_enabled=true
-	snow_settings.turbulence_noise_scale=4.
-	snow_settings.turbulence_influence_min=.06
-	snow_settings.turbulence_influence_max=.28
-	particles.process_material=snow_settings
 	var quad:=QuadMesh.new()
 	var m:=StandardMaterial3D.new()
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED

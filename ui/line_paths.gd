@@ -8,9 +8,9 @@ const Comb=preload("res://core/comb.gd")
 const H=preload("res://core/steam_hood.gd")
 const R=preload("res://core/route_line.gd")
 
-static func rig(i:int)->String:
-	if Twin.zone(i)>=0:return "Парная скоба"
-	if H.zone(i)>=0:return "Паровой кожух"
+static func rig(i:int,d:Dictionary={})->String:
+	if Twin.zone(i,d)>=0:return "Скоба с оптикой" if Twin.lit(i) else "Парная скоба"
+	if H.zone(i,d)>=0:return "Паровой кожух"
 	if Comb.zone(i)>=0:return "Гребёнка"
 	if Rails.owner(i)>=0:return "Рама № %03d"%(Rails.owner(i)+1)
 	return "Свободный путь"
@@ -38,7 +38,7 @@ static func draw(u,q,x:float,y:float)->void:
 		u.txt(x+175.,at+31.,("%.1f %%"%(amount*100.)).replace(".",","),18,ink,u.heavy)
 		u.bar(x+175.,at+43.,156.,amount,u.AMBER if sel else u.PATINA,5.,Color(ink,.3))
 		u.txt(x+378.,at+39.,C.NAMES[C.zone(i)],17,ink,u.heavy,180.)
-		u.txt(x+566.,at+39.,rig(i),17,ink,u.heavy,213.)
+		u.txt(x+566.,at+39.,rig(i,d),17,ink,u.heavy,213.)
 	if path.is_empty():
 		u.emblem(Vector2(x+415.,y+286.),47.,u.PATINA)
 		u.middle(x+61.,y+397.,705.,"Все проверенные секции свободны",23,u.INK,u.heavy)
@@ -54,10 +54,19 @@ static func draw(u,q,x:float,y:float)->void:
 	var site:="Расчищено"
 	var msg:="Если проехать с захватом, на крыше и в углах останется лёд. На лист попадут все пропуски, в том числе в старых районах."
 	if choice>=0:
-		site="№ %03d   /   %s"%[choice+1,rig(choice)]
-		if Twin.zone(choice)>=0:
-			msg="Подведите «Борей» или «Вихрь» к стыку. Когда точки встретятся на приборе, нажмите одновременно "+u.prefs.label("primary")+" и "+u.prefs.label("secondary")+". Скоба пустит струи вдоль обоих вагонов."
-		elif H.zone(choice)>=0:msg="На стойках кожуха посчитайте огни. Два — плотный лёд. На нём удерживайте глубокий рез, у одиночной лампы отпускайте."
+		site="№ %03d   /   %s"%[choice+1,rig(choice,d)]
+		if Twin.zone(choice,d)>=0:
+			var keys:String=u.prefs.label("primary")+" и "+u.prefs.label("secondary")
+			if Twin.lit(choice):
+				msg="На «Борее» или «Вихре» жмите %s вместе, едва точки войдут в полосу. Оптика даёт %d м форы. Задержались — сбросьте ход. На каждой паре нужен новый пуск."%[keys,Twin.LEAD]
+			else:
+				msg="Подведите «Борей» или «Вихрь» к стыку. Когда точки встретятся на приборе, нажмите одновременно "+keys+". Скоба пустит струи вдоль обоих вагонов."
+		elif H.zone(choice,d)>=0:
+			msg="На «Борее» или «Вихре» смотрите вдоль пути и держите %s и %s. У двух огней зажмите %s для глубокого реза. У одного отпустите, чтобы разогнаться."%[u.prefs.label("jump"),u.prefs.label("secondary"),u.prefs.label("sprint")]
+		elif Twin.lit(choice):
+			msg="Для парной расчистки здесь нужна оптика маяка. Загляните на Зеркальную у № 500. Без оптики лёд можно снять обычным способом."
+		elif H._zone(choice,H.WITH_MOUNTAIN)>=H.HALLS.size():
+			msg="На Горной у № 353 можно пустить пар к озеру. С ним здесь получится снимать лёд на ходу. Обычная расчистка доступна уже сейчас."
 		elif Comb.zone(choice)>=0:msg="Косу ведите по колее. Можно зайти с обоих концов. Если пропустили зуб, сдайте назад тем же рычагом."
 		elif Rails.owner(choice)>=0:msg="Оставьте машину у рамы. Проверьте радиус головки на пульте. С «Эхом» есть дальняя линия."
 		else:msg="Можно вернуться с техникой или расчистить вручную. Совсем маленький остаток проще увидеть с земли."

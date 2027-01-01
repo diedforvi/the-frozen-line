@@ -2,12 +2,30 @@ extends "res://station/notebook.gd"
 ## Жители замечают предмет, затем проделанную работу. Реплики не выдают
 ## подписанное отправление, питание, проверку или инструмент сами по себе.
 
+func _line_question(id:String)->Array:
+	var line:Dictionary=run.d.chapter.line
+	if preload("res://core/halts.gd").quiet(run.d):return []
+	if id=="vera":
+		# Вера получает ответ только при первом повороте ключа. Игрок
+		# может сделать это и до встречи у кассы.
+		if line.doors:return ["Заполнили графу ответа?","Да. Пока точилку нашла, оба ящика выдвинула. Села записать время, а написала «Слышу». Так и оставила."]
+		if line.done>=6:return ["Вы сразу узнали этот звук?","Я с этой ложкой за стеной столько смен отсидела. Чай стынет, а она всё звенит и звенит."]
+		if line.done>=1 or line.call_done:return ["Вам Соня с Ольховой ответила?","Нет. Я теперь после «приём» даже карандаш со стола убираю. Он катается, мешает слушать."]
+		if run.d.halts.get(0,{}).get("done",false):return ["Как Лида, успевает?","Раньше по лестнице к нам наверх по два раза бегала. Теперь стоит у жёлоба и кричит. Мы в зале тоже каждый раз оборачиваемся."]
+	elif id=="timur":
+		if line.done>=3:return ["А старые номера ещё видно?","Конечно. Обвожу мелом сбоку. Старые под рукой нужны, а то мне теперь любую деталь два раза искать."]
+		if line.done>=2:return ["Гриша вернул ключ на место?","Всё вытер насухо и тряпкой накрыл. Поднял я уголок, ещё раз стукнул. Хорошо идёт, легко."]
+		if run.d.halts.get(1,{}).get("done",false):return ["Знаешь столяра с Сосновой?","Егор-то? Мне тиски к верстаку крепил. Пока по уровню не встало, весь цех без обеда сидел."]
+	return []
+
 func _talk(id:String,again:bool,back:bool=false)->void:
 	var rows:=[]
 	var text:=""
 	var case:Dictionary=run.d.get("chapter",{})
 	var together:bool=case.get("dialled",false)
+	var news:=_line_question(id)
 	if id=="vera":
+		var answered:bool=case.line.doors
 		var hello:="" if back else ("С возвращением. " if again else "Я Вера, дежурная. ")
 		if not again and together:hello="Илья, вы как раз вовремя. "
 		if fixed():
@@ -15,7 +33,7 @@ func _talk(id:String,again:bool,back:bool=false)->void:
 			elif run.d.personal.fox in ["sold","traded"]:text="Теперь стоит зажечь лампу, и на стекле у меня сразу две лисы."
 			elif state.signed:text="За всю смену одна запись о приёме. И вот, наконец, сигнал за окном. Уже есть что передать."
 			else:text="Огонь виден до поворота. Всё думаю, как он выглядит с той стороны."
-			rows.append(["Как прошёл вызов?","air"])
+			rows.append(["Сохранились старые вызовы?" if answered else "Как прошёл вызов?","air"])
 			rows.append(["Мастерская уже открыта?","tools"])
 		elif state.grid:
 			if state.coil:
@@ -44,7 +62,10 @@ func _talk(id:String,again:bool,back:bool=false)->void:
 			rows.append(["Попробую пробраться в вагон.","power"])
 		if not state.signed and state.grid:
 			rows.append(["В журнале есть моя отправка?" if shipped() else "А этот штамп для чего?","mail"])
-		if not fixed():rows.append(["Кого вы вызываете по вечерам?" if state.noted.has("log") else "До соседей далеко?","air"])
+		if not fixed():
+			var air:="Кого вы вызываете по вечерам?" if state.noted.has("log") else "До соседей далеко?"
+			rows.append(["Сохранились старые вызовы?" if answered else air,"air"])
+		if not news.is_empty():rows.append([news[0],"return_question"])
 		_offers(id,rows)
 		rows.append(["До встречи." if fixed() or again else "Пока осмотрюсь.","leave"])
 		_speak(0,hello+text,rows)
@@ -73,6 +94,7 @@ func _talk(id:String,again:bool,back:bool=false)->void:
 		rows.append(["Разберусь, который наш.","parts"])
 	if state.noted.has("mittens"):rows.append(["Как там рукавицы?","mittens"])
 	else:rows.append(["Зачем ты ходишь на башню?","tower_story"])
+	if not news.is_empty():rows.append([news[0],"return_question"])
 	_offers(id,rows)
 	rows.append(["Зайду позже.","leave"])
 	_speak(1,hello+text,rows)
@@ -99,10 +121,15 @@ func _conversation(code:String)->bool:
 	var vera:=actor=="vera"
 	match code:
 		"again":_talk(actor,true,true)
+		"return_question":
+			var news:=_line_question(actor)
+			if news.is_empty():return false
+			_speak(0 if vera else 1,news[1],[["Ещё вопрос.","again"],["До встречи.","leave"]])
 		"air":
 			remember("air")
 			var msg:="До Ольховой полчаса по рельсам. В 19:10 вызываю их. Сперва в журнале писала «нет ответа». Теперь просто оставляю место."
-			if state.calls>0 or state.log_read:msg="Ольховая всё молчит. Вчера Тимур предложил вписать прочерки. Я говорю, а куда же потом ставить время?"
+			if fixed() or state.calls>0 or state.log_read:msg="Ольховая всё молчит. Вчера Тимур предложил вписать прочерки. Я говорю, а куда же потом ставить время?"
+			if run.d.chapter.line.doors:msg="Да. Вот эту запись я тогда трижды переслушала. Может, думаю, пропустила."
 			_speak(0,msg,[["Дадите послушать?","listen"],["Вернёмся к делу.","again"],["Увидимся.","leave"]])
 		"power":
 			if state.grid:return false
@@ -161,6 +188,7 @@ func _conversation(code:String)->bool:
 			run.sound.emit("radio")
 			var rows:=[["Тихо.","leave"]] if vera else [["Закрыть","leave"]]
 			if vera:rows.push_front(["Спасибо. Вернёмся к работе.","again"])
-			_view("Ольховая, приём","ЖУРНАЛ   /   19:10","Слышно, как ветер трётся о крышу тамбура. За шумом приёмника — ни голоса. На каждой странице одна и та же пустая графа.",rows,"log")
+			_view("Вечерний вызов","АРХИВ   /   19:10","Ветер трётся о крышу тамбура. За шумом приёмника ни голоса. Напротив этого вызова в журнале пусто.",rows,"log")
+			card.air_archive=true
 		_:return false
 	return true

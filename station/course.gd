@@ -92,6 +92,7 @@ func label(id:String,inside:bool=false) -> String:
 func open(id:String) -> void:
 	state.visited=true
 	if state.guide==id:state.guide=""
+	preload("res://core/halts.gd").forget(run.d,0,id)
 	object=id
 	actor=id if id in ["vera","timur"] else ""
 	if actor!="":
@@ -163,16 +164,19 @@ func _inspect(id:String) -> void:
 			state.log_read=true
 			remember("log")
 			record_rule()
+			var answered:bool=run.d.chapter.line.doors
 			var rows:=[]
 			if state.grid and not state.signed:
 				rows.append(["Поставить почтовый штамп","sign"] if shipped() else ["Проверить приём льда","mail"])
-			rows.append(["Что в графе ответа?","listen"])
+			rows.append(["Послушать старый вызов" if answered else "Что в графе ответа?","listen"])
 			if state.winding!=0:rows.append(["Карандашом на полях","read_rule"])
 			if not state.part:rows.append(["Открыть ведомость посылок","papers"])
 			rows.append(["Положить журнал","leave"])
-			_view("Журнал вызовов","ПОСТ  01    /    ИНЕЙ","Вера аккуратно меняет карандаш на красный перед каждым вызовом. Для ответа у неё синий. Его даже не точили.",rows,"log")
+			var words:="Вызовы Вера записывает красным. Для ответа у неё синий карандаш. Его даже не точили."
+			if answered:words="На сгибе листа синяя стружка. Под шестью вечерними вызовами новая строка. В графе ответа одно слово — «Слышу»."
+			_view("Журнал вызовов","ПОСТ  01    /    ИНЕЙ",words,rows,"log")
 		"radio":
-			var rows:=[["Послушать линию","listen"],["Отойти","leave"]]
+			var rows:=[["Послушать старую запись" if run.d.chapter.line.doors else "Послушать линию","listen"],["Отойти","leave"]]
 			if state.grid and not fixed():rows.insert(1,["Послушать местный вызов","call"])
 			_view("Частота поста","СВЯЗЬ   /   ОЛЬХОВАЯ","На шкале две метки. Дальняя подписана «Ольховая». У ближней нацарапано «Наш семафор».",rows)
 		_ :card={}

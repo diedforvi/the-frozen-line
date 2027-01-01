@@ -53,9 +53,9 @@ static func add(state:Dictionary,i:int,mark:Vector4)->bool:
 	state[i].append(mark)
 	return reset
 
-func _init(car:int,material:ShaderMaterial):
+func _init(car:int,material:ShaderMaterial,yard:bool=false):
 	index=car
-	span=60 if car in KEEP_INEY else 32
+	span=60 if yard or car in KEEP_INEY else 32
 	mat=material
 	if mat:mat.set_shader_parameter("map_span",float(span))
 
@@ -105,7 +105,9 @@ func _base_of(a:Vector4,removing:bool=false):
 			presses.set_pixel(xi,yi,data)
 
 func refresh(entries:PackedVector4Array):
-	replay=get_script().new(index,null)
+	# Старые и новые шаги записаны в метрах. При восстановлении
+	# растеризуем их с той же шириной, что и у действующей карты.
+	replay=get_script().new(index,null,span>32)
 	cursor=0
 	records=entries.duplicate()
 	if entries.size()<=4:continue_refresh(4)

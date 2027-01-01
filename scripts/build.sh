@@ -7,6 +7,9 @@ name="${1:-$version}"
 [[ "$name" =~ ^[[:alnum:]._-]+$ && "$name" != "." && "$name" != ".." ]] || exit 2
 out="$PWD/builds/$name"
 mkdir -p "$out/mac" "$out/windows" .cache/build-home
+# В рабочей копии без служебных файлов Godot может увидеть предыдущий
+# экспорт при импорте для второй платформы.
+if [[ ! -e builds/.gdignore ]]; then touch builds/.gdignore; fi
 app="$out/mac/Замёрзший поезд.app"
 exe="$out/windows/FrozenLine.exe"
 if [[ -e "$app" || -e "$exe" ]]; then

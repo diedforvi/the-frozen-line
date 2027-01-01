@@ -1,0 +1,15 @@
+[gd_resource type="ParticleProcessMaterial" format=3]
+
+[resource]
+emission_shape = 3
+emission_box_extents = Vector3(13, 6, 13)
+direction = Vector3(0.32, -1, -0.12)
+spread = 24.0
+initial_velocity_min = 0.64
+initial_velocity_max = 1.66
+scale_min = 0.008
+scale_max = 0.038
+turbulence_enabled = true
+turbulence_noise_scale = 4.0
+turbulence_influence_min = 0.06
+turbulence_influence_max = 0.28

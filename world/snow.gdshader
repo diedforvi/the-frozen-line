@@ -6,6 +6,8 @@ uniform bool relief=false;
 uniform bool pressed=false;
 uniform bool footprints=false;
 uniform float segment=0.0;
+uniform float yard_z=1000.0;
+uniform float lamp_z=0.0;
 uniform ivec2 swept=ivec2(0);
 uniform float map_span=32.0;
 // X границы у вагона, X столба, дом, открытость ветру.
@@ -85,7 +87,7 @@ float height_at(vec2 p,vec2 loc){
 		plain*=1.-close*cut*(1.-unbroken);
 	}
 	if(info.y>0.0 && loc.x>7.){
-		vec2 lp=loc-vec2(info.y,-5.8);
+		vec2 lp=loc-vec2(info.y,lamp_z);
 		mound+=.29*lump(lp-vec2(.21,-.12),vec2(.89,.68));
 		mound+=.134*lump(lp-vec2(.42,.39),vec2(1.28,1.15));
 	}
@@ -110,6 +112,13 @@ float height_at(vec2 p,vec2 loc){
 	}
 	float ridge=smoothstep(.21,.64,w.g)*smoothstep(.38,.78,banks.g);
 	float cover=inset*(plain*(.72+ridge*.77)+mound*info.w*cut);
+	// Утоптанная площадка и доски у входа. На общей кромке двух
+	// секций расстояние до середины двора одинаково с обеих сторон.
+	float yard=abs(p.y-yard_z);
+	if(loc.x>10. && yard<26.){
+		float swept_yard=smoothstep(10.,11.7,loc.x)*(1.-smoothstep(22.,26.,yard));
+		cover=mix(cover,min(.011,cover*.08),swept_yard);
+	}
 	if(lake)cover*=.40;
 	float compression=max(max(tr.r*.78,tr.g*.93),tr.a);
 	return cover*(1.-compression);

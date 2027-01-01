@@ -1,0 +1,624 @@
+[
+  {
+    "build": "stations-audit",
+    "pack_sha256": "9bfbbc54605ac7c152c8a2da0e57d762e849d0a05708512977eb46dd58518fda",
+    "thermal_samples": {
+      "номинальное": 52
+    },
+    "seed_sha256": "16f0e0e91cd978cad127d244a3c326d8fa4f87ee10bbdb3855f3236d47669a5e",
+    "result": {
+      "ok": true,
+      "elapsed": 1547.1815495830378,
+      "close_seconds": 0.46153058303752914,
+      "exit_status": 0,
+      "issues": [],
+      "phases": 96
+    },
+    "phases": {
+      "base": {
+        "cycles": 32,
+        "compared_after_warmup": 29,
+        "total_frames": 76436,
+        "frames_over34": 392,
+        "worst_ms": 129.15,
+        "windows": {
+          "cold": {
+            "cycles": [
+              1
+            ],
+            "objects": 6766,
+            "nodes": 2659,
+            "resources": 1116,
+            "orphans": 0,
+            "static_mib": 201.0372,
+            "video_mib": 577.0781,
+            "rss_mib": 1047.1562,
+            "p50": 16.68,
+            "p95": 19.811,
+            "p99": 23.223,
+            "max": 129.15,
+            "over34": 2,
+            "frames": 2394
+          },
+          "after_three": {
+            "cycles": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "objects": 6828.5,
+            "nodes": 2659.0,
+            "resources": 1116.0,
+            "orphans": 0.0,
+            "static_mib": 209.2547,
+            "video_mib": 577.0781,
+            "rss_mib": 1071.25,
+            "p50": 16.676,
+            "p95": 20.0385,
+            "p99": 23.553,
+            "max": 30.631,
+            "over34": 0.0,
+            "frames": 2401.0
+          },
+          "last_four": {
+            "cycles": [
+              29,
+              30,
+              31,
+              32
+            ],
+            "objects": 6832.0,
+            "nodes": 2659.0,
+            "resources": 1116.0,
+            "orphans": 0.0,
+            "static_mib": 209.5849,
+            "video_mib": 577.0781,
+            "rss_mib": 1072.75,
+            "p50": 16.6735,
+            "p95": 22.6425,
+            "p99": 35.469,
+            "max": 57.0735,
+            "over34": 16.5,
+            "frames": 2381.0
+          }
+        },
+        "range_after_three": {
+          "nodes": [
+            2659,
+            2662
+          ],
+          "objects": [
+            6827,
+            6839
+          ],
+          "resources": [
+            1116,
+            1116
+          ],
+          "orphans": [
+            0,
+            0
+          ],
+          "video_bytes": [
+            605110272,
+            605110272
+          ]
+        }
+      },
+      "map": {
+        "cycles": 32,
+        "compared_after_warmup": 29,
+        "total_frames": 3871,
+        "frames_over34": 0,
+        "worst_ms": 30.693,
+        "windows": {
+          "cold": {
+            "cycles": [
+              1
+            ],
+            "objects": 6810,
+            "nodes": 2659,
+            "resources": 1116,
+            "orphans": 0,
+            "static_mib": 203.3592,
+            "video_mib": 577.0781,
+            "rss_mib": 1049.3906,
+            "p50": 16.668,
+            "p95": 17.068,
+            "p99": 20.577,
+            "max": 26.26,
+            "over34": 0,
+            "frames": 120
+          },
+          "after_three": {
+            "cycles": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "objects": 6827.0,
+            "nodes": 2659.0,
+            "resources": 1116.0,
+            "orphans": 0.0,
+            "static_mib": 209.4956,
+            "video_mib": 577.0781,
+            "rss_mib": 1071.2578,
+            "p50": 16.664,
+            "p95": 17.014,
+            "p99": 17.842,
+            "max": 18.2985,
+            "over34": 0.0,
+            "frames": 121.0
+          },
+          "last_four": {
+            "cycles": [
+              29,
+              30,
+              31,
+              32
+            ],
+            "objects": 6832.0,
+            "nodes": 2659.0,
+            "resources": 1116.0,
+            "orphans": 0.0,
+            "static_mib": 209.8709,
+            "video_mib": 577.0781,
+            "rss_mib": 1072.75,
+            "p50": 16.649,
+            "p95": 17.395,
+            "p99": 17.86,
+            "max": 18.2865,
+            "over34": 0.0,
+            "frames": 121.0
+          }
+        },
+        "range_after_three": {
+          "nodes": [
+            2659,
+            2659
+          ],
+          "objects": [
+            6827,
+            6832
+          ],
+          "resources": [
+            1116,
+            1116
+          ],
+          "orphans": [
+            0,
+            0
+          ],
+          "video_bytes": [
+            605110272,
+            605110272
+          ]
+        }
+      },
+      "title": {
+        "cycles": 32,
+        "compared_after_warmup": 29,
+        "total_frames": 10321,
+        "frames_over34": 1057,
+        "worst_ms": 130.16,
+        "windows": {
+          "cold": {
+            "cycles": [
+              1
+            ],
+            "objects": 3573,
+            "nodes": 287,
+            "resources": 1113,
+            "orphans": 0,
+            "static_mib": 182.8116,
+            "video_mib": 577.0781,
+            "rss_mib": 1063.9531,
+            "p50": 16.664,
+            "p95": 17.825,
+            "p99": 18.417,
+            "max": 53.15,
+            "over34": 1,
+            "frames": 359
+          },
+          "after_three": {
+            "cycles": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "objects": 3574.0,
+            "nodes": 287.0,
+            "resources": 1113.0,
+            "orphans": 0.0,
+            "static_mib": 183.4286,
+            "video_mib": 577.0781,
+            "rss_mib": 1071.2656,
+            "p50": 16.6635,
+            "p95": 18.2075,
+            "p99": 18.6345,
+            "max": 25.9145,
+            "over34": 0.0,
+            "frames": 361.0
+          },
+          "last_four": {
+            "cycles": [
+              29,
+              30,
+              31,
+              32
+            ],
+            "objects": 3579.0,
+            "nodes": 287.0,
+            "resources": 1113.0,
+            "orphans": 0.0,
+            "static_mib": 183.7943,
+            "video_mib": 577.0781,
+            "rss_mib": 1072.7578,
+            "p50": 16.655,
+            "p95": 69.8705,
+            "p99": 95.3735,
+            "max": 111.7765,
+            "over34": 64.5,
+            "frames": 259.5
+          }
+        },
+        "range_after_three": {
+          "nodes": [
+            287,
+            287
+          ],
+          "objects": [
+            3574,
+            3580
+          ],
+          "resources": [
+            1113,
+            1113
+          ],
+          "orphans": [
+            0,
+            0
+          ],
+          "video_bytes": [
+            605110272,
+            605110272
+          ]
+        }
+      }
+    },
+    "production_kg_per_cycle": [
+      54920.5913416056,
+      55143.2175931415
+    ],
+    "rss_samples_within_phases": 1498,
+    "transitions": {
+      "load": {
+        "first_ms": 1030.115,
+        "median_ms": 149.22050000000002,
+        "worst_ms": 1030.115
+      },
+      "home": {
+        "first_ms": 68.658,
+        "median_ms": 50.763000000000005,
+        "worst_ms": 68.658
+      }
+    },
+    "rss_samples": 1515,
+    "samples_with_other_game_process": 0,
+    "peak_rss_mib": 1072.90625
+  },
+  {
+    "build": "stations-play",
+    "pack_sha256": "082e4c06f8a7a46516f792b85226565f99b5d8b96e4e7968148998e8ade0f34b",
+    "thermal_samples": {
+      "номинальное": 52
+    },
+    "seed_sha256": "16f0e0e91cd978cad127d244a3c326d8fa4f87ee10bbdb3855f3236d47669a5e",
+    "result": {
+      "ok": true,
+      "elapsed": 1546.7764250409673,
+      "close_seconds": 0.3724452499882318,
+      "exit_status": 0,
+      "issues": [],
+      "phases": 96
+    },
+    "phases": {
+      "base": {
+        "cycles": 32,
+        "compared_after_warmup": 29,
+        "total_frames": 76535,
+        "frames_over34": 312,
+        "worst_ms": 99.555,
+        "windows": {
+          "cold": {
+            "cycles": [
+              1
+            ],
+            "objects": 6762,
+            "nodes": 2659,
+            "resources": 1113,
+            "orphans": 0,
+            "static_mib": 200.6109,
+            "video_mib": 577.0781,
+            "rss_mib": 1028.9844,
+            "p50": 16.675,
+            "p95": 19.979,
+            "p99": 23.312,
+            "max": 71.594,
+            "over34": 2,
+            "frames": 2397
+          },
+          "after_three": {
+            "cycles": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "objects": 6824.5,
+            "nodes": 2659.0,
+            "resources": 1113.0,
+            "orphans": 0.0,
+            "static_mib": 208.8541,
+            "video_mib": 577.0781,
+            "rss_mib": 1058.7422,
+            "p50": 16.6785,
+            "p95": 20.118,
+            "p99": 23.508,
+            "max": 34.8745,
+            "over34": 0.5,
+            "frames": 2401.0
+          },
+          "last_four": {
+            "cycles": [
+              29,
+              30,
+              31,
+              32
+            ],
+            "objects": 6827.5,
+            "nodes": 2659.0,
+            "resources": 1113.0,
+            "orphans": 0.0,
+            "static_mib": 208.8686,
+            "video_mib": 577.0781,
+            "rss_mib": 1060.7578,
+            "p50": 16.6775,
+            "p95": 27.3495,
+            "p99": 38.737,
+            "max": 49.5715,
+            "over34": 32.0,
+            "frames": 2371.5
+          }
+        },
+        "range_after_three": {
+          "nodes": [
+            2659,
+            2662
+          ],
+          "objects": [
+            6823,
+            6834
+          ],
+          "resources": [
+            1113,
+            1113
+          ],
+          "orphans": [
+            0,
+            0
+          ],
+          "video_bytes": [
+            605110272,
+            605110272
+          ]
+        }
+      },
+      "map": {
+        "cycles": 32,
+        "compared_after_warmup": 29,
+        "total_frames": 3870,
+        "frames_over34": 0,
+        "worst_ms": 25.388,
+        "windows": {
+          "cold": {
+            "cycles": [
+              1
+            ],
+            "objects": 6806,
+            "nodes": 2659,
+            "resources": 1113,
+            "orphans": 0,
+            "static_mib": 202.9312,
+            "video_mib": 577.0781,
+            "rss_mib": 1030.5938,
+            "p50": 16.68,
+            "p95": 17.015,
+            "p99": 22.868,
+            "max": 25.388,
+            "over34": 0,
+            "frames": 120
+          },
+          "after_three": {
+            "cycles": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "objects": 6823.0,
+            "nodes": 2659.0,
+            "resources": 1113.0,
+            "orphans": 0.0,
+            "static_mib": 209.0948,
+            "video_mib": 577.0781,
+            "rss_mib": 1058.7422,
+            "p50": 16.6615,
+            "p95": 17.2535,
+            "p99": 17.6575,
+            "max": 17.706,
+            "over34": 0.0,
+            "frames": 121.0
+          },
+          "last_four": {
+            "cycles": [
+              29,
+              30,
+              31,
+              32
+            ],
+            "objects": 6826.0,
+            "nodes": 2659.0,
+            "resources": 1113.0,
+            "orphans": 0.0,
+            "static_mib": 209.1122,
+            "video_mib": 577.0781,
+            "rss_mib": 1060.7656,
+            "p50": 16.6635,
+            "p95": 18.0985,
+            "p99": 18.434,
+            "max": 18.924,
+            "over34": 0.0,
+            "frames": 121.0
+          }
+        },
+        "range_after_three": {
+          "nodes": [
+            2659,
+            2659
+          ],
+          "objects": [
+            6822,
+            6826
+          ],
+          "resources": [
+            1113,
+            1113
+          ],
+          "orphans": [
+            0,
+            0
+          ],
+          "video_bytes": [
+            605110272,
+            605110272
+          ]
+        }
+      },
+      "title": {
+        "cycles": 32,
+        "compared_after_warmup": 29,
+        "total_frames": 10270,
+        "frames_over34": 1142,
+        "worst_ms": 128.224,
+        "windows": {
+          "cold": {
+            "cycles": [
+              1
+            ],
+            "objects": 3569,
+            "nodes": 287,
+            "resources": 1110,
+            "orphans": 0,
+            "static_mib": 182.4059,
+            "video_mib": 577.0781,
+            "rss_mib": 1046.7031,
+            "p50": 16.664,
+            "p95": 18.15,
+            "p99": 18.574,
+            "max": 49.147,
+            "over34": 1,
+            "frames": 359
+          },
+          "after_three": {
+            "cycles": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "objects": 3570.0,
+            "nodes": 287.0,
+            "resources": 1110.0,
+            "orphans": 0.0,
+            "static_mib": 183.027,
+            "video_mib": 577.0781,
+            "rss_mib": 1059.1328,
+            "p50": 16.6655,
+            "p95": 18.1285,
+            "p99": 18.488,
+            "max": 29.0465,
+            "over34": 0.0,
+            "frames": 361.0
+          },
+          "last_four": {
+            "cycles": [
+              29,
+              30,
+              31,
+              32
+            ],
+            "objects": 3573.0,
+            "nodes": 287.0,
+            "resources": 1110.0,
+            "orphans": 0.0,
+            "static_mib": 183.0398,
+            "video_mib": 577.0781,
+            "rss_mib": 1060.7656,
+            "p50": 16.8345,
+            "p95": 47.711,
+            "p99": 58.4955,
+            "max": 71.1495,
+            "over34": 49.5,
+            "frames": 315.5
+          }
+        },
+        "range_after_three": {
+          "nodes": [
+            287,
+            287
+          ],
+          "objects": [
+            3570,
+            3573
+          ],
+          "resources": [
+            1110,
+            1110
+          ],
+          "orphans": [
+            0,
+            0
+          ],
+          "video_bytes": [
+            605110272,
+            605110272
+          ]
+        }
+      }
+    },
+    "production_kg_per_cycle": [
+      54920.5913416056,
+      55143.2175931415
+    ],
+    "rss_samples_within_phases": 1500,
+    "transitions": {
+      "load": {
+        "first_ms": 978.97,
+        "median_ms": 150.31650000000002,
+        "worst_ms": 978.97
+      },
+      "home": {
+        "first_ms": 59.636,
+        "median_ms": 50.2695,
+        "worst_ms": 59.636
+      }
+    },
+    "rss_samples": 1515,
+    "samples_with_other_game_process": 0,
+    "peak_rss_mib": 1061.765625
+  }
+]

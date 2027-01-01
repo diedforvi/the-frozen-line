@@ -125,8 +125,10 @@ func _pair_meter(p:Dictionary,x:float,y:float,w:float,labels,held:bool,speed:flo
 	var recap:bool=p.flashing and p.previous>=0 and p.previous!=p.base and not on
 	var tint:=Road.LIGHT if on and not overspeed else Road.AMBER
 	var name_tag:="Скоба   %03d + %03d"%[p.base+1,p.base+2]
+	var early:bool=p.get("lead",.0)>.0 and not p.working
 	var distance:float=p.distance
 	var label:="В зоне" if p.inside else ("%.1f м"%absf(distance)).replace(".",",")
+	if early and p.inside:label="Пуск"
 	if p.live:label="Под током"
 	elif p.working:label="Ход %d / 5"%p.step
 	elif overspeed:label="Быстро"
@@ -140,6 +142,11 @@ func _pair_meter(p:Dictionary,x:float,y:float,w:float,labels,held:bool,speed:flo
 	draw_line(Vector2(x+16.,mid),Vector2(x+w-16.,mid),Road.LINE,4.)
 	var extent:float=p.width*scale_x
 	slab(Rect2(center_pos-extent,mid-6.,2.*extent,12.),Color(tint,.41),3)
+	if early and not p.live and not p.full:
+		var advance:float=p.lead*scale_x
+		for side in [-1,1]:
+			var edge:float=center_pos+side*extent
+			slab(Rect2(edge-(advance if side>0 else .0),mid-6.,advance,12.),Color("#8fe3ffab"),3)
 	for j in range(-4,5):
 		var spot:=Vector2(center_pos+scale_x*10.*j,mid)
 		draw_line(spot-Vector2(0,4),spot+Vector2(0,4),Road.SUB,1.)
@@ -150,6 +157,7 @@ func _pair_meter(p:Dictionary,x:float,y:float,w:float,labels,held:bool,speed:flo
 		draw_circle(pin,7.,Road.INK)
 		draw_circle(pin,5.,tint if sign_i>0 else Road.PAPER)
 	var hint:String=labels.label("primary")+" + "+labels.label("secondary")+"    Вместе у метки"
+	if early:hint=labels.label("primary")+" + "+labels.label("secondary")+"    У края полосы"
 	if p.live:hint=labels.label("dispatch")+"    Нужна обратная линия"
 	elif p.full:hint=labels.label("transfer")+"    Сдайте лёд"
 	elif overspeed:hint=labels.label("jump")+"    Малый ход   ·   Рукав натянут" if p.working else labels.label("jump")+"    Снизьте до %d км/ч"%floori(p.limit*3.6)
@@ -292,6 +300,8 @@ func _lever(c:Dictionary,cam:Camera3D,x:float,y:float,w:float,labels)->void:
 		_target_ring(c,cam,tint)
 
 func _target_ring(c:Dictionary,cam:Camera3D,tint:Color)->void:
+	# Положение реальной рукоятки остаётся в координатах камеры при любом размере прибора.
+	draw_set_transform(Vector2.ZERO)
 	var v:Vector3=cam.to_local(c.point)
 	var local:=Vector2(signf(v.x),.0)
 	var pos:=Vector2.ZERO

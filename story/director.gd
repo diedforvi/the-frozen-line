@@ -318,8 +318,7 @@ func command(action:String)->void:
 		"dial":
 			if frozen:_dial()
 		"home":
-			if game.save_game():game._show_title()
-			else:saved=-4.
+			game.menu_command("home")
 
 func lever()->bool:
 	return cinematic and shot=="pull" and now<Cuts.CLOSED_AT and not f.replay
@@ -377,7 +376,6 @@ func update(dt:float)->void:
 			if game.ui.page=="casebook" and game.ui.call_page>=0:
 				listen_at+=delta
 				var lines:Array=Channel.LINES[readback]
-				sound.frame(readback,listen_at,lines,false)
 				if listen_at>=lines[-1][1]+.27:stop_readback()
 				return
 			stop_readback()
@@ -468,16 +466,16 @@ func jack(id:int)->void:
 		v.receiver=-1
 		var line:="Выберите линию" if v.answer and Ch.Wire.branch(v) else "Пока нет тока"
 		game.run.notify(Ch.Wire.tape_label(v.tape_mark)+"   ·   "+line)
-		sound.emit("lever",.08,-7.)
+		sound.emit("catch",.0,-8.)
 		return
 	if not v.answer or not Ch.Wire.branch(v):
 		if v.heard.has("late"):game.run.notify("Нет тока   ·   "+Ch.objective(game.run.d))
 		else:channel.reprioritize(game.run.d,"late")
-		sound.emit("jack",.0,-5.)
+		sound.emit("plug_in",.0,-9.)
 		return
 	if not v.tape_mark:
 		game.run.notify("Сначала выберите метку на ленте   ·   Кнопки на катушках")
-		sound.emit("jack",.0,-6.)
+		sound.emit("plug_in",.0,-9.)
 		return
 	# У приёмника три положения — свободен, отбой и запись. При
 	# отбое не подсвечиваем отдельно гнездо или клавишу.
@@ -508,6 +506,6 @@ func inspect_bay(i:int)->void:
 		if not v.trace.has(dest):text+="   ·   Вскройте створку у двери"
 		if not v.panel:text+="   ·   Нужен щиток № 001"
 		game.run.notify(text,"good")
-		sound.emit("lever",.08,-7.)
+		sound.emit("switch",.0,-8.)
 		game.run.changed.emit()
 	else:game.run.notify(Ch.Wire.describe(v,i))

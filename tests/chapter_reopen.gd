@@ -44,10 +44,13 @@ func _exit()->void:
 	await create_timer(2.).timeout
 	_check(false,"выход не завершился")
 
-func _voice(code:String)->AudioStreamPlayer:
-	for player in scene.chapter.sound.pools:
-		if player.playing and player.stream.resource_path.ends_with("/"+code+".wav"):return player
-	return null
+func _silent()->bool:
+	var sound=scene.chapter.sound
+	for code in sound.saved:
+		if code=="broken" or (code.begins_with("v") and code.substr(1).is_valid_int()):return false
+	for j in [0,1]:
+		if sound.pools[j].playing or sound.pools[j].stream!=null:return false
+	return true
 
 func _start()->void:
 	if not _check(scene.slots.latest().is_empty() and not FileAccess.file_exists(NOTE),"нужно свободное место для проверки"):return
@@ -56,10 +59,10 @@ func _start()->void:
 	for t in 3300:
 		await process_frame
 		if scene.chapter.shot=="stairs" and scene.chapter.now>=1.65:break
-	var voice:=_voice("v37")
-	if not _check(voice!=null and scene.chapter.now<2.1,"голос звучит в момент закрытия"):return
+	var bed=scene.chapter.sound.beds
+	if not _check(bed.playing and _silent() and scene.chapter.now<2.1,"фон без голоса при закрытии"):return
 	if not _check(scene.chapter.caption.size()==5 and scene.chapter.caption[4]=="v37","субтитры в момент закрытия"):return
-	print("Позиция перед закрытием ",voice.get_playback_position())
+	print("Позиция фона перед закрытием ",bed.get_playback_position())
 	await _exit()
 
 func _load()->void:
@@ -83,16 +86,16 @@ func _load()->void:
 		return
 	if not _check(c.cinematic and c.paused and c.loaded and c.shot=="stairs","пауза в нужном плане"):return
 	for i in 25:await process_frame
-	if not _check(_snapshot()==after and _voice("v37")==null,"пауза речи и экономики"):return
+	if not _check(_snapshot()==after and _silent(),"пауза реплики и экономики"):return
 	scene.menu_command("resume")
 	for i in 8:await process_frame
 	if not _check(c.cinematic and not c.paused and c.now>before.time,"продолжение"):return
-	var player:=_voice("v37")
-	if not _check(player!=null,"восстановление голоса"):return
-	var position:=player.get_playback_position()
-	var error:float=absf(position-(c.now-c.caption[0]))
-	print("Продолжение речи ",position," · ошибка ",error)
-	if not _check(position>1. and error<.19,"речь должна идти с прежнего места"):return
+	var player=c.sound.beds
+	if not _check(player.playing and _silent() and c.caption==before.line,"продолжение той же реплики без голоса"):return
+	var position:float=player.get_playback_position()
+	var error:float=absf(position-fposmod(c.now*player.pitch_scale,player.stream.get_length()))
+	print("Продолжение фона ",position," · ошибка ",error)
+	if not _check(position>.5 and error<.19,"фон должен идти с прежнего места"):return
 	if mode=="resume":
 		scene.menu_command("pause")
 		for i in 8:await process_frame

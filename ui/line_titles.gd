@@ -8,6 +8,65 @@ const VELVET=Color("#111916ec")
 const LIGHT=Color("#e9e4d7")
 const COPPER=Color("#e5ba79")
 
+# Текст остаётся до ручного перехода. Положение плёнки и текущая пауза
+# достаточны для восстановления субтитров, в том числе в материалах.
+static func _speech(u,q,words:Array,at:float,bottom:float,zoom:float)->float:
+	var rows:=[]
+	var k:String=q.kind()
+	if k=="motion":
+		if at<2.32:return bottom
+		var first:=str(words[3]).split("|")
+		if at<3.96:first[1]=first[1].get_slice(". ",0)+"."
+		rows.append([first[0],first[1],LIGHT])
+		if at>=6.45:
+			var reply:=str(words[4]).split("|")
+			rows.append([reply[0],reply[1],LIGHT])
+	elif k=="rewind":
+		# При движении ручки предыдущие реплики уже нужны для сверки.
+		# Не разрываем разговор и после загрузки на выбранном делении.
+		var active:bool=q.model.x!=Paper.W.range_x(k).y or q.message!="" or (not q.replaying and q.help()>0)
+		for j in 3:
+			if not active and q.timer<[.0,2.1,4.0][j]:break
+			var speech:=str(words[j+3]).split("|")
+			rows.append([speech[0],speech[1],LIGHT])
+		# Сообщения ручки не замещают реплики. В повтор не переносим
+		# запрошенное в первом прохождении решение.
+		if q.message!="":
+			var note:=str(q.message).split("    ",true,1)
+			if rows.back()[1]==note[-1]:rows.back()[2]=u.WARN
+			else:rows.append([note[0] if note.size()>1 else "Проверка",note[-1],u.WARN])
+		elif not q.replaying and q.help()>0:
+			rows.append(["Подсказка",Paper.SUPPORT[k][q.help()-1],u.AMBER])
+	else:
+		var last:=str(words[3]).split("|")
+		rows.append([last[0],last[1],LIGHT])
+	var sz:=roundi(24.*zoom)
+	var tag:=roundi(16.*zoom)
+	var step:=ceilf(sz*1.35)
+	var col:=.0
+	for row in rows:col=maxf(col,u.length(row[0].to_upper(),tag,u.heavy))
+	var limit:=minf(u.size.x-88.,1084.*zoom)-col-68.
+	var width:=.0
+	var height:=18.
+	for row in rows:
+		row[1]=u._break_at(row[1],limit,sz)
+		height+=row[1].size()*step+8.
+		for line in row[1]:width=maxf(width,u.length(line,sz,u.heavy))
+	width+=col+68.
+	var x:float=roundf(u.center.x-width*.5)
+	var top:=bottom-height
+	u.panel(x,top,width,height,VELVET,9)
+	var y:=top+10.+sz
+	for row in rows:
+		var tone:Color=u.AMBER if row[0]=="Илья" else COPPER
+		if row[2]==u.WARN:u.txt(x+8.,y-2.,"!",tag,u.WARN,u.heavy)
+		u.right(x+23.,y-2.,col,row[0].to_upper(),tag,tone,u.heavy)
+		for line in row[1]:
+			u.txt(x+col+45.,y,line,sz,row[2],u.heavy)
+			y+=step
+		y+=8.
+	return top
+
 static func show(u,q)->void:
 	var k:String=q.kind()
 	var v:Vector2=u.size
@@ -28,50 +87,24 @@ static func show(u,q)->void:
 	u.panel(left,22.,305.,39.,VELVET,5)
 	u.txt(left+16.,48.,"14   ФЕВ",16,COPPER,u.heavy)
 	u.txt(left+133.,48.,stamp,17,LIGHT,u.heavy)
-	if k=="motion":u.btn(endp-343.,20.,163.,44.,"Сначала","line_again",null,"",16)
-	u.btn(endp-164.,20.,164.,44.,"К записям" if q.replaying else "Пропустить","line_close",null,"",16)
+	if k=="motion":u.btn(endp-(343. if q.replaying else 553.),20.,163.,44.,"Сначала","line_again",null,"",16)
+	if not q.replaying:u.btn(endp-374.,20.,194.,44.,"Пропустить эпизод","line_skip_ending",null,"quiet",16)
+	u.btn(endp-164.,20.,164.,44.,"К записям" if q.replaying else u.prefs.label("dispatch")+"    Закрыть","line_close",null,"",16)
 	var words:=Paper.card(q)
 	var origin:float=v.y-23.
 	var w:=minf(1084.,v.x-88.)
 	var x:=cx-w*.5
-	var tone:=LIGHT
-	var detail:=""
-	var names:=""
-	if k=="motion":
-		var line:String=words[3] if at<6.45 else words[4]
-		var speech:=line.split("|")
-		names=speech[0]
-		detail=speech[1]
-		if at<2.32:
-			names=""
-			detail=""
-		elif at<6.45:
-			detail=detail.split(". ")[0]+"." if at<3.76 else detail.split(". ")[1]
-	elif k=="rewind":
-		var cue:=3 if q.timer<1.6 else 4 if q.timer<2.86 else 5
-		var speech:=str(words[cue]).split("|")
-		names=speech[0]
-		detail=speech[1]
-		if q.message!="":
-			names=""
-			detail=q.message
-			tone=u.WARN
-		elif q.help()>0:
-			names=""
-			detail=Paper.SUPPORT[k][q.help()-1]
-			tone=u.AMBER
-	else:
-		var speech:=str(words[3]).split("|")
-		names=speech[0]
-		detail=speech[1]
-	if detail!="":
-		var len:float=minf(w,maxf(292.,u.length(detail,24,u.heavy)+60.))
-		u.panel(cx-len*.5,origin-157.,len,82.,VELVET,9)
-		if names!="":u.middle(cx-len*.5+14.,origin-130.,len-28.,names.to_upper(),15,COPPER,u.heavy)
-		u.middle(cx-len*.5+18.,origin-94. if names!="" else origin-107.,len-36.,detail,24,tone,u.heavy)
+	var zoom:=clampf(float(u.prefs.opts.get("caption_scale",1.)),1.,1.35)
+	var top:=_speech(u,q,words,at,origin-77.,zoom)
+	if k=="motion" and at>=5. and at<6.62:
+		var horn:="Гудок поезда"
+		var sz:=roundi(18.*zoom)
+		var width:float=u.length(horn,sz,u.heavy)+34.
+		u.panel(left,68.,width,sz+22.,VELVET,5)
+		u.txt(left+17.,79.+sz,horn,sz,COPPER,u.heavy)
 	var id:String=u.prefs.label("interact")
 	if k=="rewind":
-		q.clip=Rect2(bounds.position.x,85.,bounds.size.x,v.y-280.)
+		q.clip=Rect2(bounds.position.x,85.,bounds.size.x,top-93.)
 		u.panel(x-14.,origin-66.,w+28.,73.,VELVET,10)
 		u.btn(x,origin-55.,155.,49.,u.prefs.label("west")+"    Назад","line_move",-1,"",18)
 		for j in 9:

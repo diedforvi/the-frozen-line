@@ -40,7 +40,7 @@ static func _near(items:PackedVector3Array,x:float,z:float,span:float) -> bool:
 		if dx*dx+dz*dz<span*span:return true
 	return false
 
-static func _plan(center_z:float,key:int,zone:int,looped:bool,groups:Array) -> PackedVector3Array:
+static func _plan(center_z:float,key:int,zone:int,looped:bool,groups:Array,yard_z:float=INF) -> PackedVector3Array:
 	var stumps:=PackedVector3Array()
 	if COUNT[zone]==0:return stumps
 	var rng:=RandomNumberGenerator.new()
@@ -56,6 +56,9 @@ static func _plan(center_z:float,key:int,zone:int,looped:bool,groups:Array) -> P
 			attempts+=1
 			var z:=rng.randf_range(-29.348,29.348)
 			var world_z:float=floor_z+z
+			# Вначале разыгрываем прежний лес. Нельзя менять последовательность
+			# кандидатов, иначе за границей двора вырастет новый ствол ровно
+			# там, где игрок мог оставить сохранение 1.5.0.
 			var base:=Ridges.toe(side,world_z,zone,looped)
 			var close:float=13.12 if side<0 else (21.716 if zone in [0,4] else 14.128)
 			if looped and side<0:
@@ -72,9 +75,15 @@ static func _plan(center_z:float,key:int,zone:int,looped:bool,groups:Array) -> P
 			# между куртинами. На склоне выше насыпи растут небольшие группы.
 			var separation:=2.491 if absf(x)<24. else 1.956
 			if _near(occupied,x,z,separation):continue
-			var y:=Ridges.ground(x,world_z,zone,looped,floor_z)
-			var root:=Vector3(x,y,z)
+			var root:=Vector3(x,0.,z)
 			occupied.append(root)
+			# Ближние стволы и трава в самом дворе уступают место тропам.
+			# Деревья за игровой границей отступают вместе со склоном.
+			var in_yard:=side>0 and x<28. and absf(world_z-yard_z)<26.
+			if x>=28. and yard_z!=INF:
+				x+=Ridges.toe(side,world_z,zone,looped,yard_z)-base
+				root.x=x
+			root.y=Ridges.ground(x,world_z,zone,looped,floor_z,yard_z)
 			var style:=_kind(zone,rng.randf())
 			if not looped and x<0. and absf(x)<14.941 and style in [3,4]:style=1
 			var radius:=rng.randf_range(.679,1.321)
@@ -83,18 +92,19 @@ static func _plan(center_z:float,key:int,zone:int,looped:bool,groups:Array) -> P
 			var h:=radius*rng.randf_range(.846,1.231)
 			var stretch:=Vector3(radius,h,radius*rng.randf_range(.88,1.128))
 			var angle:=rng.randf_range(0.,TAU)
-			groups[style].append(Transform3D(Basis(Vector3.UP,angle).scaled_local(stretch),root))
-			if absf(x)<28.:stumps.append(root)
+			if not in_yard:
+				groups[style].append(Transform3D(Basis(Vector3.UP,angle).scaled_local(stretch),root))
+				if absf(x)<28.:stumps.append(root)
 			if absf(x)<26.32 and rng.randf()<.51:
 				for j in rng.randi_range(1,3):
 					var pos:=root+Vector3.RIGHT.rotated(Vector3.UP,angle+j*1.41)*rng.randf_range(.461,1.831)
 					var w:=rng.randf_range(.46,1.324)
-					groups[7].append(Transform3D(Basis(Vector3.UP,angle+j).scaled_local(Vector3.ONE*w),pos))
+					if not in_yard:groups[7].append(Transform3D(Basis(Vector3.UP,angle+j).scaled_local(Vector3.ONE*w),pos))
 	return stumps
 
 static func populate(section:Node3D,key:int,zone:int,looped:bool=false) -> PackedVector3Array:
 	var groups:=[[],[],[],[],[],[],[],[]]
-	var stumps:=_plan(section.position.z,key,zone,looped,groups)
+	var stumps:=_plan(section.position.z,key,zone,looped,groups,section.get_meta("terrace",INF))
 	_plant(section,groups)
 	return stumps
 

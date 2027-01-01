@@ -22,14 +22,20 @@ var story_life:=0.
 var fade_bg:=GradientTexture2D.new()
 var resume:Dictionary={}
 const Transfer=preload("res://core/unload.gd")
+const Stops=preload("res://core/halts.gd")
+const Staff=preload("res://station/stops/speech.gd")
 var recent_goods:={}
 var linked_until:=.0
 var linked_port:=-1
 var linked_here:=-1
 var info_shift:=.0
 var goal_y:=88.
+var marker_boxes:Array[Rect2]=[]
 var hud_action:=""
+var prompt_area:=Rect2()
+var shipping_area:=Rect2()
 var ramp_label:=false
+var ramp_screen:=Vector2.ZERO
 const TrackHead=preload("res://core/rail_frame.gd")
 var goods_life:=0.
 var cash_rows:Array=[]
@@ -88,7 +94,7 @@ func _process(dt:float) -> void:
 		if previous_tool!=run.d.tool:
 			switch_time=2.1 if previous_tool>=0 else 0.
 			previous_tool=run.d.tool
-		var current:String=run.goal()
+		var current:String=game.current_goal()
 		if story!=current:
 			story=current
 			story_life=3.1
@@ -104,21 +110,29 @@ func _notice_count()->int:
 
 func draw_notes() -> void:
 	if notes.is_empty(): return
-	var y:=138.+info_shift if page=="" else (size.y-57. if page=="upgrades" else size.y-46.)
+	var y:=_notice_top() if page=="" else (size.y-57. if page=="upgrades" else size.y-46.)
 	for n in notes.slice(0,_notice_count()):
-		var w:=length(n.text,16,heavy)+42.
+		var font_size:=21 if page=="" and prefs.opts.large_hud else 16
+		var w:=length(n.text,font_size,heavy)+42.
 		var x:=28. if page=="" else center.x-w*.5
 		if page=="upgrades":x=45.
 		if n.tone=="receipt" and page=="":continue
 		if page=="" and (n.text==hud_action or (ramp_label and n.text==S.Power.RAMP_ICE)):continue
-		if page=="" and receipt_life>0.:y=maxf(252.+info_shift,y)
+		if page=="" and receipt_life>0.:y=maxf(_notice_top()+114.,y)
 		var tint:=WARN if n.tone=="warn" else (LIGHT if n.tone in ["good","pin"] else BRASS)
 		if page=="":tint=Road.WARN if n.tone=="warn" else (Road.LIGHT if n.tone in ["good","pin"] else Road.BRASS)
-		panel(x,y,w,37.,Color(Road.VARNISH if page=="" else INK,.97),10)
+		var rows:=PackedStringArray([n.text])
+		if page=="" and prefs.opts.large_hud:
+			w=minf(w,size.x-635.)
+			rows=paragraph(n.text,w-42.,font_size,heavy)
+		var height:=37.+28.*(rows.size()-1)
+		panel(x,y,w,height,Color(Road.VARNISH if page=="" else INK,.97),10)
 		draw_circle(Vector2(x+16.,y+18.),4.,tint,true,-1.,true)
-		txt(x+28.,y+24.,n.text,16,tint,heavy)
+		for row in rows:
+			txt(x+28.,y+24.,row,font_size,tint,heavy)
+			y+=28.
 		if page!="": break
-		y+=42.
+		y+=14.
 
 func draw_title() -> void:
 	draw_texture_rect(curtain,Rect2(Vector2.ZERO,size),false)
@@ -160,6 +174,33 @@ func draw_title() -> void:
 	panel(size.x-194.,size.y-57.,158.,39.,Color("#142423e9"),8)
 	middle(size.x-190.,size.y-32.,150.,"ВЕРСИЯ  "+ProjectSettings.get_setting("application/config/version","1.3.0"),14,SILVER,heavy)
 
+func _marker_anchor(projection:Vector2,w:float)->Vector2:
+	# После F5 или включения счётчика кадров задание сдвигается вниз.
+	# У правого края оставляем место для обеих его строк. Если несколько
+	# целей за спиной ведут в одну сторону, разводим их вдоль края.
+	var border:=maxf(w*.5+16.,119.)
+	var x:=clampf(projection.x,border,size.x-border)
+	var top:=204.
+	if shipping_area.has_area() and x-w*.5<shipping_area.end.x:top=maxf(top,shipping_area.end.y+24.)
+	if x+w*.5>size.x-(596. if prefs.opts.large_hud else 488.):top=maxf(top,goal_y+90.)
+	if x-w*.5<495. and receipt_life>0.:top=maxf(top,227.+info_shift)
+	var y:=clampf(projection.y,top,size.y-213.)
+	var candidate:=Rect2(x-w*.5,y-17.,w,34.)
+	var aim:=Rect2(center-Vector2(27.,27.),Vector2(54.,54.))
+	for step in range(2*marker_boxes.size()+5):
+		var offset:=42.*ceilf(step*.5)*(1. if step%2 else -1.)
+		if not (y+offset>=top and y+offset<=size.y-213.):continue
+		candidate.position.y=y+offset-17.
+		if candidate.intersects(aim):continue
+		var clear:=true
+		for box in marker_boxes:
+			if box.grow(6.).intersects(candidate):
+				clear=false
+				break
+		if clear:break
+	marker_boxes.append(candidate)
+	return candidate.get_center()
+
 func _marker(dest:Vector3,name_text:String,tint:Color,cutoff:=2.6) -> void:
 	var cam:Camera3D=game.player.camera
 	var local:=cam.to_local(dest)
@@ -168,15 +209,15 @@ func _marker(dest:Vector3,name_text:String,tint:Color,cutoff:=2.6) -> void:
 	var alpha:=atan2(local.x,-local.z)
 	var p:=cam.unproject_position(dest) if local.z<-.1 else center+Vector2(signf(alpha)*size.x,0)
 	var label:=name_text+"  ·  "+("%d м"%roundi(dist) if dist<995. else "%.1f км"%(dist/1000.))
-	var w:=length(label,15,heavy)+45.
-	var border:=maxf(w*.5+16.,119.)
-	var pos:=Vector2(clampf(p.x,border,size.x-border),clampf(p.y,204.,size.y-213.))
+	var font_size:=21 if prefs.opts.large_hud else 15
+	var w:=length(label,font_size,heavy)+45.
+	var pos:=_marker_anchor(p,w)
 	panel(pos.x-w*.5,pos.y-17.,w,34.,Color("#15161af7"),17)
 	var icon:=Vector2(pos.x-w*.5+18.,pos.y)
 	if absf(pos.x-p.x)>.1 or absf(pos.y-p.y)>.1:
 		arrow(icon,(p-pos).angle(),tint)
 	else: draw_circle(icon,4.,tint,true,-1.,true)
-	txt(pos.x-w*.5+32.,pos.y+5.,label,15,tint,heavy)
+	txt(pos.x-w*.5+32.,pos.y+7.,label,font_size,tint,heavy)
 
 func _ramp_mark(pl) -> void:
 	var blocked:bool=pl.foot_of_ramp!=Vector3.ZERO
@@ -191,11 +232,13 @@ func _ramp_mark(pl) -> void:
 	var safe:=target.clamp(Vector2(49.,154.),size-Vector2(49.,143.))
 	if target.distance_squared_to(safe)>1.:
 		if not blocked and not pl.doorway.near and local.z>0.:return
+		ramp_screen=safe
 		draw_circle(safe,17.,Color("#15161af2"),true,-1.,true)
 		arrow(safe,(target-safe).angle(),Road.AMBER)
 		return
 	ramp_label=blocked
-	pl.doorway.guide.draw_label(self,target,pl.doorway.description)
+	ramp_screen=target
+	pl.doorway.guide.draw_label(self,target,pl.doorway.description,not game.chapter.channel.caption.is_empty())
 
 func _short_hud(pl,rider:bool,load_amount:float,capacity:float) -> void:
 	var x:=28.
@@ -204,37 +247,52 @@ func _short_hud(pl,rider:bool,load_amount:float,capacity:float) -> void:
 	var tone:=Road.WARN if ratio>.99 else (Road.AMBER if ratio>.8 else Road.BRASS)
 	var bg:=Color(Road.VARNISH,.96)
 	var money:=S.Ledger.rub(run.d.money,false)
-	var funds:float=clampf(length(money,19,heavy)+43.,80.,215.)
+	var mass_font:=25 if prefs.opts.large_hud else 18
+	var funds_font:=26 if prefs.opts.large_hud else 19
+	var progress_font:=22 if prefs.opts.large_hud else 16
+	var funds:float=maxf(length(money,funds_font,heavy)+43.,80.)
+	if not prefs.opts.large_hud:funds=minf(funds,215.)
 	var mass_text:=(decimal(load_amount,1) if capacity<1000. else C.number(roundi(load_amount)))+" / "+C.number(roundi(capacity))+" кг"
-	var w:=maxf(161.,length(mass_text,18,heavy)+66.)
+	var w:=maxf(161.,length(mass_text,mass_font,heavy)+66.)
 	panel(x,y,w+funds,53.,bg,11)
 	icon("factory" if rider else "pack",Vector2(x+25.,y+26.),tone)
-	txt(x+47.,y+26.,mass_text,18,Road.PAPER,heavy,w-62.)
-	bar(x+47.,y+35.,w-66.,ratio,tone,4.,Road.LINE)
+	txt(x+47.,y+(30. if prefs.opts.large_hud else 26.),mass_text,mass_font,Road.PAPER,heavy,w-62.)
+	bar(x+47.,y+39.,w-66.,ratio,tone,4.,Road.LINE)
 	draw_line(Vector2(x+w,y+13.),Vector2(x+w,y+40.),Road.LINE)
-	middle(x+w+7.,y+33.,funds-14.,money,19,Road.AMBER,heavy)
-	_draw_wallet(x+w+funds+10.,y)
-	if receipt_life>0.:_show_item(x,138.+info_shift)
+	middle(x+w+7.,y+33.,funds-14.,money,funds_font,Road.AMBER,heavy)
+	var wallet_x:=x+w+funds+10.
+
 	var pct:float=run.d.train*.2
 	var first:bool=run.d.lit==1 and run.d.cleared==0 and S.Power.on(run.d,0)
-	var total_w:=335. if first else 296.
-	x=size.x-28.-total_w
-	panel(x,y,total_w,53.,bg,11)
-	train_icon(Vector2(x+25.,y+26.),Road.SILVER)
 	var lit:bool=run.d.lit>0
 	var text_lit:="Почта работает" if first else "Свет  %d"%run.d.lit
 	var over:bool=run.d.cleared==C.COUNT and not run.d.won
 	if over:text_lit="Пуск № 500" if S.Chapter.may_start(run.d) else "Дело Ильи"
-	var a:=x+total_w-18.-length(text_lit,16,heavy)
+	var merged_status:bool=prefs.opts.large_hud and not (rider and game.fleet.pilot.active())
+	if merged_status and (save_flash>0. or prefs.opts.fps):
+		text_lit+="   ·   "+("Сохранено" if save_flash>0. else "%d кадр/с"%Engine.get_frames_per_second())
+	var cleared:="Чисто  %d/500"%run.d.cleared
+	var total_w:=335. if first else 296.
+	if prefs.opts.large_hud:total_w=length(cleared,progress_font,heavy)+length(text_lit,progress_font,heavy)+94.
+	x=size.x-28.-total_w
+	var wallet_end:=x-8.
+	if rider and game.fleet.pilot.active():wallet_end=minf(wallet_end,center.x-220.)
+	_draw_wallet(wallet_x,y,wallet_end)
+	panel(x,y,total_w,53.,bg,11)
+	train_icon(Vector2(x+25.,y+26.),Road.SILVER)
+	var a:=x+total_w-18.-length(text_lit,progress_font,heavy)
 	draw_circle(Vector2(a-12.,y+20.),7.,Color(Road.AMBER,.19) if lit else Road.PANEL,true,-1.,true)
 	draw_circle(Vector2(a-12.,y+20.),3.8,Road.AMBER if lit else Road.LINE,true,-1.,true)
-	txt(x+48.,y+26.,"Чисто  %d/500"%run.d.cleared,16,Road.PAPER,heavy,a-x-70.)
-	txt(a,y+26.,text_lit,16,Road.AMBER if lit else Road.SUB,heavy)
-	bar(x+48.,y+35.,total_w-67.,pct/100.,Road.BRASS,4.,Road.LINE)
-	if save_flash>0. or prefs.opts.fps:
+	txt(x+48.,y+28.,cleared,progress_font,Road.PAPER,heavy)
+	txt(a,y+28.,text_lit,progress_font,Road.AMBER if lit else Road.SUB,heavy)
+	bar(x+48.,y+37.,total_w-67.,pct/100.,Road.BRASS,4.,Road.LINE)
+	if not merged_status and (save_flash>0. or prefs.opts.fps):
 		var words:="Сохранено" if save_flash>0. else "%d кадр/с" % Engine.get_frames_per_second()
 		panel(size.x-149.,88.,121.,31.,bg,8)
 		middle(size.x-149.,109.,121.,words,15,Road.LIGHT,heavy)
+
+func _notice_top()->float:
+	return maxf(138.+info_shift,shipping_area.end.y+8.)
 
 func _status_left(pl,i:int,is_ice:bool,rider:bool) -> void:
 	var x:=29.
@@ -279,12 +337,14 @@ func _parcel_hint(pl,i:int) -> bool:
 		if not pl.target_ramp and not pl.doorway.locked:_marker(p,("Сумка +8 кг" if i==0 else "Груз") if bag.count<6 else "Забрать груз",Road.AMBER)
 		return false
 	var loc:Vector2=cam.unproject_position(p)
+	var font_size:=20 if prefs.opts.large_hud else 15
 	var caption:String="Сумка   +8 кг" if i==0 else "Груз   +"+C.money(S.Waybill.LOTS[i][1])
 	if focus:
 		caption=("Крепления  %d / 6"%bag.count) if bag.count<6 else ("Сумка готова" if i==0 else "Груз готов")
 	var tone:=Road.LIGHT if bag.count==6 else Road.AMBER
-	var w:=length(caption,15,heavy)+44.
+	var w:=length(caption,font_size,heavy)+44.
 	var pos:=Vector2(clampf(loc.x,w*.5+24.,size.x-w*.5-24.),clampf(loc.y-67.,165.,size.y-167.))
+	if not focus and pos.x+w*.5>size.x-488.:pos.y=maxf(pos.y,goal_y+90.)
 	if pos.distance_to(center)<68.:pos.y=center.y-104.
 	if focus and bag.mark!=Vector3.ZERO and cam.is_position_in_frustum(bag.mark):
 		var screen:Vector2=cam.unproject_position(bag.mark)
@@ -292,9 +352,10 @@ func _parcel_hint(pl,i:int) -> bool:
 		draw_arc(screen,14.,0.,TAU,32,Road.INK,5.,true)
 		draw_arc(screen,14.,0.,TAU,32,Road.LIGHT if pl.package_target else Road.AMBER,2.4,true)
 		if not pl.package_target:draw_circle(screen,3.,Road.AMBER,true,-1.,true)
+	marker_boxes.append(Rect2(pos.x-w*.5,pos.y-16.,w,32.))
 	panel(pos.x-w*.5,pos.y-16.,w,32.,Color("#15161af2"),9)
 	draw_circle(pos-Vector2(w*.5-16.,0.),4.,tone,true,-1.,true)
-	txt(pos.x-w*.5+28.,pos.y+5.,caption,15,tone,heavy)
+	txt(pos.x-w*.5+28.,pos.y+7.,caption,font_size,tone,heavy)
 	return focus
 
 func _tracked_work(pl,i:int)->bool:
@@ -342,6 +403,95 @@ func _tracked_work(pl,i:int)->bool:
 			draw_arc(p,16.,.0,TAU,32,Road.BRASS,2.,true)
 	return true
 
+func _stop_member(id:String)->Array:
+	if id=="vera":return ["Вера","Дежурная по станции"]
+	if id=="timur":return ["Тимур","Механик"]
+	if id=="raya" and run.d.halts.get(2,{}).get("returned",false):return ["Рая","В автобусе у окна"]
+	return Staff.STAFF[id]
+
+func _stop_point(n:int,id:String)->Vector3:
+	var district=game.route.land.station if id in ["vera","timur"] else game.route.land.halt
+	if district and (id in ["vera","timur"] or n==district.zone):
+		if district.residents.has(id):return district.residents[id].person.head.global_position
+		if id in Stops.DEVICES[n]:return district.yard.props[id].global_position
+	return Vector3(11.,1.5,-20.*Stops.SPOTS[n])
+
+func _stop_marker(pl)->bool:
+	var pin:Array=run.d.halt_pin
+	if pin.is_empty() or Stops.quiet(run.d):return false
+	var n:int=pin[0]
+	var id:String=pin[1]
+	var k:int=Stops.DEVICES[n].find(id)
+	var label:String=Stops.DEVICE_NAMES[n][k] if k>=0 else _stop_member(id)[0]
+	var dest:=_stop_point(n,id)
+	if dest.distance_squared_to(pl.position)>105.*105.:label=Stops.NAMES[n]+"   ·   № %03d"%(Stops.SPOTS[n]+1)
+	_marker(dest,label,Road.LIGHT,1.95)
+	return true
+
+# Строка у путей и действие назначенной клавиши берут один адрес.
+# Обычную карту оставляем доступной в пути, при пилоте и на полигоне.
+func stop_access(pl)->int:
+	if game.placement>=0 or Stops.quiet(run.d):return -1
+	var rider:bool=run.d.riding>=0
+	var halt=game.route.land.halt
+	if not rider and halt and halt.here(pl.position):
+		if halt.zone>0 or game.route.local.state.selected<0:return halt.zone
+		return -1
+	if not prefs.opts.hints or not run.d.objective or run.d.assignment>=0 or not run.d.halt_pin.is_empty():return -1
+	if rider and (game.fleet.pilot.active() or run.d.quarry.active):return -1
+	if not halt:
+		# После первой серии парных захватов ещё есть время заглянуть
+		# к маяку. Маршрут и скорость машины остаются за игроком.
+		var i:=C.index_at(pl.position.z)
+		if run.d.riding>=4 and i>=408 and i<=411 and not run.d.halts.get(7,{}).get("done",false) and run.d.progress.get(462,.0)<1.:
+			return 7
+		return -1
+	if halt.zone==0 or halt.state.visited or pl.position.x<3. or pl.position.x>10.9:return -1
+	var reach:=49. if rider else 23.
+	return halt.zone if absf(pl.position.z-halt.global_position.z)<=reach else -1
+
+func stop_caption(pl)->String:
+	if run.d.assignment>=0 or not run.d.halt_pin.is_empty():return ""
+	var n:=stop_access(pl)
+	if n<0:return ""
+	var halt=game.route.land.halt
+	if not halt:return "Станции   ·   Оптика для скоб у № 500"
+	if run.d.riding>=0 or not halt.here(pl.position):
+		return "Станции   ·   %s   № %03d"%[Stops.NAMES[n],Stops.SPOTS[n]+1]
+	if halt.state.done:
+		return "" if halt.state.returned else Stops.NAMES[n]+"   ·   Дело сделано"
+	return Stops.NAMES[n]+"   ·   "+Stops.TITLES[n]
+
+func _large_goal(primary:String,details:String="",accent:Color=Road.LIGHT)->void:
+	var max_width:=555.
+	var width:=minf(max_width,maxf(length(primary,22,heavy),length(details,20,body))+32.)
+	var heading:=paragraph(primary,width-32.,22,heavy)
+	var extra:=paragraph(details,width-32.,20,body) if details!="" else PackedStringArray()
+	var x:=size.x-28.-width
+	var height:=16.+29.*heading.size()+26.*extra.size()
+	panel(x,goal_y,width,height,Color("#15161af8"),9)
+	var y:=goal_y+28.
+	for row in heading:
+		txt(x+16.,y,row,22,Road.PAPER,heavy)
+		y+=29.
+	for row in extra:
+		txt(x+16.,y-2.,row,20,accent,body)
+		y+=26.
+	goal_y+=height+6.
+
+func _near_stop(pl)->void:
+	var text:=stop_caption(pl)
+	if text=="":return
+	if prefs.opts.large_hud:
+		_large_goal(prefs.label("map")+"   "+text)
+		return
+	var w:=clampf(length(text,15,heavy)+length(prefs.label("map"),15,heavy)+60.,211.,452.)
+	var x:=size.x-28.-w
+	panel(x,goal_y,w,39.,Color("#15161af5"),9)
+	var key:=badge(x+10.,goal_y+6.,prefs.label("map"),true)
+	txt(x+key+20.,goal_y+25.,text,15,Road.LIGHT,heavy,w-key-26.)
+	goal_y+=45.
+
 func _resident_marker(pl)->bool:
 	var local=game.route.local
 	var who:String=local.state.guide
@@ -377,15 +527,48 @@ func _local_marker(pl)->bool:
 	_marker(place[1],place[0],Road.BRASS)
 	return true
 
+func first_reason(i:int,step:int)->String:
+	# Объясняем пользу щитка при появлении прохода. При старом
+	# сохранении ориентиром служат уже сделанные действия, а не время.
+	var v:Dictionary=run.d.chapter
+	if i!=0 or step<0 or step>3 or run.d.won or v.panel or not v.pinned or run.d.assignment>=0:return ""
+	if not prefs.opts.hints or not run.d.objective or run.d.riding>=0:return ""
+	if step==0 and not v.ribbon:return ""
+	return "Щиток откроет бригаде путь до № %03d"%S.Chapter.RouteLine.END[1]
+
+func _tutorial_action(pl,i:int,job:Array)->String:
+	var label:String=job[1]
+	if i==0 and not run.d.chapter.panel:
+		if job[0]==0 and not run.d.chapter.ribbon:label="Сколите лёд у ручки"
+		elif job[0]==3:label="Проверьте аварийный свет"
+	if job[0]==0 and game.route.detailed.has(i):
+		var handle:Vector3=game.route.cars[i].handle_pos()
+		if not game.route.fields[i].has_ice(handle):label=prefs.label("interact")+"   Откройте дверь"
+	if job[0]==2 and game.route.detailed.has(i) and pl.doorway.point==Vector3.ZERO and not game.route.fields[i].is_rebuilding() and pl.position.x<=7.5 and absf(pl.position.z+20.*i-5.8)<4.:
+		label="Проход свободен · войдите"
+	elif job[0]==2 and pl.doorway.point!=Vector3.ZERO:
+		label="Снимите лёд по метке" if pl.doorway.guide.anchor!=Vector3.ZERO else "Осмотрите края прохода"
+	if job[0]==6:
+		var key:String=prefs.label("transfer")
+		if S.weight(run.d.bag)<=.0001:
+			var where:="у трапа или плавильни" if run.d.cars[0].get("open",false) else "у плавильни"
+			label="Сколите лёд  ·  "+key+" "+where
+		elif game.logistics.port_at(pl.position)==0:
+			label=key+"   Отправьте лёд через лоток № 001"
+		else:label=key+"   "+label
+	return label
+
 func _next_job(pl,i:int,showing_person:bool=false) -> void:
 	if not run.d.wish.is_empty():
 		var w:Dictionary=run.d.wish
 		var text:String=w.name+"   ·   "+S.Wish.amount(run)
 		var width:=minf(496.,63.+length(text,16,heavy))
 		var goal_color:=Road.LIGHT if S.Wish.ready(run,w) else Road.AMBER
+		var sz:=21 if prefs.opts.large_hud else 16
+		width=minf(620.,63.+length(text,sz,heavy)) if prefs.opts.large_hud else width
 		panel(28.,89.,width,36.,Color("#15161af3"),9)
 		icon("pin",Vector2(48.,107.),goal_color)
-		txt(68.,112.,text,16,goal_color,heavy,width-49.)
+		txt(68.,114.,text,sz,goal_color,heavy,width-49.)
 	if showing_person or _tracked_work(pl,i):return
 	if run.d.riding>=0 or game.placement>=0:return
 	if i<=2 and game.route.land.station:
@@ -407,40 +590,31 @@ func _next_job(pl,i:int,showing_person:bool=false) -> void:
 		if pl.cross.is_empty() or pl.cross.collider.get_meta("action","") not in ["breaker","workbench"]:
 			var top:=goal_y
 			panel(size.x-375.,top,347.,38.,Color("#15161af4"),9)
-			middle(size.x-362.,top+25.,321.,run.goal(),16,Road.PAPER,heavy)
+			middle(size.x-362.,top+25.,321.,game.current_goal(),16,Road.PAPER,heavy)
 	if _parcel_hint(pl,i):return
 	var job:=S.Power.intro(run,i,game.route.ramp_blocked(i))
 	if job.is_empty():return
 	var x:=size.x-28.
-	var label:String=job[1]
-	if i==0 and not run.d.chapter.panel:
-		if job[0]==0 and not run.d.chapter.ribbon:label="Сколите лёд у ручки"
-		elif job[0]==3:label="Проверьте аварийный свет"
+	var label:=_tutorial_action(pl,i,job)
 	if job[0]==0 and game.route.detailed.has(i):
 		var handle:Vector3=game.route.cars[i].handle_pos()
-		if not game.route.fields[i].has_ice(handle):label=prefs.label("interact")+"   Откройте дверь"
 		if pl.camera.is_position_in_frustum(handle):
 			var hp:Vector2=pl.camera.unproject_position(handle)
 			if hp.distance_to(center)>23. and hp.y>128. and hp.y<size.y-146.:
 				draw_arc(hp,14.,0.,TAU,28,Road.INK,4.,true)
 				draw_arc(hp,14.,0.,TAU,28,Road.AMBER,2.,true)
-	if job[0]==2 and game.route.detailed.has(i) and pl.doorway.point==Vector3.ZERO and not game.route.fields[i].is_rebuilding() and pl.position.x<=7.5 and absf(pl.position.z+20.*i-5.8)<4.:
-		label="Проход свободен · войдите"
-	elif job[0]==2 and pl.doorway.point!=Vector3.ZERO:
-		label="Снимите лёд по метке" if pl.doorway.guide.anchor!=Vector3.ZERO else "Осмотрите края прохода"
-	if job[0]==6:
-		var key:String=prefs.label("transfer")
-		if S.weight(run.d.bag)<=.0001:
-			var where:="у трапа или плавильни" if run.d.cars[0].get("open",false) else "у плавильни"
-			label="Сколите лёд  ·  "+key+" "+where
-		elif game.logistics.port_at(pl.position)==0:
-			label=key+"   Отправьте лёд через лоток № 001"
-		else:label=key+"   "+label
 	var top:=goal_y
-	var width:=minf(414.,length(label,16,heavy)+92.)
-	panel(x-width,top,width,38.,Color("#15161af6"),9)
-	txt(x-width+13.,top+25.,"%d / 7"%(job[0]+1),15,Road.BRASS,heavy)
-	txt(x-width+65.,top+25.,label,16,Road.PAPER,heavy,width-77.)
+	var reason:=first_reason(i,job[0])
+	if prefs.opts.large_hud:
+		_large_goal("%d / 7   %s"%[job[0]+1,label],reason)
+	else:
+		var width:=minf(414.,maxf(length(label,16,heavy)+92.,length(reason,15,heavy)+30.))
+		panel(x-width,top,width,38. if reason=="" else 63.,Color("#15161af6"),9)
+		txt(x-width+13.,top+25.,"%d / 7"%(job[0]+1),15,Road.BRASS,heavy)
+		txt(x-width+65.,top+25.,label,16,Road.PAPER,heavy,width-77.)
+		if reason!="":
+			txt(x-width+13.,top+49.,reason,15,Road.LIGHT,heavy,width-25.)
+			goal_y+=25.
 	if job[0]==3 and game.route.detailed.has(i):
 		var car=game.route.cars[i]
 		var point:Vector3=car.breaker_pos() if car.has_method("breaker_pos") else car.to_global(Vector3(1.18,2.227,6.849))
@@ -461,7 +635,11 @@ func _next_job(pl,i:int,showing_person:bool=false) -> void:
 
 func draw_hud() -> void:
 	hud_action=""
+	prompt_area=Rect2()
+	shipping_area=Rect2()
+	marker_boxes.clear()
 	ramp_label=false
+	ramp_screen=Vector2.ZERO
 	if not game.player: return
 	var pl=game.player
 	var i:int=C.index_at(pl.position.z)
@@ -480,16 +658,20 @@ func draw_hud() -> void:
 	var prompt:String=game.prompt(delivery)
 	var acceptance:=shipping_text(delivery,bag,capacity,prompt,hints) if not delivery.is_empty() else ""
 	info_shift=45. if hints and acceptance!="" and not run.d.wish.is_empty() else 0.
-	if routed:
+	if routed and not (bag<.0001 and Transfer.can_sell(delivery)):
 		acceptance=""
 		info_shift=.0
 	_short_hud(pl,rider,bag,capacity)
+	if not acceptance.is_empty():_shipping(acceptance,bag,capacity)
+	if receipt_life>0.:_show_item(28.,_notice_top())
 	if hints and not rider and run.d.tool>=8 and game.placement<0:_metal_target(pl)
-	goal_y=128. if prefs.opts.fps or save_flash>0. else 88.
+	var separate_status:bool=not prefs.opts.large_hud or (rider and game.fleet.pilot.active())
+	goal_y=128. if separate_status and (prefs.opts.fps or save_flash>0.) else 88.
 	if hints:
 		_trial_progress(i)
 		_rail_progress(pl,i)
-	var showing_person:=_resident_marker(pl)
+		_near_stop(pl)
+	var showing_person:=_stop_marker(pl) or _resident_marker(pl)
 	if not showing_person and game.placement<0 and not rider:_local_marker(pl)
 	if hints:_next_job(pl,i,showing_person)
 	if run.d.marker>=0 and run.d.marker!=S.Jobs.next(run.d,run.d.assignment):
@@ -528,22 +710,37 @@ func draw_hud() -> void:
 		var w:=length(amount,17,heavy)+28.
 		panel(center.x-w*.5,fy,w,32.,Color("#15161af6"),12)
 		middle(center.x-w*.5,fy+22.,w,amount,17,Road.LIGHT,heavy)
-	if not acceptance.is_empty():_shipping(acceptance,bag,capacity)
 	if hints and not rider and (pl.hooked or prompt==""):
 		var anchor_hint:String=pl.anchor.hint()
 		if anchor_hint!="":prompt=anchor_hint
-	if hints and prompt=="":
+	if hints and prompt=="" and not pl.looking_at_yard():
 		if 1 not in run.d.tools and run.d.money>=C.TOOLS[1][1] and run.d.wish.get("key",-1)!=1: prompt=prefs.label("store")+"   Купить скребок"
 		elif story_life>0. and run.d.hits>1 and not is_ice and not S.Chapter.visiting(run.d,i) and S.Power.intro(run,i).is_empty(): prompt=story
+	# Продажа остаётся рядом со счётом. Внизу оставляем действие под прицелом.
+	if prompt!="" and acceptance.ends_with(prompt) and prompt.begins_with(prefs.label("transfer")+"   "):prompt=""
 	hud_action=prompt
-	if prompt!="":
+	if prompt!="" and prefs.opts.large_hud:
+		# В центре нижнего края остаётся полоса между бортовым прибором и снаряжением.
+		var max_width:=minf(size.x-888.,1024.)
+		var rows:=paragraph(prompt,max_width-36.,25,heavy)
+		var width:=minf(max_width,length(prompt,25,heavy)+36.)
+		var height:=20.+33.*rows.size()
+		prompt_area=Rect2(center.x-width*.5,size.y-height-27.,width,height)
+		slab(prompt_area,Color("#15161af8"),11,Color("#f6f7f818"))
+		for j in rows.size():
+			middle(prompt_area.position.x+12.,prompt_area.position.y+33.+33.*j,width-24.,rows[j],25,Road.PAPER,heavy)
+	elif prompt!="":
 		var span:=minf(740.,length(prompt,18,heavy)+46.)
 		var py:=size.y-(116. if rider or span>641. else 77.)
 		panel(center.x-span*.5,py,span,44.,Color("#15161af8"),11,Color("#f6f7f818"))
 		middle(center.x-span*.5+9.,py+28.,span-18.,prompt,18,Road.PAPER,heavy)
 	draw_texture_rect(fade_bg,Rect2(0.,size.y-219.,minf(center.x-82.,657.),219.),false)
+	var hud_zoom:=1.26 if prefs.opts.large_hud else 1.
+	var anchor:=Vector2(28.,size.y-28.)
+	draw_set_transform(anchor*(1.-hud_zoom),0.,Vector2.ONE*hud_zoom)
 	if run.d.riding>=3 and not run.d.quarry.active:_cabinet(game.fleet,prefs,hints)
 	else:_status_left(pl,i,is_ice,rider)
+	draw_set_transform(Vector2.ZERO)
 	if not rider:_locator(pl,pl.target_ramp or pl.doorway.locked or pl.package_hint)
 	if hints and run.d.mods.get("swift",false) and run.d.swift.active and game.logistics.swarm.in_transit():
 		var d:Dictionary=run.d.swift
@@ -753,13 +950,13 @@ func _wallet(entry:Dictionary)->void:
 	else:cash_rows.push_front(ticket)
 	if cash_rows.size()>2:cash_rows.pop_back()
 
-func _draw_wallet(x:float,y:float)->void:
+func _draw_wallet(x:float,y:float,right_edge:float)->void:
 	if cash_rows.is_empty():return
 	var w:=0.
 	for current in cash_rows:
 		var step:Dictionary=current.entry
 		w=maxf(w,length(S.Ledger.rub(step.amount),17,heavy)+length(_cash_title(current),16,heavy)+62.)
-	w=minf(w,minf(size.x-x-299.,543.))
+	w=minf(w,minf(right_edge-x,543.))
 	if w<150.:return
 	panel(x,y,w,53.,Color("#15161af6"),11)
 	var ty:=y+(21. if cash_rows.size()>1 else 33.)
@@ -795,7 +992,7 @@ func _object_icon(id:int,r:Rect2)->void:
 		if not tiles.has(key):tiles[key]=load("res://ui/tech/bag.png")
 		texture_fit(tiles[key],r)
 		return
-	draw_set_transform(r.get_center(),0.,Vector2.ONE*minf(r.size.x,r.size.y)*.01)
+	sheet_pose(r.get_center(),minf(r.size.x,r.size.y)*.01)
 	if id==-4:
 		for side in [-1,1]:
 			slab(Rect2(-39.,-9.+28.*side,78.,18.),Color("#544637"),5)
@@ -821,7 +1018,7 @@ func _object_icon(id:int,r:Rect2)->void:
 		draw_colored_polygon(PackedVector2Array([Vector2(-8.,1.),Vector2(15.,-29.),Vector2(8.,5.)]),FIRE)
 		draw_colored_polygon(PackedVector2Array([Vector2(8.,-1.),Vector2(-15.,29.),Vector2(-8.,-5.)]),PAPER)
 		draw_circle(Vector2.ZERO,6.,BRASS,true,-1.,true)
-	draw_set_transform(Vector2.ZERO)
+	sheet_pose()
 
 func show_link(hub:int,here:int)->void:
 	linked_port=hub
@@ -847,18 +1044,55 @@ func _cash_title(item:Dictionary)->String:
 	return ("Продано " if entry.kind=="sale" else "Автопродажа  ")+shown+" л воды"
 
 func _shipping(text:String,kg:float,capacity:float)->void:
+	if prefs.opts.large_hud:
+		var parts:=text.split("    /    ",false,1)
+		# Сначала показываем назначенную клавишу, действие и оплату.
+		var primary:=parts[-1]
+		var details:=parts[0] if parts.size()>1 else ""
+		var width:=minf(size.x-635.,maxf(length(primary,26,heavy),length(details,21,body))+42.)
+		var rows:=paragraph(primary,width-42.,26,heavy)
+		var secondary:=paragraph(details,width-42.,21,body) if details!="" else PackedStringArray()
+		var height:=18.+34.*rows.size()+28.*secondary.size()
+		shipping_area=Rect2(28.,87.+info_shift,width,height)
+		slab(shipping_area,Color("#15161af8"),9)
+		var y:=shipping_area.position.y+32.
+		for row in rows:
+			txt(48.,y,row,26,Road.PAPER,heavy)
+			y+=34.
+		for row in secondary:
+			txt(48.,y-2.,row,21,Road.LIGHT,body)
+			y+=28.
+		return
 	var wide:=minf(length(text,16,heavy)+43.,size.x-505.)
 	var color:=Road.LIGHT if goods_life>0. else (Road.AMBER if kg>=capacity-.002 else Road.PAPER)
-	panel(28.,87.+info_shift,wide,37.,Color("#15161af8"),9)
+	shipping_area=Rect2(28.,87.+info_shift,wide,37.)
+	slab(shipping_area,Color("#15161af8"),9)
 	draw_circle(Vector2(44.,105.+info_shift),4.,color,true,-1.,true)
 	txt(56.,111.+info_shift,text,16,Road.PAPER,heavy,wide-38.)
+
+func _receipt_text()->String:
+	var s:Dictionary=recent_goods.dst
+	var text:String=recent_goods.name+"   "+C.mass(recent_goods.kg)+" льда"
+	if s.has("vehicle") or s.kind!=0:return text
+	if not s.active:return text+"    ·    Плавильня выключена"
+	var left:=S.weight(s.stock)
+	if left>.001:
+		if s.water>=run.value("tank")-.001:return text+"    ·    Бак полон"
+		return text+"    ·    В плавке "+C.mass(left)
+	if s.water>.001:return text+"    ·    Готово "+decimal(s.water,1)+" л"
+	return ""
 
 func shipping_text(offer:Dictionary,kg:float,capacity:float,prompt:String,hints:bool)->String:
 	var action_text:=Transfer.action(game,offer,kg)
 	var full:=kg>=capacity-.002
+	# Квитанция относится к прошлой сдаче, а продать можно только у
+	# текущего получателя. Предложение переживает квитанцию и загрузку.
+	var sale:=hints and kg<.0001 and Transfer.can_sell(offer)
 	if linked_until>0. and offer.type=="door" and offer.hub==linked_port and C.index_at(game.player.position.z)==linked_here:
 		var head:="Лоток № %03d подключён"%(linked_port+1)
-		if kg<=.001:return head+"   ·   Лёд можно сдавать здесь"
+		if kg<=.001:
+			if Transfer.can_accept(game,offer):head+="   ·   Лёд можно сдавать здесь"
+			return head+"    /    "+action_text if sale else head
 		if not Transfer.can_accept(game,offer):return action_text
 		if prompt.begins_with(action_text):return head
 		return head+"   ·   "+prefs.label("transfer")+"   Сдать лёд здесь"
@@ -869,17 +1103,11 @@ func shipping_text(offer:Dictionary,kg:float,capacity:float,prompt:String,hints:
 	if hints and offer.type=="wire" and kg>.001 and action_text!="" and not prompt.begins_with(action_text):
 		return action_text
 	if goods_life>0. and not recent_goods.is_empty() and not full:
-		var s:Dictionary=recent_goods.dst
-		var text:String=recent_goods.name+"   "+C.mass(recent_goods.kg)+" льда"
-		if not s.has("vehicle") and s.kind==0:
-			var left:=S.weight(s.stock)
-			if not s.active:return text+"    ·    Плавильня выключена"
-			if left>.001:
-				if s.water>=run.value("tank")-.001:return text+"    ·    Бак полон"
-				return text+"    ·    В плавке "+C.mass(left)
-			if s.water>.001:return text+"    ·    Готово "+decimal(s.water,1)+" л"
-			return ""
-		return text
+		if not sale:return _receipt_text()
+		if is_same(recent_goods.dst,offer.dst):
+			var receipt:=_receipt_text()
+			if receipt!="":return receipt+"    /    "+action_text
+	if sale:return action_text
 	if not hints or action_text=="" or prompt.begins_with(action_text):return ""
 	if offer.type in ["door","side","wire"]:
 		if kg>.001:return action_text

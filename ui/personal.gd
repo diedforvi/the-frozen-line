@@ -108,7 +108,9 @@ func _bag_button(act:String,data:Variant)->bool:
 			var local=game.route.local
 			local.state.guide="" if local.state.guide==data else data
 			local.state.guide_for=parcel_selected if local.state.guide!="" else -1
-			if local.state.guide!="":game.close_menu()
+			if local.state.guide!="":
+				run.d.halt_pin=[]
+				game.close_menu()
 		"compass":
 			if run.d.personal.fox=="traded" and data in [0,1,2]:run.d.personal.compass=data
 		"personal_album":

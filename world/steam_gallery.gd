@@ -23,6 +23,7 @@ var _bridge:Mesh
 var _bright:=[]
 var _visible:={}
 var _cell:=-999
+var _blocks:=0
 var _fog:MultiMeshInstance3D
 var _heads:=[]
 var _hits:=[]
@@ -30,9 +31,9 @@ var _clock:=.0
 var _steam:=FOG
 var _last:=0
 
-static func nearby(z:float)->bool:
+static func nearby(z:float,d:Dictionary={})->bool:
 	var n:=C.index_at(z)
-	for block in Hood.HALLS:
+	for block in Hood.halls(d):
 		if n<block[0]-10:return false
 		if n<=block[1]+10:return true
 	return false
@@ -79,15 +80,14 @@ func _ready()->void:
 				g.box(Vector3(5.58*d,TOP-.30,7.5-5*j),Vector3(.62,.094,.142),tint)
 		_bright.append(g.finish(G.material(true)))
 
-func _place(i:int)->Node3D:
+func _place(i:int,block:Array)->Node3D:
 	var root:=Node3D.new()
 	add_child(root)
 	root.position.z=-C.STEP*i
 	G.instance(root,_stone,Vector3.ZERO,false)
 	G.instance(root,_bridge,Vector3.ZERO,false)
 	G.instance(root,_bright[1 if Hood.dense(i) else 0],Vector3.ZERO,false)
-	var k:=Hood.zone(i)
-	if i in Hood.HALLS[k]:
+	if i in block:
 		var plate:=G.new()
 		for d in [-1,1]:
 			var p:=Vector3(9.3*d,6.42,.0)
@@ -101,8 +101,8 @@ func _place(i:int)->Node3D:
 				var rot:=.0 if side>0 else PI
 				var title:=G.caption(root,"КОЖУХ",p+shift+Vector3.UP*.13,.47,rot,READY)
 				title.visibility_range_end=85.
-				var a:int=Hood.HALLS[k][0]+1
-				var b:int=Hood.HALLS[k][1]+1
+				var a:int=block[0]+1
+				var b:int=block[1]+1
 				var sub:=G.caption(root,"%03d   –   %03d"%[a,b],p+shift+Vector3.DOWN*.30,.22,rot,FROST)
 				sub.visibility_range_end=52.
 		plate.node(root)
@@ -205,23 +205,26 @@ func _animate()->void:
 	mult.visible_instance_count=count
 	_fog.visible=count>0
 
-func sync(pos:Vector3,time:float,daylight:float=1.)->void:
+func sync(pos:Vector3,time:float,daylight:float=1.,d:Dictionary={})->void:
 	_clock=time
 	_steam=Color("#b2c2d5").lerp(FOG,daylight)
 	if _fog:
 		_fog.position.z=pos.z
 		_animate()
 	var index:=C.index_at(pos.z)
-	if index==_cell:return
+	var blocks:=Hood.halls(d)
+	if index==_cell and _blocks==blocks.size():return
 	_cell=index
+	_blocks=blocks.size()
 	for key in _visible.keys():
-		if absi(index-key)>9:
+		if absi(index-key)>9 or Hood.zone(key,d)<0:
 			_visible[key].queue_free()
 			_visible.erase(key)
-	if not nearby(pos.z):
+	if not nearby(pos.z,d):
 		visible=false
 		return
 	visible=true
 	for i in range(index-9,index+10):
-		if not _visible.has(i) and Hood.zone(i)>=0:
-			_visible[i]=_place(i)
+		if _visible.has(i):continue
+		var section:=Hood.zone(i,d)
+		if section>=0:_visible[i]=_place(i,blocks[section])

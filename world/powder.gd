@@ -78,17 +78,20 @@ func place(i:int,node:Node3D,z:float,template:ShaderMaterial):
 	m.position.z=z
 	node.add_child(m)
 	m.material_override=mat
-	var lamp:float=.0
-	if i>=0 and i<500 and (i%2==0 or zone in [0,4,6]):lamp=9.95 if i==0 else 10.45
+	var lamp:=C.lamp_x(i)
 	var hut:=i==0 or i==211 or (zone in [0,4] and i%8==4)
 	var outside:=1. if zone not in [3,6] else (.36 if zone==3 else .10)
 	var wall:=1.59+C.thickness(i)*1.02 if i>=0 and i<500 else .0
 	mat.set_shader_parameter("shape_info",Vector4(wall,lamp,1. if hut else 0.,outside))
+	if lamp>0.:mat.set_shader_parameter("lamp_z",C.LAMP_Z)
+	var yard_z:float=node.get_meta("yard_z",INF)
+	var yard:=absf(node.position.z+z-yard_z)<36.
+	if yard:mat.set_shader_parameter("yard_z",yard_z)
 	mat.set_shader_parameter("segment",float(i))
 	mat.set_shader_parameter("relief",true)
 	mat.set_shader_parameter("wind_map",WIND)
 	floor_tiles[i]=m
-	loaded[i]=Treads.new(i,mat)
+	loaded[i]=Treads.new(i,mat,yard and zone not in [3,6])
 	previous=9999
 
 func drop(key:int):

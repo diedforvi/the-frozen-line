@@ -60,14 +60,18 @@ func sync(pos:Vector3,delta:float,force:bool=false) -> void:
 	var z:=pos.z+C.STEP*index
 	var inside:=absf(pos.x)<1.55 and pos.y>.76 and absf(z)<9.3 and (C.car(index)!=5 or z>4.13)
 	if land.station and land.station.is_inside(pos):inside=true
+	if land.halt:
+		land.halt.leaving(pos)
+		if land.halt.is_inside(pos):inside=true
 	air.follow(pos,delta,run.d.clock,run.d.weather,C.zone(index)==6 or inside)
 	land.decoration.weather(air.daylight,air.wind,air.draw_snow and not inside)
-	land.tick(pos,air.daylight<.52,force)
+	land.tick(pos,air.daylight<.52,force,.0 if force else delta)
 	land.powder.tick(pos,delta)
 	winch.update(rails,pos,air.daylight)
 	# Служебный прогрев освещения после загрузки не продвигает смену
 	# жителей. Ладонь и подхваченная лента остаются на сохранённом кадре.
 	if land.station:land.station.tick(.0 if force else delta,pos,air.daylight)
+	if land.halt:land.halt.tick(.0 if force else delta,pos,air.daylight,force)
 	for node in services.values():
 		if node.package and node.index==index:node.package.update(fields[index])
 		if node.side_post and absi(node.index-index)<=1:node.side_post.update(fields[node.index])
@@ -250,6 +254,7 @@ func retire_worker(i:int) -> void:
 		remote.erase(i)
 
 func mine(i:int,pos:Vector3,radius3:Vector3,cap:float,source:String,normal:Vector3=Vector3.UP,direction:Vector3=Vector3.RIGHT) -> float:
+	if i < -1 or i>=C.COUNT:return 0.
 	if cap<=0.0001 or run.clear_fraction(i)>=1.: return 0.
 	var ice=field_for_worker(i)
 	var protected_end:=Chapter.locked(run.d,i)
